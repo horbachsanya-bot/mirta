@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap } from 'lucide-react'
-import { CHANNELS, LANGS, FOLLOW_UPS, LOST_REASONS, MANAGERS, ME, NOW, STAGES, customer, product, money, ago, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
+import { canSendPayLink, TAG_PRESETS, TEMPLATE_GROUPS, CHANNELS, LANGS, FOLLOW_UPS, LOST_REASONS, MANAGERS, ME, NOW, STAGES, customer, product, money, ago, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
   chatQueue, fillTemplate, followUpDue, followUpReply, followUpSet, igWindowEnd, isLate, span, stageOf, waitingSince } from '../data'
-import { useStore, Avatar, Channel, Seg, StatusBadge } from '../ui'
+import { useStore, Avatar, Channel, Seg, StatusBadge, Tag, TemplatePanel } from '../ui'
 
 export default function Chats() {
-  const { chats, orders, focusChat, custEdits, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast } = useStore()
+  const { chats, orders, focusChat, custEdits, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast, sendPayLink } = useStore()
   const [id, setId] = useState<string | null>(() => focusChat ?? (window.matchMedia('(max-width: 860px)').matches ? null : chats[0].id))
   const [owner, setOwner] = useState<'all' | 'mine' | 'none'>('all')
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
@@ -112,15 +112,9 @@ export default function Chats() {
                 {foreign && <button className="btn sm ghost" onClick={() => setShowEnglish(v => !v)} aria-pressed={showEnglish}>{showEnglish ? `Show ${LANGS[chat.lang]}` : 'Show in English'}</button>}
               </div>
             </div>}
-            {showTpl && <div className="card col" data-testid="templates" style={{ padding: 6, gap: 2, maxHeight: 220, flex: 'none', overflowY: 'auto' }}>
-              {templates.map(t => <div key={t.id} className="row gap6">
-                <button className="btn ghost grow" style={{ justifyContent: 'flex-start', textAlign: 'left', height: 'auto', flex: 1, minWidth: 0, padding: '7px 10px', whiteSpace: 'normal' }} onClick={() => { setText(fillTemplate(t.text, chat)); setMode('reply'); setShowTpl(false) }}>{fillTemplate(t.text, chat)}</button>
-                <button className="btn ghost icon sm" aria-label="Delete this template" onClick={() => setTemplates(ts => ts.filter(x => x.id !== t.id))}><X size={14} /></button>
-              </div>)}
-              {templates.length === 0 && <p className="small muted" style={{ padding: 8 }}>No templates yet. Type an answer below and save it.</p>}
-              <button className="btn sm" style={{ alignSelf: 'flex-start', margin: 4 }} disabled={!text.trim() || templates.some(t => t.text === text.trim())}
-                onClick={() => { setTemplates(ts => [...ts, { id: 't' + Date.now(), text: text.trim() }]); toast('Saved as a template') }}><Plus size={13} />Save the typed text as a template</button>
-            </div>}
+            {showTpl && <TemplatePanel items={templates} groups={TEMPLATE_GROUPS} fill={t => fillTemplate(t, chat, orders)} onPick={t => { setText(t); setMode('reply'); setShowTpl(false) }}
+              onDelete={id => setTemplates(ts => ts.filter(x => x.id !== id))} canSave={!!text.trim() && !templates.some(t => t.text === text.trim())}
+              onSave={() => { setTemplates(ts => [...ts, { id: 't' + Date.now(), text: text.trim() }]); toast('Saved as a template') }} />}
             <div className="row gap6">
               <Seg value={mode} onChange={setMode} options={[{ value: 'reply', label: 'Reply' }, { value: 'note', label: <><StickyNote size={13} />Note</> }]} />
               <button type="button" className="btn sm" aria-expanded={showTpl} onClick={() => setShowTpl(v => !v)}><Zap size={13} />Templates</button>
@@ -138,11 +132,12 @@ export default function Chats() {
       <div className="c-info">
         {cu && <div className="grow" style={{ overflowY: 'auto' }}>
           <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={cu.name} hue={cu.hue} size="lg" /><div><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{cu.city}, {cu.country}</div></div>
-            <div className="row wrap gap6" style={{ justifyContent: 'center' }}>{(custEdits[cu.id]?.tags ?? cu.tags).map(t => <span key={t} className="tag">{t}</span>)}</div>{custEdits[cu.id]?.note && <p className="small muted">{custEdits[cu.id]!.note}</p>}</div>
+            <div className="row wrap gap6" style={{ justifyContent: 'center' }}>{(custEdits[cu.id]?.tags ?? cu.tags).map(t => <Tag key={t} t={t} presets={TAG_PRESETS} />)}</div>{custEdits[cu.id]?.note && <p className="small muted">{custEdits[cu.id]!.note}</p>}</div>
           <div className="sec kv" style={{ gridTemplateColumns: '80px 1fr' }}><span>Phone</span><span className="num">{cu.phone}</span><span>Email</span><span className="ellipsis">{cu.email}</span><span>Orders</span><span className="num">{theirOrders.length ? cu.orders : 0}</span><span>Spent</span><span className="num">{money(cu.spent)}</span></div>
           <div className="sec"><h3 style={{ marginBottom: 10 }}>Recent orders</h3>
             {theirOrders.length ? <div className="col" style={{ gap: 8 }}>{theirOrders.map(o => <button key={o.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => openOrder(o.id)}><ShoppingBag size={15} className="faint" /><span className="grow"><b className="num" style={{ fontWeight: 550 }}>#{o.num}</b><span className="small muted" style={{ display: 'block' }}>{money(o.total, 2)}</span></span><StatusBadge s={o.status} /></button>)}</div>
-              : <p className="small muted">No orders yet. Create one right from this chat.</p>}</div>
+              : <p className="small muted">No orders yet. Create one right from this chat.</p>}
+            {theirOrders.filter(o => canSendPayLink(o) && !o.payLink).slice(0, 1).map(o => <button key={o.id} className="btn sm" style={{ marginTop: 10, width: '100%' }} onClick={() => sendPayLink(o.id)}><Send size={14} />Send pay link for #{o.num}</button>)}</div>
         </div>}
       </div>
     </div>

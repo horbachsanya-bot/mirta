@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
-import { TXNS, CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince } from '../data'
+import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince } from '../data'
 import { useStore, Bars, Seg, Channel, Avatar, Thumb, Spark, Badge } from '../ui'
 
 const kfmt = (n: number) => n >= 1000 ? '$' + (n / 1000).toFixed(1) + 'k' : '$' + Math.round(n)
 
 export function Finance() {
+  const { txns: TXNS } = useStore()
   const [kind, setKind] = useState<'all' | 'income' | 'expense'>('all')
   const month = TXNS.filter(t => NOW - t.at < 30 * DAY)
   const inc = month.filter(t => t.kind === 'income').reduce((s, t) => s + t.amount, 0)

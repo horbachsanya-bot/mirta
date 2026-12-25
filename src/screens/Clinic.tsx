@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, Phone, Search, Send, UserCheck, X } from 'lucide-react'
-import { C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
+import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
 import { ME, clock } from '../data'
 import { useClinic } from '../clinicStore'
-import { useStore, Avatar, Badge, Drawer, Modal, Seg } from '../ui'
+import { useStore, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor } from '../ui'
 import { ConsentField, IfBookable, VisitBadge } from './ClinicCalendar'
 
 const n = (k: number, one: string, many = one + 's') => `${k} ${k === 1 ? one : many}`
@@ -153,14 +153,17 @@ export function ClinicPatients() {
     if (!validPhone(v) || taken) { toast(taken ? `This number belongs to ${taken.name}` : 'This does not look like a phone number'); el.value = open.phone; return }
     patchPatient(open.id, { phone: v }); toast('Phone number saved') }
   const info = (p: Patient) => { const l = visits.filter(v => v.patientId === p.id).sort(byStart); return { l, came: l.filter(v => v.status === 'came').length, missed: l.filter(v => v.status === 'noshow').length, next: l.find(isUpcoming) } }
-  const list = patients.filter(p => (p.name + p.phone).toLowerCase().includes(q.trim().toLowerCase()))
+  const [tag, setTag] = useState('')
+  const allTags = [...new Set([...P_TAG_PRESETS.map(t => t.name), ...patients.flatMap(p => p.tags ?? [])])]
+  const list = patients.filter(p => (!tag || p.tags?.includes(tag)) && (p.name + p.phone).toLowerCase().includes(q.trim().toLowerCase()))
   const sel = open && info(open)
   const missed = (k: number) => k ? <Badge tone="red" dot={false}>{n(k, 'no-show')}</Badge> : null
   return (
     <div>
-      <div className="toolbar"><label className="field grow" style={{ maxWidth: 360 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name or phone" aria-label="Search patients" /></label></div>
+      <div className="toolbar"><label className="field grow" style={{ maxWidth: 360 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name or phone" aria-label="Search patients" /></label>
+        <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label="Tag"><option value="">Any tag</option>{allTags.map(t => <option key={t}>{t}</option>)}</select></div>
       <table className="table"><thead><tr><th>Patient</th><th>Phone</th><th>Reminders</th><th>Came</th><th>No-shows</th><th>Next visit</th></tr></thead>
-        <tbody>{list.map(p => { const i = info(p); return <tr key={p.id} onClick={() => setOpen(p)}><td><button className="row"><Avatar name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{p.name}</b></button></td><td>{p.phone}</td><td>{p.consent ? VIA[p.via] : <span className="faint">No consent</span>}</td><td>{i.came}</td><td>{missed(i.missed) ?? '0'}</td><td>{i.next ? when(i.next.start) : <span className="faint">None</span>}</td></tr> })}</tbody></table>
+        <tbody>{list.map(p => { const i = info(p); return <tr key={p.id} onClick={() => setOpen(p)}><td><button className="row"><Avatar name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{p.name}</b>{p.tags?.map(t => <Tag key={t} t={t} presets={P_TAG_PRESETS} />)}</button></td><td>{p.phone}</td><td>{p.consent ? VIA[p.via] : <span className="faint">No consent</span>}</td><td>{i.came}</td><td>{missed(i.missed) ?? '0'}</td><td>{i.next ? when(i.next.start) : <span className="faint">None</span>}</td></tr> })}</tbody></table>
       <div className="mlist">{list.map(p => { const i = info(p); return <button key={p.id} className="mrow" onClick={() => setOpen(p)}><Avatar name={p.name} hue={p.hue} size="lg" /><span className="grow"><b style={{ fontWeight: 550 }}>{p.name}</b><span className="small muted" style={{ display: 'block' }}>{i.next ? `Next: ${when(i.next.start)}` : 'No upcoming visits'}</span></span>{missed(i.missed)}</button> })}</div>
       {list.length === 0 && <div className="empty">No patient matches “{q}”.</div>}
       {open && sel && <Drawer onClose={() => setOpen(null)}>
@@ -175,6 +178,8 @@ export function ClinicPatients() {
               <span>Reminders</span><select className="btn" aria-label="Reminders" value={open.consent ? open.via : 'none'} onChange={e => { const v = e.target.value; patchPatient(open.id, v === 'none' ? { consent: false } : { consent: true, via: v as Via }); toast(v === 'none' ? 'No more messages to this patient' : `Reminders go by ${VIA[v as Via]}`) }}>
                 <option value="none">No consent, call instead</option>{(Object.keys(VIA) as Via[]).map(v => <option key={v} value={v}>Agreed, by {VIA[v]}</option>)}</select>
             </div>
+            <div><span className="label">Tags</span><TagEditor tags={open.tags ?? []} presets={P_TAG_PRESETS} onChange={tags => patchPatient(open.id, { tags })} />
+              <p className="small muted" style={{ marginTop: 6 }}>The whole team sees tags in the list, so keep health details in the note.</p></div>
             <label><span className="label">Note for the team</span><textarea className="field" defaultValue={open.note ?? ''} placeholder="For example: afraid of injections, book mornings only" aria-label="Note for the team" onBlur={e => { const v = e.target.value.trim(); if (v !== (open.note ?? '')) { patchPatient(open.id, { note: v || undefined }); toast('Note saved') } }} />
               <span className="small faint">Stays inside the CRM. It never goes into a message.</span></label>
           </div>

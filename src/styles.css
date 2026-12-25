@@ -311,3 +311,32 @@ svg text { font-family: var(--font); }
 }
 @media (min-width: 861px) { .fab { display: none; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Documents and the pay page: a sheet of paper that looks the same in both themes */
+.paper { background: #fff; color: #17171c; border-radius: var(--r-md); padding: 20px; border: 1px solid var(--line); }
+.paper .small { color: #5b5b66; }
+.paper-sum { padding-top: 12px; border-top: 1px dashed #c9c9d2; }
+.modal.doc-modal { width: min(720px, calc(100vw - 24px)); }
+.doc-t { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+.doc-t th { text-align: left; font-weight: 600; font-size: 12px; color: #5b5b66; border-bottom: 1px solid #c9c9d2; padding: 6px 4px; }
+.doc-t td { padding: 7px 4px; border-bottom: 1px solid #ececf1; }
+.doc-t .right { text-align: right; }
+@media print {
+  body * { visibility: hidden !important; }
+  .doc, .doc * { visibility: visible !important; }
+  .modal.doc-modal { position: absolute; inset: 0 auto auto 0; transform: none; width: 100%; max-height: none; overflow: visible; border: 0; box-shadow: none; }
+  .doc { border: 0; padding: 0; }
+}
+
+/* Coloured labels and suggested ones */
+.tag[class*='t-'] { color: var(--c); border-color: color-mix(in srgb, var(--c) 45%, transparent); background: color-mix(in srgb, var(--c) calc(var(--tone-alpha) * 60%), transparent); }
+.tag.sug { border-style: dashed; background: none; opacity: .75; cursor: pointer; } .tag.sug:hover { opacity: 1; }
+.tpl-head { position: sticky; top: -6px; z-index: 1; background: var(--surface); padding: 4px; }
+
+/* A product's status in every shop, and import previews */
+.lst { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.lst-r { display: grid; grid-template-columns: 130px minmax(0, 1fr) 84px auto; gap: 8px 12px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.lst-r:last-child { border-bottom: 0; }
+.lst-r.imp { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.lst-p { height: 28px; padding: 0 8px; gap: 4px; } .lst-p input { width: 100%; min-width: 0; }
+@media (max-width: 860px) { .lst-r, .lst-r.imp { grid-template-columns: minmax(0, 1fr) auto; } }

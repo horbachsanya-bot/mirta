@@ -23,7 +23,7 @@ export const PART: Record<Part, string> = { any: 'any time', morning: 'morning',
 export interface Doctor { id: string; name: string; role: string; hue: number; services: string[]; days: number[]; from: number; to: number; breakAt: number | null }
 export interface Service { id: string; name: string; mins: number }
 /** `note` is for the team only and never goes into a message. */
-export interface Patient { id: string; name: string; phone: string; hue: number; consent: boolean; via: Via; note?: string }
+export interface Patient { id: string; name: string; phone: string; hue: number; consent: boolean; via: Via; note?: string; tags?: string[] }
 export interface Msg { from: 'us' | 'them'; at: number; text: string }
 export interface Visit { id: string; patientId: string; doctorId: string; serviceId: string; start: number; mins: number; status: VisitStatus; msgs: Msg[] }
 export interface Request { id: string; at: number; name: string; phone: string; serviceId: string; day: number; part: Part; consent: boolean; via: Via; status: 'new' | 'booked' | 'waiting' | 'declined' }
@@ -208,3 +208,55 @@ export const C_CHATS: CChat[] = [
   { id: 'cc4', via: 'telegram', name: 'Jon Albrecht', unread: 1, msgs: [them(125, 'Is there parking near the clinic?')] },
   { id: 'cc5', via: 'telegram', name: PATIENTS.find(p => p.id === booked.patientId)!.name, patientId: booked.patientId, unread: 0, msgs: [them(190, 'Do I need to bring anything with me?'), us(180, 'Only your ID. See you soon!'), them(178, 'Thanks!'), us(177, 'You are welcome.')] },
 ]
+
+// Labels for patients. None of them describes health: a label is seen by the whole team in the list.
+export const P_TAG_PRESETS: { name: string; tone: string }[] = [
+  { name: 'VIP', tone: 'violet' }, { name: 'Family', tone: 'teal' }, { name: 'Child', tone: 'teal' }, { name: 'Anxious', tone: 'amber' },
+  { name: 'Needs reminder call', tone: 'blue' }, { name: 'Often late', tone: 'amber' }, { name: 'No-shows', tone: 'red' }, { name: 'Owes payment', tone: 'red' },
+  { name: 'Insurance', tone: 'blue' }, { name: 'Treatment plan', tone: 'green' },
+]
+;[['Family', 'Insurance'], ['Anxious'], [], ['VIP'], ['Often late'], ['Child', 'Family'], [], ['Needs reminder call'], ['Treatment plan'], ['Owes payment']].forEach((t, i) => { if (t.length && PATIENTS[i]) PATIENTS[i].tags = t })
+
+// Ready answers for the clinic's messages. They never name a service: the chat may be read on a shared phone.
+export interface CTemplate { id: string; group: string; text: string }
+export const C_TEMPLATE_GROUPS = ['Hello', 'Booking', 'Before the visit', 'Finding us', 'After the visit', 'Money', 'Sorry']
+export const CLINIC_ADDRESS = '8 Orchard Street, 2nd floor'
+const ct = (group: string, ...texts: string[]): CTemplate[] => texts.map((text, i) => ({ id: 'c' + group.slice(0, 3).toLowerCase() + i, group, text }))
+export const C_TEMPLATES: CTemplate[] = [
+  ...ct('Hello',
+    'Hello {name}! This is {clinic}. How can we help?',
+    'Hello {name}! We are closed now and will answer in the morning, from 9:00. If you are in pain, call us: the phone is answered until 20:00.',
+    'Hello! To find a time for you, could you tell me your name and a phone number?'),
+  ...ct('Booking',
+    'We have free times this week. Which suits you better: morning or afternoon?',
+    'You are booked for {time} at {clinic}. If your plans change, just write here.',
+    'Could you confirm that you are coming on {time}? A short "yes" is enough.',
+    'No problem, let us move it. Which day suits you, and is morning or afternoon better?',
+    'Your visit on {time} is cancelled. Write here when you want a new time.',
+    'That day is full. I have put you on the waiting list and will write as soon as a time opens up.'),
+  ...ct('Before the visit',
+    'Please come 10 minutes early and bring an ID. If you have earlier X-rays, bring them too.',
+    'A reminder: we are waiting for you on {time}. Reply here if you need another time.',
+    'If you feel unwell on the day, write to us and we will find another time. There is no charge for moving a visit.'),
+  ...ct('Finding us',
+    'Our address: {address}. The entrance is from the courtyard, the door with the blue sign.',
+    'There is free parking behind the building, and the tram stop is two minutes away.',
+    'We are open Monday to Friday 9:00–19:00 and Saturday 10:00–15:00.'),
+  ...ct('After the visit',
+    'Hello {name}! How do you feel after the visit? If anything worries you, write here or call us.',
+    'Thank you for visiting {clinic}! If you have a minute, a short review would mean a lot to us.',
+    'It has been a while since your last visit. Shall I find a time for you?'),
+  ...ct('Money',
+    'You can pay by card or cash at the reception. We give a receipt for your insurance.',
+    'The doctor will tell you the exact price after the examination. The examination itself has a fixed price, the reception will tell you.',
+    'A reminder about the unpaid balance from your last visit. You can pay at the reception or we can send a link.'),
+  ...ct('Sorry',
+    'We are sorry, the doctor is running late today. Could you come 20 minutes later, or shall I find another time?',
+    'We are sorry, the doctor is away on {time}. Can I offer you another time this week?',
+    'Sorry for the slow answer, {name}. I am here now.'),
+]
+/** Fills the first name, the clinic, its address and the patient's next visit. An unknown field stays as {field}. */
+export function fillCTemplate(text: string, name: string, next?: number) {
+  const known: Record<string, string | undefined> = { name: name.split(' ')[0], clinic: CLINIC, address: CLINIC_ADDRESS, time: next === undefined ? undefined : when(next) }
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => known[k] ?? m)
+}

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem } from '../data'
+import { OrderMoney } from './OrderMoney'
 import { useStore, Channel, StatusSelect, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import Shipment from './Shipment'
 
@@ -90,14 +91,10 @@ export default function Orders() {
 }
 
 export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () => void }) {
-  const { setStatus, patchOrder, toast, go, openChat, chats, orders } = useStore()
+  const { setStatus, payOrder, toast, go, openChat, chats, orders } = useStore()
   const [shipping, setShipping] = useState(false)
   const c = customer(o.customerId), m = member(o.managerId)
-  const markPaid = () => {
-    // the built-in automation: a paid new order is confirmed without a click
-    patchOrder(o.id, { pay: 'paid', status: o.status === 'new' ? 'confirmed' : o.status }, o.status === 'new' ? 'Payment received, confirmed automatically' : 'Payment received')
-    toast(o.status === 'new' ? 'Paid and confirmed automatically' : 'Marked as paid')
-  }
+  const markPaid = () => payOrder(o.id, false)   // the built-in automation: a paid new order is confirmed without a click
   const sub = o.items.reduce((s, i) => s + i.qty * i.price, 0)
   const chat = chats.find(ch => ch.customerId === c.id)
   const mine = orders.filter(x => x.customerId === c.id)
@@ -132,15 +129,16 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
             <span>Address</span><span>{o.delivery?.address ?? `${c.city}, ${c.country}`}</span>
             <span>Carrier</span><span>{o.carrier}{o.eta ? `, expected ${dayLabel(o.eta)}` : ''}</span>
             <span>Tracking</span><span className="num">{o.tracking || <span className="faint">Added when the parcel ships</span>}</span>
-            <span>Payment</span><span><PayBadge p={o.pay} /></span>
+            <span>Payment</span><span className="row gap6"><PayBadge p={o.pay} />{!!o.refunded && o.pay === 'paid' && <span className="small muted">{money(o.refunded, 2)} refunded</span>}</span>
             <span>Manager</span><span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" />{m.name}</span>
             {o.note && <><span>Note</span><span>{o.note}</span></>}</div></div>
+
+        <OrderMoney order={o} />
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>History</h3>
           <div className="tl">{[...o.events].reverse().map((e, i) => <div key={i} className="tl-i"><div>{e.text}</div><div className="small faint">{dayLabel(e.at)}, {clock(e.at)}{e.by ? ` by ${e.by}` : ''}</div></div>)}</div></div>
       </div>
       <div className="sec row" style={{ borderTop: '1px solid var(--line)' }}>
-        <button className="btn" onClick={() => toast('Invoice sent to the printer')}><Printer size={15} />Print invoice</button>
         <span className="grow" />
         {o.pay === 'unpaid' && o.status !== 'cancelled' && <button className="btn" onClick={markPaid}>Mark as paid</button>}
         {o.status === 'new' && o.pay !== 'unpaid' && <button className="btn primary" onClick={() => setStatus([o.id], 'confirmed')}>Confirm order</button>}
@@ -169,7 +167,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const setItem = (n: number, patch: Partial<OrderItem>) => setItems(l => l.map((it, i) => i === n ? { ...it, ...patch } : it))
   const save = () => {
     const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: 'new', pay, items, shipping: 0, discount: 0, total: sub,
-      carrier, tracking: '', managerId: ME.id, note, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }] }
+      carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }] }
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
     addOrder(o, preset?.chatId); onClose()
     if (preset?.chatId) {

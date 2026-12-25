@@ -25,11 +25,11 @@ Node 18+. No test runner is configured; so far flows were checked with ad-hoc Pl
 - `src/App.tsx` — shell (sidebar, top bar, mobile tab bar), hash router, theme, command palette (Ctrl/Cmd K), the store.
 - `src/ui.tsx` — `StoreCtx`/`useStore()` and shared parts: `Avatar`, `Channel`, `Badge`, `StatusSelect`, `Seg`, `Drawer`, `Modal` (`top` prop stacks it above a drawer), SVG charts.
 - `src/data.ts` — types, seeded demo data, helpers, and the feature logic: `orderProfit`, `draftFromChat`, `suggestReply`, `allocation`, `parseRule`, `CARRIERS`, `etaOf`, and the Direct manager's rules at the end of the file: `chatQueue`, `waitingSince`, `stageOf`, `followUpDue`, `igWindowEnd`, `chatDeal`. A sales chat is also a pipeline card: `deals` in the store is hand-made deals plus `chatDeal()` of each chat, and `moveDeal` moves either. Checks: `checks/chats.ts`.
-- `src/screens/` — `Dashboard` (Today), `Orders` (+ `OrderDrawer`, `NewOrder`), `Shipment`, `Pipeline`, `Chats`, `Lists` (Customers, Products), `Insights` (Money, Analytics), `Settings`.
+- `src/screens/` — `Dashboard` (Today), `Orders` (+ `OrderDrawer`, `NewOrder`), `ProductParts` (`Listings`: a product's status in every shop; `AddProducts`: by hand, pasted list, from a shop), `OrderMoney` (pay link, pay page, invoice, packing slip, refund: a section of the order drawer), `Shipment`, `Pipeline`, `Chats`, `Lists` (Customers, Products), `Insights` (Money, Analytics), `Settings`.
 - Clinic workspace (routes starting with `c-`): `src/clinic.ts` (demo data, booking rules, reminder texts; no React), `src/clinicStore.tsx` (`useClinic()`), `src/screens/ClinicCalendar.tsx` (calendar, `BookVisit`, `VisitDrawer`), `src/screens/Clinic.tsx` (Today, Requests with the waiting list, Reminders, Patients), `src/screens/ClinicSettings.tsx`, `src/screens/ClinicChats.tsx` (Messages: `wishFromChat` reads a booking request from the words, `wishSlots` finds free times, booking from the chat sends `bookedText`). Doctors, services and reminder hours live in `cfg` (defaults: `DEFAULTS`); rules take it as the first argument. A visit keeps its own `mins`, so changing a service length does not touch booked visits. Its clock is `C_NOW`, not `NOW`. Plan: `docs/clinic-mode.md`.
 - `src/styles.css` — design tokens as CSS variables at the top; dark and light themes share names. Mobile layout below 860 px.
 
-Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`, `readChat`, `patchChat`, `openChat`, `openOrder`, `newOrder(customerId?, preset?)`, `go`, `toast`.
+Store actions: `setStatus`, `addOrder`, `patchOrder`, `setListing`, `addProducts`, `sendPayLink`, `openPayLink`, `payOrder`, `sendInvoice`, `refundOrder`, `moveDeal`, `sendMessage`, `readChat`, `patchChat`, `openChat`, `openOrder`, `newOrder(customerId?, preset?)`, `go`, `toast`.
 
 ## Conventions and gotchas
 
@@ -38,6 +38,9 @@ Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`,
 - The route id is `settings` but its URL hash is `#store-settings` (`settings` is reserved by the preview host).
 - Demo data is seeded (`seed` in `data.ts`): adding `rnd()` calls before existing generators reshuffles everything. Append new fixtures after the generators (see how `p19` and chat `ch0` are added).
 - `NOW` is a fixed date (25 Dec 2026) so the demo is stable.
+- Money on the Money screen comes from `txns` in the store (seeded `TXNS` plus what happens in the demo), not from `TXNS` directly. Pay and refund rules are pure functions at the end of `data.ts` (`paidPatch`, `refundPatch`, `refundLeft`, `payLinkState`); refunds are counted in cents.
+- Product statuses per shop live in `listings` in the store (`LISTINGS` at start); show them through `listingStatus()`, which lets stock override an active listing. New products are pushed into `PRODUCTS` by `addProducts` (ids `n…`).
+- Shared parts in `ui.tsx`: `Tag`/`TagEditor` (presets: `TAG_PRESETS`, `P_TAG_PRESETS`) and `TemplatePanel` (shop `TEMPLATES`, clinic `C_TEMPLATES`). A check fails if a clinic template names a service.
 - Tables render twice: `<table>` for desktop and `.mlist` for mobile; keep both in sync.
 - Typeface: Onest via `@fontsource-variable/onest`.
 - Copy: sentence case, plain verbs, no all-caps labels.
@@ -50,10 +53,12 @@ Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`,
 3. Full journey "Instagram chat -> order -> payment -> packing -> shipment -> tracking in chat" (try the first chat, Hugo Jensen, glass reindeer ornament).
 4. Clinic mode as a second workspace: website request form, calendar, booking without overlaps, simulated SMS and Telegram reminders, no-shows, per-doctor schedules and services, settings, waiting list, messages from Instagram and Telegram with booking from the chat.
 5. Direct manager's day in Chats: owner of each chat, queue by waiting time (late after 15 min), sale stage shared with Pipeline, lost reasons, reminders to write again, Instagram 24-hour reply window hint. Reply templates (`templates` in the store, `fillTemplate`) and team notes (`chat.notes`, each keeps `after` = message count when written, so it holds its place in the thread). Manager figures in Analytics: `chatStats` over `PAST_CHATS` (generated history with its own generator, not `rnd()`) plus live chats via `chatRecord`. Not done: lead source, manager metrics, chats in the clinic.
+6. Money and documents: pay link with a buyer's pay page, invoice and packing slip (browser print), full and partial refunds. Demo only: no provider, no tax.
+7. Products on several shops (status per channel, adding products three ways), a template library for shop and clinic chats, coloured labels for buyers and patients.
 
 ## Next
 
-1. Second-wave features: real pay links, packing mode with barcode scanning, restock forecast, buyer risk score, merged buyer profiles, import from other tools.
+1. Second-wave features: a real payment provider behind the pay link, packing mode with barcode scanning, restock forecast, buyer risk score, merged buyer profiles, import from other tools.
 2. The user's 30-function backlog (messengers, telephony, email, documents and e-invoicing, bank and accounting sync, SMS, auto-calls, Telegram bot commands, lead routing, mailings, permissions, self-booking). Russian-specific items were mapped to international equivalents. Suggested order: money and documents, team, channels, accounting and analytics.
 3. Backend, auth, real channel integrations.
 

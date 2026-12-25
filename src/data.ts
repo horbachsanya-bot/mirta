@@ -34,7 +34,9 @@ export const PAY: Record<PayStatus, { label: string; tone: string }> = {
 }
 
 export interface Member { id: string; name: string; role: string; hue: number }
-export interface Product { id: string; name: string; sku: string; category: string; price: number; cost: number; stock: number; reserved: number; sold30: number; hue: number }
+export interface Product { id: string; name: string; sku: string; category: string; price: number; cost: number; stock: number; reserved: number; sold30: number; hue: number
+  /** A product added without a photo cannot be published until one is added. */
+  noPhoto?: boolean }
 export interface Customer { id: string; name: string; email: string; phone: string; city: string; country: string; channel: ChannelId; orders: number; spent: number; lastOrder: number; tags: string[]; hue: number }
 export interface Delivery { name: string; phone: string; address: string }
 export interface OrderItem { productId: string; qty: number; price: number }
@@ -43,6 +45,10 @@ export interface Order {
   id: string; num: number; createdAt: number; customerId: string; channel: ChannelId; status: OrderStatus; pay: PayStatus
   items: OrderItem[]; shipping: number; discount: number; total: number; carrier: string; tracking: string; managerId: string; note: string
   events: OrderEvent[]; delivery?: Delivery; eta?: number
+  /** The pay link sent to the buyer: when it went out, was opened and was paid. */
+  payLink?: { sentAt: number; openedAt?: number; paidAt?: number }
+  /** Money given back so far; the order is 'refunded' once it reaches the total. */
+  refunded?: number
 }
 export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string; chatId?: string }
 export interface Message { id: string; from: 'them' | 'us'; text: string; at: number; tr?: string }
@@ -62,7 +68,7 @@ export interface Chat { id: string; customerId: string; channel: ChannelId; unre
 }
 /** `after` is how many messages the chat had when the note was written, so it stays in its place in the thread. */
 export interface Note { id: string; at: number; by: string; text: string; after: number }
-export interface Template { id: string; text: string }
+export interface Template { id: string; text: string; group?: string }
 export interface Txn { id: string; at: number; kind: 'income' | 'expense'; category: string; amount: number; method: string; ref: string }
 
 // --- seeded random so the demo looks the same on every load
@@ -260,7 +266,7 @@ export function orderProfit(o: Order): Profit {
   const fee = o.total * f.pct + f.fixed
   const delivery = 4.6 + 0.9 * (pcs - 1)          // what the carrier charges the seller
   const ads = o.total * f.ads
-  const profit = o.total - goods - fee - delivery - ads
+  const profit = o.total - goods - fee - delivery - ads - (o.refunded ?? 0)   // money given back is gone, the costs stay
   return { revenue: o.total, goods, fee, delivery, ads, discount: o.discount, profit, margin: o.total ? profit / o.total : 0 }
 }
 
@@ -341,9 +347,9 @@ export function listedOn(p: Product): ChannelId[] {
   return ['instagram', 'shopify', ...(i % 2 === 0 ? ['amazon'] : []), ...(i % 3 !== 0 ? ['etsy'] : []), ...(i % 4 === 0 ? ['ebay'] : []), ...(i % 5 === 0 ? ['prom'] : []), ...(i % 5 === 1 ? ['rozetka'] : []), 'site'] as ChannelId[]
 }
 /** Channels that sell without a person (marketplaces, storefronts) stop at the safety buffer. Chat sales go on. */
-export function allocation(p: Product, buffer: number) {
+export function allocation(p: Product, buffer: number, channels: ChannelId[] = listedOn(p)) {
   const free = Math.max(p.stock - p.reserved, 0)
-  return listedOn(p).map(id => { const auto = AUTO.includes(id); const qty = auto ? Math.max(free - buffer, 0) : free; return { id, auto, qty, paused: auto && qty === 0 } })
+  return channels.map(id => { const auto = AUTO.includes(id); const qty = auto ? Math.max(free - buffer, 0) : free; return { id, auto, qty, paused: auto && qty === 0 } })
 }
 export const daysLeft = (p: Product) => Math.round(Math.max(p.stock - p.reserved, 0) / Math.max(p.sold30 / 30, 0.1))
 
@@ -393,13 +399,63 @@ export const SHIPPED_TEXT: Record<Lang, (n: string, c: string, t: string, d: str
 CHATS.find(c => c.id === 'ch9')!.notes = [{ id: 'n1', at: NOW - 6 * H, by: 'm3', after: 2, text: 'Buys calendars for her studio every December. Offer the set of 10 if she writes back.' }]
 
 /** Ready answers of the shop. {name} becomes the buyer's first name. They go out as written, without translation. */
+export const TEMPLATE_GROUPS = ['Hello', 'Stock and price', 'Payment', 'Delivery', 'Returns', 'Doubts', 'Follow-up', 'After the sale', 'Sorry']
+const tpl = (group: string, ...texts: string[]): Template[] => texts.map((text, i) => ({ id: 't' + group.slice(0, 3).toLowerCase() + i, text, group }))
 export const TEMPLATES: Template[] = [
-  { id: 't1', text: 'Hi {name}! Thanks for writing. Let me check and I’ll get back to you in a few minutes.' },
-  { id: 't2', text: 'We ship within 1 working day. Delivery in the EU takes 3–5 days, tracking number included.' },
-  { id: 't3', text: 'You can pay by card, PayPal or bank transfer. I’ll send the payment link as soon as the order is created.' },
-  { id: 't4', text: 'Returns are free within 14 days if the item is unused. Tell me the order number and I’ll send a return label.' },
+  ...tpl('Hello',
+    'Hi {name}! Thanks for writing. Let me check and I’ll get back to you in a few minutes.',
+    'Hi {name}, good to see you again! What can I help you with today?',
+    'Hi {name}! We are closed right now. I’ll answer first thing in the morning, from 9:00.',
+    'Hi {name}! Could you send a photo or a link to the item you mean? I’ll find it right away.'),
+  ...tpl('Stock and price',
+    'Yes, {product} is in stock and ready to ship today.',
+    '{product} is sold out right now. I can write to you the day it is back. Shall I?',
+    'The price is the same in every shop of ours, so you can order here in the chat. I only need a name, a phone and an address.',
+    'From 5 pieces there is a 10% discount, from 20 pieces we agree a wholesale price. How many do you need?',
+    'I can hold {product} for you until tomorrow evening. After that it goes back on sale.'),
+  ...tpl('Payment',
+    'You can pay by card, PayPal or bank transfer. I’ll send the payment link as soon as the order is created.',
+    'Order {order} comes to {total}. Shall I send the pay link here?',
+    'A reminder: order {order} for {total} is still waiting for payment. I’ll hold it until tomorrow. Do you need the link again?',
+    'Payment received, thank you! Order {order} goes to packing.',
+    'Cash on delivery is possible in some countries. Tell me yours and I’ll check.'),
+  ...tpl('Delivery',
+    'We ship within 1 working day. Delivery in the EU takes 3–5 days, tracking number included.',
+    'Order {order} is on its way. Tracking number: {tracking}.',
+    'Delivery is free from $80. Below that it is $4.90 to a parcel locker and $6.50 to the door.',
+    'Could you send the full address: street, house, postcode, city and a phone for the courier?',
+    'Yes, we can deliver before the holidays if you order by tomorrow 14:00.',
+    'I checked with the carrier: the parcel is at the sorting centre and should move again within a day. I’ll keep an eye on it.'),
+  ...tpl('Returns',
+    'Returns are free within 14 days if the item is unused. Tell me the order number and I’ll send a return label.',
+    'I’m sorry it did not fit. Would you like a refund or an exchange for another item?',
+    'Could you send a photo of the damage and of the box? I’ll sort it out today.',
+    'The refund for order {order} is sent. Banks usually show it within 3–5 working days.'),
+  ...tpl('Doubts',
+    'I understand, it is not a small sum. It is made by hand in small batches and lasts for years. Shall I show a similar one at a lower price?',
+    'Of course, take your time. Shall I hold it for you until tomorrow, so it does not sell out?',
+    'Here is what buyers say about {product}: most write about the quality and the packaging. I can send a couple of real photos.',
+    'If it helps: you can return it within 14 days at no cost, so there is no risk in trying.'),
+  ...tpl('Follow-up',
+    'Hi {name}! You were looking at {product}. It is still here, a few left. Shall I put one aside?',
+    'Hi {name}, just checking in. Do you have any questions left about the order?',
+    'Hi {name}! {product} is back in stock, as promised. Shall I create the order?'),
+  ...tpl('After the sale',
+    'Hi {name}! Has order {order} arrived safely? I’d love to hear how you like it.',
+    'Thank you for the order, {name}! If you have a minute, a short review would help our small shop a lot.',
+    'A thank-you from us: 10% off your next order with the code THANKS10, valid for 30 days.'),
+  ...tpl('Sorry',
+    'I’m sorry for the delay, {name}. Order {order} ships tomorrow, and delivery is on us.',
+    'You are right, that is our mistake, and I’m sorry. I’m sending the right item today at no cost, no need to return the first one.',
+    'Sorry for the slow answer, {name}. I’m here now. Let me sort this out.'),
 ]
-export const fillTemplate = (text: string, c: Chat) => text.split('{name}').join(customer(c.customerId).name.split(' ')[0])
+/** Fills what is known: the first name, the buyer's latest order, the product they asked about. An unknown field stays as {field} for the manager to fill in. */
+export function fillTemplate(text: string, c: Chat, orders: Order[] = ORDERS) {
+  const o = orders.filter(x => x.customerId === c.customerId).sort((a, b) => b.createdAt - a.createdAt)[0]
+  const pid = o?.items[0]?.productId ?? draftFromChat(c)?.items[0]?.productId
+  const known: Record<string, string | undefined> = { name: customer(c.customerId).name.split(' ')[0], order: o && '#' + o.num, total: o && money(o.total, 2), tracking: o?.tracking || undefined, product: pid && product(pid).name }
+  return text.replace(/\{(\w+)\}/g, (m, k: string) => known[k] ?? m)
+}
 
 // ---------------------------------------------------------------------------
 // A Direct manager's day: who owns a chat, who waits longest, where the sale stands, when to write again.
@@ -506,3 +562,147 @@ export function chatStats(chats: Chat[], orders: Order[], days: number, past: Ch
   const lost = Object.entries(LOST_REASONS).map(([id, label]) => ({ id, label, n: lostAll.filter(r => r.lost === id).length })).filter(x => x.n).sort((a, b) => b.n - a.n)
   return { rows, lost, lostTotal: lostAll.length, sales: recs.filter(r => r.sale).length }
 }
+
+// --- Money and documents: pay link, invoice number, refunds. Demo only: no payment provider is called.
+
+export const SELLER = { name: 'Hearth & Loom', address: '12 Mill Lane, Bristol BS1 4DJ, United Kingdom', email: 'hello@hearthandloom.example' }
+export const payUrl = (o: Order) => `pay.mirta.example/${o.num}`
+export const invoiceNo = (o: Order) => `INV-${o.num}`
+export const PAY_LINK_TEXT: Record<Lang, (n: number, total: string, url: string) => string> = {
+  en: (n, t, u) => `Here is the link to pay for order #${n}, ${t}: ${u}`,
+  de: (n, t, u) => `Hier ist der Link zur Zahlung der Bestellung #${n}, ${t}: ${u}`,
+  es: (n, t, u) => `Aquí tiene el enlace para pagar el pedido #${n}, ${t}: ${u}`,
+  fr: (n, t, u) => `Voici le lien pour payer la commande #${n}, ${t} : ${u}`,
+  pt: (n, t, u) => `Aqui está o link para pagar o pedido #${n}, ${t}: ${u}`,
+}
+export const PAID_TEXT: Record<Lang, (n: number) => string> = {
+  en: n => `Thank you! We received the payment for order #${n} and are getting it ready.`,
+  de: n => `Vielen Dank! Die Zahlung für Bestellung #${n} ist eingegangen, wir bereiten sie vor.`,
+  es: n => `¡Gracias! Hemos recibido el pago del pedido #${n} y ya lo estamos preparando.`,
+  fr: n => `Merci ! Nous avons reçu le paiement de la commande #${n} et nous la préparons.`,
+  pt: n => `Obrigado! Recebemos o pagamento do pedido #${n} e já o estamos a preparar.`,
+}
+export const INVOICE_TEXT: Record<Lang, (n: number, url: string) => string> = {
+  en: (n, u) => `Here is the invoice for order #${n}: ${u}`,
+  de: (n, u) => `Hier ist die Rechnung zur Bestellung #${n}: ${u}`,
+  es: (n, u) => `Aquí tiene la factura del pedido #${n}: ${u}`,
+  fr: (n, u) => `Voici la facture de la commande #${n} : ${u}`,
+  pt: (n, u) => `Aqui está a fatura do pedido #${n}: ${u}`,
+}
+export type PayLinkState = 'none' | 'sent' | 'opened' | 'paid'
+export const payLinkState = (o: Order): PayLinkState => !o.payLink ? 'none' : o.payLink.paidAt ? 'paid' : o.payLink.openedAt ? 'opened' : 'sent'
+/** A link can be sent while the order waits for money and is not cancelled. */
+export const canSendPayLink = (o: Order) => o.pay === 'unpaid' && o.status !== 'cancelled'
+/** A paid new order is confirmed without a click. */
+export const paidPatch = (o: Order): Partial<Order> => ({ pay: 'paid', status: o.status === 'new' ? 'confirmed' : o.status })
+
+export const REFUND_REASONS = ['Item returned', 'Arrived damaged', 'Wrong item sent', 'Order cancelled', 'Goodwill']
+const cents = (n: number) => Math.round(n * 100)
+/** What can still be given back: only money that was paid, minus earlier refunds. */
+export const refundLeft = (o: Order) => o.pay === 'paid' ? (cents(o.total) - cents(o.refunded ?? 0)) / 100 : 0
+/** The change a refund makes, or null when the amount is not positive or is more than what is left. */
+export function refundPatch(o: Order, amount: number): Partial<Order> | null {
+  const left = cents(refundLeft(o)), a = cents(amount)
+  if (!(a > 0) || a > left) return null
+  return { refunded: (cents(o.refunded ?? 0) + a) / 100, pay: a === left ? 'refunded' : 'paid' }
+}
+
+// ---------------------------------------------------------------------------
+// Products on several shops: one status per product and channel. Demo only: nothing is sent to a marketplace.
+
+/** What the seller or the marketplace decided. 'out' and a pause by the oversell guard are worked out from stock. */
+export type ListingState = 'draft' | 'review' | 'active' | 'paused' | 'rejected' | 'archived'
+export type ListingStatus = ListingState | 'none' | 'out'
+export interface Listing { state: ListingState; reason?: string; price?: number }
+export type Listings = Record<string, Partial<Record<ChannelId, Listing>>>
+export const LISTING: Record<ListingStatus, { label: string; tone: string; hint: string }> = {
+  none: { label: 'Not listed', tone: 'gray', hint: 'The product is not on this channel.' },
+  draft: { label: 'Draft', tone: 'gray', hint: 'Saved here, buyers do not see it yet.' },
+  review: { label: 'In review', tone: 'blue', hint: 'The marketplace is checking the listing.' },
+  active: { label: 'Active', tone: 'green', hint: 'On sale.' },
+  paused: { label: 'Paused', tone: 'amber', hint: 'Taken off sale for now.' },
+  out: { label: 'Out of stock', tone: 'red', hint: 'Nothing left to sell. Comes back on sale when stock arrives.' },
+  rejected: { label: 'Rejected', tone: 'red', hint: 'The marketplace did not accept the listing.' },
+  archived: { label: 'Archived', tone: 'gray', hint: 'Removed from this channel for good.' },
+}
+/** Marketplaces check a listing before it goes live; own channels publish at once. */
+export const MODERATED: ChannelId[] = ['amazon', 'etsy', 'ebay', 'prom', 'rozetka']
+export const LISTINGS: Listings = Object.fromEntries(PRODUCTS.map(p => [p.id, Object.fromEntries(listedOn(p).map(c => [c, { state: 'active' }]))]))
+LISTINGS.p2.amazon = { state: 'review' }
+LISTINGS.p5.etsy = { state: 'rejected', reason: 'The main photo has text on it' }
+LISTINGS.p7.ebay = { state: 'draft' }
+LISTINGS.p9.shopify = { state: 'paused' }
+LISTINGS.p12.site = { state: 'archived' }
+LISTINGS.p12.etsy = { state: 'active', price: 79 }
+
+const freeOf = (p: Product) => Math.max(p.stock - p.reserved, 0)
+/** The status to show: stock overrides an active listing (sold out, or held back by the oversell guard on automatic channels). */
+export function listingStatus(p: Product, ch: ChannelId, all: Listings, buffer = 3): ListingStatus {
+  const l = all[p.id]?.[ch]
+  if (!l) return 'none'
+  if (l.state !== 'active') return l.state
+  return freeOf(p) <= 0 ? 'out' : AUTO.includes(ch) && freeOf(p) <= buffer ? 'paused' : 'active'
+}
+/** Channels where the product is meant to sell, whatever the stock says. */
+export const sellingOn = (p: Product, all: Listings) => CHANNEL_IDS.filter(c => all[p.id]?.[c]?.state === 'active')
+export function listingSummary(p: Product, all: Listings, buffer = 3) {
+  const st = CHANNEL_IDS.map(c => listingStatus(p, c, all, buffer)).filter(s => s !== 'none' && s !== 'archived')
+  return { listed: st.length, active: st.filter(s => s === 'active').length, attention: st.filter(s => s === 'draft' || s === 'rejected' || s === 'out' || s === 'paused').length }
+}
+/** What a product lacks before it can be published anywhere. */
+export const productGaps = (p: Product) => [!p.name.trim() && 'name', !(p.price > 0) && 'price', !p.category.trim() && 'category', p.noPhoto && 'photo'].filter(Boolean) as string[]
+/** Publishing: null while something is missing; marketplaces go to review first. */
+export const publishListing = (p: Product, ch: ChannelId, old?: Listing): Listing | null => productGaps(p).length ? null : { price: old?.price, state: MODERATED.includes(ch) ? 'review' : 'active' }
+
+// Adding products: by hand, from a pasted list, or from a channel that already has them.
+export interface ProductInput { name: string; sku: string; category: string; price: number; cost: number; stock: number; noPhoto?: boolean }
+const skuNum = (sku: string) => Number(sku.match(/(\d+)\s*$/)?.[1] ?? 0)
+/** Category letters plus the next free number. */
+export const suggestSku = (category: string, taken: string[]) => `${(category.replace(/[^a-z]/gi, '').slice(0, 2) || 'PR').toUpperCase()}-${Math.max(1000, ...taken.map(skuNum)) + 1}`
+export function productErrors(x: ProductInput, taken: string[]): string[] {
+  const e: string[] = []
+  if (!x.name.trim()) e.push('no name')
+  if (!x.sku.trim()) e.push('no SKU')
+  else if (taken.some(t => t.toLowerCase() === x.sku.trim().toLowerCase())) e.push(`SKU ${x.sku.trim()} is already used`)
+  if (!(x.price > 0)) e.push('price must be above 0')
+  if (!(x.cost >= 0)) e.push('cost is not a number')
+  if (!Number.isInteger(x.stock) || x.stock < 0) e.push('stock must be a whole number from 0')
+  return e
+}
+export const makeProduct = (x: ProductInput, n: number): Product => ({ id: 'n' + n, name: x.name.trim(), sku: x.sku.trim(), category: x.category.trim(), price: x.price, cost: x.cost, stock: x.stock, reserved: 0, sold30: 0,
+  hue: [...x.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7), noPhoto: x.noPhoto })
+export interface ProductRow { line: number; input: ProductInput; errors: string[] }
+/** Reads rows copied from a sheet or a CSV: name, SKU, category, price, cost, stock. A header row is skipped; an empty SKU gets a suggested one. */
+export function parseProductRows(text: string, taken: string[]): ProductRow[] {
+  const lines = text.split(/\r?\n/).map((l, i) => ({ l, line: i + 1 })).filter(x => x.l.trim())
+  const sep = lines.some(x => x.l.includes('\t')) ? '\t' : lines.some(x => x.l.includes(';')) ? ';' : ','
+  const num = (s = '') => Number(s.replace(/[$€£\s]/g, '').replace(',', '.') || NaN)
+  const used = [...taken]
+  return lines.filter((x, i) => !(i === 0 && /name|sku|price/i.test(x.l) && Number.isNaN(num(x.l.split(sep)[3])))).map(({ l, line }) => {
+    const [name = '', sku = '', category = '', price, cost, stock] = l.split(sep).map(c => c.trim().replace(/^"|"$/g, ''))
+    const input: ProductInput = { name, sku: sku || suggestSku(category, used), category, price: num(price), cost: cost ? num(cost) : 0, stock: stock ? num(stock) : 0 }
+    const errors = productErrors(input, used)
+    if (!errors.length) used.push(input.sku)
+    return { line, input, errors }
+  })
+}
+/** Demo: products that sit in a connected shop and are not in the CRM yet (the first one already is). */
+export const CHANNEL_CATALOG: Partial<Record<ChannelId, ProductInput[]>> = {
+  shopify: [
+    { name: 'Linen apron, sand', sku: 'KI-1040', category: 'Kitchen', price: 38, cost: 17, stock: 60 },
+    { name: 'Linen napkins, set of 4', sku: 'KI-2101', category: 'Kitchen', price: 26, cost: 11, stock: 48 },
+    { name: 'Olive wood spoon', sku: 'KI-2102', category: 'Kitchen', price: 12, cost: 4, stock: 120 },
+    { name: 'Wool cushion cover, oat', sku: 'HO-2103', category: 'Home', price: 44, cost: 19, stock: 22 },
+  ],
+  etsy: [
+    { name: 'Hand-poured candle, fig', sku: 'HO-2201', category: 'Home', price: 24, cost: 9, stock: 35 },
+    { name: 'Ceramic spoon rest', sku: 'KI-2202', category: 'Kitchen', price: 15, cost: 6, stock: 40 },
+  ],
+}
+
+// Labels for buyers: a ready set with colours; any other text works as a label too.
+export const TAG_PRESETS: { name: string; tone: string }[] = [
+  { name: 'VIP', tone: 'violet' }, { name: 'Wholesale', tone: 'blue' }, { name: 'Repeat', tone: 'green' }, { name: 'New', tone: 'teal' },
+  { name: 'Reseller', tone: 'blue' }, { name: 'Blogger', tone: 'violet' }, { name: 'Gift buyer', tone: 'teal' }, { name: 'Discount hunter', tone: 'amber' },
+  { name: 'Slow payer', tone: 'amber' }, { name: 'Often returns', tone: 'red' }, { name: 'Problem', tone: 'red' }, { name: 'Do not message', tone: 'gray' },
+]

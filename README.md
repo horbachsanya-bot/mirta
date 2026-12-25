@@ -89,6 +89,26 @@ Patients write from Instagram and Telegram; those who wait longest come first. W
 - Customer (Customers): open the chat, add and remove tags, a note for the team, and a summary from the orders: last order, what they buy most, returns and cancellations, what is left after costs, delivery addresses of shipped orders.
 - Patient (Patients): open the chat, next visit and waiting list on top, phone and consent for reminders can be changed, a note for the team that never goes into a message.
 
+### Money and documents
+
+- Pay link. "Send pay link" in an order (or under the buyer's orders in a chat) sends the link in the buyer's language. "Open as the buyer" shows the pay page; paying there marks the order paid, confirms a new one, thanks the buyer in the chat and adds the income to Money. The order shows whether the link was sent, opened or paid.
+- Documents. Invoice (with prices) and packing slip (without) open from the order and print through the browser, which can also save a PDF. The invoice can be sent in the chat.
+- Refund. A paid order can be refunded in full or in part with a reason; the amount goes to Money as an expense and comes out of "what is left" on the order.
+
+All of it is a demo: no payment provider is connected, no card is asked, no money moves, and the invoice shows no tax.
+
+### Products on several shops
+
+- Status per shop. A product row in Products opens "Shops": one line per channel with a status (not listed, draft, in review, active, paused, out of stock, rejected with the reason, archived), the price on that channel and the next step (publish, pause, resume, fix and resend, archive, restore). "Out of stock" and a pause by the oversell guard are worked out from stock. The list shows "Active on 4 of 6" and can be filtered to products whose shops need attention.
+- Adding products. "Add products" has three ways: by hand (the SKU is suggested and checked for duplicates), a pasted list from a sheet or CSV with a row-by-row preview where only good rows are imported, and a demo catalogue of a connected shop. New products start as drafts; a product without a photo cannot be published.
+
+Demo: nothing is sent to a marketplace, "Approve (demo)" stands in for its review, no file is uploaded for a photo.
+
+### Templates and labels
+
+- Templates: 37 ready answers for the shop in nine groups and 24 for the clinic in seven, with search. Fields in braces are filled from what is known ({name}, {order}, {total}, {tracking}, {product}; in the clinic {name}, {clinic}, {address}, {time}); an unknown one stays in braces for the manager. Clinic templates never name a service.
+- Labels: a ready coloured set for buyers and another for patients, plus any text of your own; both lists can be filtered by label. Patient labels do not describe health, because the whole team sees them in the list.
+
 ## Design tokens
 
 All colours, radii and the typeface are CSS variables at the top of `src/styles.css`. The dark and light themes use the same variable names, so a component never needs to know which theme is on. To rebrand, change `--accent`, `--accent-strong` and the channel colours in `src/data.ts`.

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
-import { X } from 'lucide-react'
-import { CHANNELS, STATUSES, PAY, initials, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template } from './data'
+import { X, Search, Plus } from 'lucide-react'
+import { CHANNELS, STATUSES, PAY, initials, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
 
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
   | 'c-home' | 'c-chats' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients' | 'c-settings'   // clinic workspace
@@ -21,6 +21,24 @@ export interface Store {
   addOrder: (o: Order, chatId?: string) => void
   /** Change fields of one order and optionally add a line to its history. */
   patchOrder: (id: string, patch: Partial<Order>, event?: string) => void
+  /** Status of every product on every channel. */
+  listings: Listings
+  /** Sets or removes (null) a product's listing on one channel. */
+  setListing: (productId: string, ch: ChannelId, l: Listing | null) => void
+  /** Adds checked products to the catalogue as drafts on the given channels. */
+  addProducts: (list: ProductInput[], channels: ChannelId[]) => void
+  /** Money in and out: the seeded history plus what happens in the demo. */
+  txns: Txn[]
+  /** Sends the pay link to the buyer's chat, in the buyer's language. */
+  sendPayLink: (orderId: string) => void
+  /** The buyer opened the pay page. */
+  openPayLink: (orderId: string) => void
+  /** Marks the order paid: by the buyer on the pay page (`byLink`) or by hand. */
+  payOrder: (orderId: string, byLink: boolean) => void
+  /** Sends the invoice to the buyer's chat. */
+  sendInvoice: (orderId: string) => void
+  /** Gives money back; false when the amount is not allowed. */
+  refundOrder: (orderId: string, amount: number, reason: string) => boolean
   moveDeal: (id: string, stage: string) => void
   sendMessage: (chatId: string, text: string, tr?: string) => void
   readChat: (chatId: string) => void
@@ -133,4 +151,49 @@ export const Spark = ({ data, color = 'var(--accent)' }: { data: number[]; color
   const max = Math.max(...data) || 1, w = 72, hh = 22
   const d = data.map((v, i) => `${i ? 'L' : 'M'}${(i / (data.length - 1)) * w},${hh - 2 - (v / max) * (hh - 4)}`).join('')
   return <svg width={w} height={hh} aria-hidden="true"><path d={d} fill="none" stroke={color} strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" /></svg>
+}
+
+// --- Labels: a ready set with colours plus any text of your own
+export type TagPreset = { name: string; tone: string }
+const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+export function Tag({ t, presets, children }: { t: string; presets: TagPreset[]; children?: ReactNode }) {
+  const tone = presets.find(p => sameTag(p.name, t))?.tone
+  return <span className={'tag row gap6' + (tone ? ' t-' + tone : '')}>{t}{children}</span>
+}
+export function TagEditor({ tags, presets, onChange }: { tags: string[]; presets: TagPreset[]; onChange: (tags: string[]) => void }) {
+  const add = (v: string) => { v = v.trim(); if (v && !tags.some(t => sameTag(t, v))) onChange([...tags, presets.find(p => sameTag(p.name, v))?.name ?? v]) }
+  const rest = presets.filter(p => !tags.some(t => sameTag(t, p.name)))
+  return (
+    <span className="col" style={{ gap: 8 }} data-testid="tags">
+      <span className="row wrap gap6">{tags.map(t => <Tag key={t} t={t} presets={presets}><button aria-label={`Remove tag ${t}`} onClick={() => onChange(tags.filter(x => x !== t))}><X size={11} /></button></Tag>)}
+        <input className="tag" style={{ width: 96, background: 'none', outline: 0 }} placeholder="Add a tag" aria-label="Add a tag" onKeyDown={e => { if (e.key !== 'Enter') return; add(e.currentTarget.value); e.currentTarget.value = '' }} /></span>
+      {rest.length > 0 && <span className="row wrap gap6">{rest.map(p => <button key={p.name} className={'tag sug t-' + p.tone} aria-label={`Add tag ${p.name}`} onClick={() => add(p.name)}>+ {p.name}</button>)}</span>}
+    </span>
+  )
+}
+
+/** Ready answers with search and groups. A template without a group is one the team saved ("Mine"). */
+export function TemplatePanel({ items, groups, fill, onPick, onDelete, onSave, canSave }: {
+  items: { id: string; text: string; group?: string }[]; groups: string[]; fill: (text: string) => string; onPick: (text: string) => void
+  onDelete?: (id: string) => void; onSave?: () => void; canSave?: boolean }) {
+  const [q, setQ] = useState(''), [g, setG] = useState('')
+  const groupOf = (t: { group?: string }) => t.group ?? 'Mine'
+  const all = [...groups, ...(items.some(t => !t.group) ? ['Mine'] : [])]
+  const list = items.filter(t => (!g || groupOf(t) === g) && (!q || fill(t.text).toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => all.indexOf(groupOf(a)) - all.indexOf(groupOf(b)))
+  return (
+    <div className="card col" data-testid="templates" style={{ padding: 6, gap: 2, maxHeight: 280, flex: 'none', overflowY: 'auto' }}>
+      <div className="row gap6 tpl-head">
+        <label className="field grow" style={{ minWidth: 0 }}><Search size={14} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search templates" aria-label="Search templates" /></label>
+        <select className="btn sm" value={g} onChange={e => setG(e.target.value)} aria-label="Template group"><option value="">All, {items.length}</option>{all.map(x => <option key={x}>{x}</option>)}</select>
+      </div>
+      {list.map((t, i) => <div key={t.id}>
+        {(i === 0 || groupOf(list[i - 1]) !== groupOf(t)) && <div className="small faint" style={{ padding: '6px 10px 2px' }}>{groupOf(t)}</div>}
+        <div className="row gap6">
+          <button className="btn ghost grow" style={{ justifyContent: 'flex-start', textAlign: 'left', height: 'auto', flex: 1, minWidth: 0, padding: '7px 10px', whiteSpace: 'normal' }} onClick={() => onPick(fill(t.text))}>{fill(t.text)}</button>
+          {onDelete && <button className="btn ghost icon sm" aria-label="Delete this template" onClick={() => onDelete(t.id)}><X size={14} /></button>}
+        </div></div>)}
+      {list.length === 0 && <p className="small muted" style={{ padding: 8 }}>{items.length ? 'Nothing matches. Try another word or group.' : 'No templates yet. Type an answer below and save it.'}</p>}
+      {onSave && <button className="btn sm" style={{ alignSelf: 'flex-start', margin: 4 }} disabled={!canSave} onClick={onSave}><Plus size={13} />Save the typed text as a template</button>}
+    </div>
+  )
 }

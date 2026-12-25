@@ -1,5 +1,5 @@
 // Run with `npm run check`. Rules of the Direct manager's day in src/data.ts.
-import { CHATS, NOW, customerSummary, orderProfit, MANAGERS, PAST_CHATS, chatRecord, chatStats, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message } from '../src/data.ts'
+import { CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, parseProductRows, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, chatRecord, chatStats, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const MIN = 60e3
@@ -70,4 +70,51 @@ ok(CHATS.every(x => STAGES.some(s => s.id === x.stage) || x.stage === 'none' || 
 ok(CHATS.some(x => !x.managerId && waitingSince(x) !== null), 'the demo has an unassigned buyer waiting')
 ok(TEMPLATES.length > 0 && CHATS.some(x => x.notes?.every(n => n.after <= x.messages.length)), 'the demo has templates and a note placed inside its thread')
 ok(CHATS.filter(followUpDue).length === 2, 'the demo has two reminders due')
+// money: pay link and refunds
+{
+  const o: Order = { ...ORDERS[0], pay: 'unpaid', status: 'new', total: 32.9, refunded: undefined, payLink: undefined }
+  ok(canSendPayLink(o) && !canSendPayLink({ ...o, status: 'cancelled' }) && !canSendPayLink({ ...o, pay: 'paid' }), 'a pay link goes only to an unpaid order that is not cancelled')
+  ok(payLinkState(o) === 'none' && payLinkState({ ...o, payLink: { sentAt: 1 } }) === 'sent' && payLinkState({ ...o, payLink: { sentAt: 1, openedAt: 2 } }) === 'opened' && payLinkState({ ...o, payLink: { sentAt: 1, openedAt: 2, paidAt: 3 } }) === 'paid', 'the link goes from sent to opened to paid')
+  ok(paidPatch(o).status === 'confirmed' && paidPatch({ ...o, status: 'packing' }).status === 'packing', 'paying confirms a new order and leaves a later status alone')
+  ok(refundLeft(o) === 0 && refundPatch(o, 5) === null, 'an unpaid order has nothing to refund')
+  const paid = { ...o, ...paidPatch(o) }
+  ok(refundPatch(paid, 0) === null && refundPatch(paid, -1) === null && refundPatch(paid, 32.91) === null, 'a refund must be positive and not above what was paid')
+  const part = { ...paid, ...refundPatch(paid, 10.1)! }
+  ok(part.pay === 'paid' && part.refunded === 10.1 && refundLeft(part) === 22.8, 'a partial refund keeps the order paid and lowers what is left')
+  const full = { ...part, ...refundPatch(part, 22.8)! }
+  ok(full.pay === 'refunded' && full.refunded === 32.9 && refundLeft(full) === 0 && refundPatch(full, 1) === null, 'refunding the rest marks the order refunded and closes further refunds')
+  ok(Math.abs(orderProfit(paid).profit - orderProfit(part).profit - 10.1) < 1e-9, 'a refund comes out of what is left on the order')
+  ok(PAY_LINK_TEXT.de(o.num, '$32.90', payUrl(o)).includes(payUrl(o)) && invoiceNo(o) === 'INV-' + o.num, 'the pay text carries the link and the invoice has its number')
+}
+// products on several shops
+{
+  const p: Product = { ...PRODUCTS[0], id: 'x', stock: 20, reserved: 0 }
+  const all: Listings = { x: { instagram: { state: 'active' }, amazon: { state: 'active' }, etsy: { state: 'rejected', reason: 'r' }, ebay: { state: 'draft' } } }
+  const st = (q: Product, ch: 'instagram' | 'amazon' | 'etsy' | 'ebay' | 'site') => listingStatus(q, ch, all, 3)
+  ok(st(p, 'site') === 'none' && st(p, 'amazon') === 'active' && st(p, 'etsy') === 'rejected' && st(p, 'ebay') === 'draft', 'a listing shows what was set for its shop')
+  ok(st({ ...p, stock: 3 }, 'amazon') === 'paused' && st({ ...p, stock: 3 }, 'instagram') === 'active', 'at the safety buffer marketplaces pause and chat sales go on')
+  ok(st({ ...p, stock: 2, reserved: 2 }, 'amazon') === 'out' && st({ ...p, stock: 0 }, 'instagram') === 'out' && st({ ...p, stock: 0 }, 'ebay') === 'draft', 'no stock shows as out of stock only where the product was on sale')
+  const s = listingSummary(p, all)
+  ok(s.listed === 4 && s.active === 2 && s.attention === 2 && sellingOn(p, all).join() === 'instagram,amazon', 'the summary counts shops, active ones and those needing attention')
+  ok(publishListing(p, 'amazon')?.state === 'review' && publishListing(p, 'site')?.state === 'active' && publishListing({ ...p, noPhoto: true }, 'site') === null && productGaps({ ...p, price: 0, noPhoto: true }).join() === 'price,photo', 'publishing needs a complete product and marketplaces review first')
+  ok(PRODUCTS.every(q => CHANNEL_IDS.some(c => LISTINGS[q.id]?.[c])) && ['review', 'rejected', 'draft', 'paused', 'archived'].every(x => Object.values(LISTINGS).some(r => Object.values(r).some(l => l.state === x))), 'the demo has every product listed and one example of each status')
+  // adding products
+  const taken = PRODUCTS.map(q => q.sku)
+  ok(suggestSku('Kitchen', taken) === 'KI-2027' && suggestSku('', []) === 'PR-1001', 'a suggested SKU takes the category letters and the next number')
+  ok(productErrors({ name: 'A', sku: 'ki-1040', category: 'K', price: 5, cost: 1, stock: 1 }, taken).join().includes('already used') && productErrors({ name: '', sku: 'N-1', category: '', price: 0, cost: 0, stock: 1.5 }, taken).length === 3, 'a new product needs a name, a free SKU, a price and whole stock')
+  const rows = parseProductRows('Name;SKU;Category;Price;Cost;Stock\nNapkins;;Kitchen;26;11;48\nSpoon;KI-1040;Kitchen;12;4;120\nBowl;;Kitchen;abc;4;1\nPlate;;Kitchen;9,5;;\n\nCup;KI-2027;Kitchen;8;3;10', taken)
+  ok(rows.length === 5 && rows[0].input.sku === 'KI-2027' && !rows[0].errors.length && rows[0].input.stock === 48, 'a pasted list skips the header and gives an empty SKU a number')
+  ok(rows[1].errors.join().includes('already used') && rows[2].errors.join().includes('price') && !rows[3].errors.length && rows[3].input.price === 9.5 && rows[3].input.sku === 'KI-2028', 'bad rows are named and good ones keep going')
+  ok(rows[4].errors.join().includes('already used'), 'a SKU taken by an earlier row of the same list is refused')
+  ok(parseProductRows('Mug\tMU-1\tKitchen\t$24.00\t9\t5', taken)[0].errors.length === 0, 'rows copied from a sheet are split by tabs')
+  const made = makeProduct(rows[0].input, 99)
+  ok(made.id === 'n99' && made.reserved === 0 && made.hue >= 0 && made.hue < 360, 'a new product starts with nothing reserved')
+  // templates and labels
+  const hugo = CHATS[0], o = ORDERS.filter(x => x.customerId === hugo.customerId).sort((a, b) => b.createdAt - a.createdAt)[0]
+  ok(fillTemplate('Hi {name}, {product}', hugo, []).includes('Hugo') && !fillTemplate('Hi {name}, {product}', hugo, []).includes('{product}') && fillTemplate('{order} {tracking}', hugo, []) === '{order} {tracking}', 'a template fills what is known and leaves the rest in braces')
+  ok(!o || fillTemplate('{order} {total}', hugo) === `#${o.num} ${money(o.total, 2)}`, 'order fields come from the latest order of the buyer')
+  ok(TEMPLATES.length >= 30 && new Set(TEMPLATES.map(t => t.id)).size === TEMPLATES.length && TEMPLATES.every(t => TEMPLATE_GROUPS.includes(t.group!)) && TEMPLATE_GROUPS.every(g => TEMPLATES.some(t => t.group === g)), 'templates have unique ids and every group is used')
+  ok(TEMPLATES.every(t => (t.text.match(/\{(\w+)\}/g) ?? []).every(f => ['{name}', '{order}', '{total}', '{tracking}', '{product}'].includes(f))), 'templates use only known fields')
+  ok(new Set(TAG_PRESETS.map(t => t.name.toLowerCase())).size === TAG_PRESETS.length && TAG_PRESETS.length >= 12, 'ready labels are unique')
+}
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

@@ -1,25 +1,29 @@
 import { Fragment, useState } from 'react'
 import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle } from 'lucide-react'
-import { CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, customerSummary, daysLeft, type Customer, type ChannelId, type Product } from '../data'
-import { useStore, Avatar, Channel, Thumb, Seg, Badge, Drawer, StatusBadge } from '../ui'
+import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, type Customer, type ChannelId, type Product } from '../data'
+import { Listings, AddProducts } from './ProductParts'
+import { useStore, Avatar, Channel, Thumb, Seg, Badge, Drawer, StatusBadge, Tag, TagEditor } from '../ui'
 
 export function Customers() {
   const { orders, chats, custEdits, patchCustomer, openChat, openOrder, newOrder, toast } = useStore()
   const tagsOf = (c: Customer) => custEdits[c.id]?.tags ?? c.tags
   const [q, setQ] = useState(''); const [chan, setChan] = useState<ChannelId | ''>(''); const [open, setOpen] = useState<Customer | null>(null)
-  const list = CUSTOMERS.filter(c => c.orders > 0 && (!chan || c.channel === chan) && (!q || (c.name + c.email + c.city).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.spent - a.spent)
+  const [tag, setTag] = useState('')
+  const allTags = [...new Set([...TAG_PRESETS.map(t => t.name), ...CUSTOMERS.flatMap(tagsOf)])]
+  const list = CUSTOMERS.filter(c => c.orders > 0 && (!chan || c.channel === chan) && (!tag || tagsOf(c).includes(tag)) && (!q || (c.name + c.email + c.city).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.spent - a.spent)
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="toolbar">
         <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Name, email or city" aria-label="Search customers" /></label>
         <select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label="First channel"><option value="">All channels</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{CHANNELS[c].name}</option>)}</select>
+        <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label="Tag"><option value="">Any tag</option>{allTags.map(t => <option key={t}>{t}</option>)}</select>
         <span className="grow" /><span className="small muted num only-d">{list.length} customers</span>
       </div>
       <div className="grow" style={{ overflow: 'auto' }}>
         <table className="table"><thead><tr><th>Customer</th><th>Came from</th><th>Location</th><th className="right">Orders</th><th className="right">Spent</th><th>Last order</th><th>Tags</th></tr></thead>
           <tbody>{list.map(c => <tr key={c.id} onClick={() => setOpen(c)}><td><span className="row"><Avatar name={c.name} hue={c.hue} /><span><span style={{ fontWeight: 550, display: 'block' }}>{c.name}</span><span className="small muted">{c.email}</span></span></span></td>
             <td><Channel id={c.channel} /></td><td className="muted">{c.city}, {c.country}</td><td className="num right">{c.orders}</td><td className="num right" style={{ fontWeight: 550 }}>{money(c.spent)}</td><td className="muted">{ago(c.lastOrder)}</td>
-            <td><span className="row gap6">{tagsOf(c).map(t => <span key={t} className="tag">{t}</span>)}</span></td></tr>)}</tbody></table>
+            <td><span className="row wrap gap6">{tagsOf(c).map(t => <Tag key={t} t={t} presets={TAG_PRESETS} />)}</span></td></tr>)}</tbody></table>
         <div className="mlist">{list.map(c => <button key={c.id} className="mrow" onClick={() => setOpen(c)}><Avatar name={c.name} hue={c.hue} size="lg" /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }}>{c.name}</b><b className="num">{money(c.spent)}</b></span>
           <span className="row between small muted"><span>{c.city}, {c.orders} orders</span><Channel id={c.channel} label={false} /></span></span></button>)}</div>
       </div>
@@ -28,8 +32,7 @@ export function Customers() {
         <div className="body">
           <div className="kpis k3" style={{ border: 0, borderBottom: '1px solid var(--line)', borderRadius: 0 }}>
             <div className="kpi"><div className="small muted">Orders</div><div className="big num">{open.orders}</div></div><div className="kpi"><div className="small muted">Spent</div><div className="big num">{money(open.spent)}</div></div><div className="kpi" ><div className="small muted">Average</div><div className="big num">{money(open.spent / Math.max(open.orders, 1))}</div></div></div>
-          <div className="sec kv"><span>Phone</span><span className="num">{open.phone}</span><span>Email</span><span>{open.email}</span><span>Came from</span><span><Channel id={open.channel} /></span><span>Tags</span><span className="row wrap gap6">{tagsOf(open).map(t => <span key={t} className="tag row gap6">{t}<button aria-label={`Remove tag ${t}`} onClick={() => patchCustomer(open.id, { tags: tagsOf(open).filter(x => x !== t) })}><X size={11} /></button></span>)}
-              <input className="tag" style={{ width: 96, background: 'none', outline: 0 }} placeholder="Add a tag" aria-label="Add a tag" onKeyDown={e => { const v = e.currentTarget.value.trim(); if (e.key !== 'Enter' || !v) return; if (!tagsOf(open).some(t => t.toLowerCase() === v.toLowerCase())) patchCustomer(open.id, { tags: [...tagsOf(open), v] }); e.currentTarget.value = '' }} /></span></div>
+          <div className="sec kv"><span>Phone</span><span className="num">{open.phone}</span><span>Email</span><span>{open.email}</span><span>Came from</span><span><Channel id={open.channel} /></span><span>Tags</span><TagEditor tags={tagsOf(open)} presets={TAG_PRESETS} onChange={tags => patchCustomer(open.id, { tags })} /></div>
           {(() => { const s = customerSummary(open.id, orders); return <div className="sec" data-testid="customer-summary"><h3 style={{ marginBottom: 10 }}>What we know</h3><div className="kv">
             <span>Last order</span><span>{s.last ? agoText(s.last) : <span className="faint">No orders in the list</span>}</span>
             <span>Buys most</span><span>{s.favourite ? `${s.favourite.product.name} × ${s.favourite.qty}` : <span className="faint">Nothing yet</span>}</span>
@@ -48,15 +51,16 @@ export function Customers() {
 }
 
 export function Products() {
-  useStore()
-  const [openId, setOpenId] = useState<string | null>(null)
+  const { listings } = useStore()
+  const [openId, setOpenId] = useState<string | null>(null); const [adding, setAdding] = useState(false); const [attn, setAttn] = useState(false)
   const [buffers, setBuffers] = useState<Record<string, number>>({})
   const buf = (p: Product) => buffers[p.id] ?? 3
-  const pausedOn = (p: Product) => allocation(p, buf(p)).filter(a => a.paused)
+  const sum = (p: Product) => listingSummary(p, listings, buf(p))
+  const shops = (p: Product) => { const s = sum(p); return <Badge tone={s.attention ? 'amber' : s.listed ? 'gray' : 'red'} dot={false}>{s.listed ? `Active on ${s.active} of ${s.listed}` : 'Not listed'}</Badge> }
   const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [view, setView] = useState<'list' | 'grid'>('list'); const [lowOnly, setLowOnly] = useState(false)
   const cats = [...new Set(PRODUCTS.map(p => p.category))]
   const avail = (p: typeof PRODUCTS[0]) => p.stock - p.reserved
-  const list = PRODUCTS.filter(p => (!cat || p.category === cat) && (!lowOnly || avail(p) < 8) && (!q || (p.name + p.sku).toLowerCase().includes(q.toLowerCase())))
+  const list = PRODUCTS.filter(p => (!cat || p.category === cat) && (!lowOnly || avail(p) < 8) && (!attn || sum(p).attention > 0 || sum(p).listed === 0) && (!q || (p.name + p.sku).toLowerCase().includes(q.toLowerCase())))
   const stockBadge = (p: typeof PRODUCTS[0]) => avail(p) <= 0 ? <Badge tone="red">Out of stock</Badge> : avail(p) < 8 ? <Badge tone="amber">Low, {avail(p)} left</Badge> : <Badge tone="green">In stock</Badge>
   const value = list.reduce((s, p) => s + p.stock * p.cost, 0)
   return (
@@ -65,20 +69,23 @@ export function Products() {
         <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Product name or SKU" aria-label="Search products" /></label>
         <select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label="Category"><option value="">All categories</option>{cats.map(c => <option key={c}>{c}</option>)}</select>
         <button className="btn" onClick={() => setLowOnly(v => !v)} aria-pressed={lowOnly}><span className={'switch' + (lowOnly ? ' on' : '')} style={{ transform: 'scale(.8)' }} />Low stock only</button>
+        <button className="btn" onClick={() => setAttn(v => !v)} aria-pressed={attn}><span className={'switch' + (attn ? ' on' : '')} style={{ transform: 'scale(.8)' }} />Shops need attention</button>
         <span className="grow" /><span className="small muted num only-d">{list.length} products, {money(value)} in stock at cost</span>
         <Seg value={view} onChange={setView} options={[{ value: 'list', label: <List size={14} />, title: 'List' }, { value: 'grid', label: <LayoutGrid size={14} />, title: 'Grid' }]} />
+        <button className="btn primary" onClick={() => setAdding(true)}><Plus size={15} />Add products</button>
       </div>
       <div className="grow" style={{ overflow: 'auto' }}>
         {view === 'list' ? <>
-          <table className="table"><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th className="right">Price</th><th className="right">Margin</th><th style={{ width: 200 }}>Stock</th><th className="right">Reserved</th><th className="right">Sold, 30 days</th><th>Availability</th></tr></thead>
+          <table className="table"><thead><tr><th>Product</th><th>SKU</th><th>Category</th><th className="right">Price</th><th className="right">Margin</th><th style={{ width: 200 }}>Stock</th><th className="right">Reserved</th><th className="right">Sold, 30 days</th><th>Stock and shops</th></tr></thead>
             <tbody>{list.map(p => <Fragment key={p.id}><tr onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><td><span className="row">{openId === p.id ? <ChevronDown size={15} className="faint" /> : <ChevronRight size={15} className="faint" />}<Thumb name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{p.name}</b></span></td><td className="muted num">{p.sku}</td><td className="muted">{p.category}</td>
               <td className="num right">{money(p.price)}</td><td className="num right muted">{Math.round((1 - p.cost / p.price) * 100)}%</td>
               <td><span className="row"><span className="bar grow"><i style={{ width: Math.min(100, p.stock / 2.4) + '%', background: avail(p) < 8 ? 'var(--tone-amber)' : 'var(--accent)' }} /></span><span className="num" style={{ width: 30, textAlign: 'right' }}>{p.stock}</span></span></td>
-              <td className="num right muted">{p.reserved}</td><td className="num right">{p.sold30}</td><td><span className="row gap6">{stockBadge(p)}{pausedOn(p).length > 0 && <Badge tone="gray" dot={false}>Paused on {pausedOn(p).length}</Badge>}</span></td></tr>
-              {openId === p.id && <tr className="expand"><td colSpan={9}><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></td></tr>}</Fragment>)}</tbody></table>
-          <div className="mlist">{list.map(p => <Fragment key={p.id}><button className="mrow" onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><Thumb name={p.name} hue={p.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{p.name}</b><b className="num">{money(p.price)}</b></span><span className="row between small muted"><span className="num">{p.sku}, {p.stock} pcs</span>{stockBadge(p)}</span></span></button>
-            {openId === p.id && <div className="mrow expand"><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div>}</Fragment>)}</div>
+              <td className="num right muted">{p.reserved}</td><td className="num right">{p.sold30}</td><td><span className="row gap6">{stockBadge(p)}{shops(p)}</span></td></tr>
+              {openId === p.id && <tr className="expand"><td colSpan={9}><div className="col" style={{ gap: 18, width: 0, minWidth: '100%' }}><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></td></tr>}</Fragment>)}</tbody></table>
+          <div className="mlist">{list.map(p => <Fragment key={p.id}><button className="mrow" onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><Thumb name={p.name} hue={p.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{p.name}</b><b className="num">{money(p.price)}</b></span><span className="row between small muted"><span className="num">{p.sku}, {p.stock} pcs</span><span className="row gap6">{stockBadge(p)}{shops(p)}</span></span></span></button>
+            {openId === p.id && <div className="mrow expand"><div className="col" style={{ gap: 18, width: '100%' }}><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></div>}</Fragment>)}</div>
         </> : <div className="pgrid">{list.map(p => <article key={p.id} className="card" style={{ padding: 10 }}><Thumb name={p.name} hue={p.hue} size="lg" /><div style={{ padding: '10px 4px 4px' }}><b style={{ fontWeight: 550 }} className="ellipsis" title={p.name}>{p.name}</b><div className="row between" style={{ marginTop: 6 }}><span className="num" style={{ fontWeight: 600 }}>{money(p.price)}</span><span className="small muted num">{p.stock} pcs</span></div><div style={{ marginTop: 8 }}>{stockBadge(p)}</div></div></article>)}</div>}
+        {adding && <AddProducts onClose={() => setAdding(false)} />}
         {list.length === 0 && <div className="empty"><h2>No products found</h2><p style={{ marginTop: 6 }}>Try another category or clear the search.</p></div>}
       </div>
     </div>
@@ -87,7 +94,8 @@ export function Products() {
 
 /** Killer feature 3: one stock for every channel, with a safety buffer that pauses automatic channels before the last units sell twice. */
 function Guard({ p, buffer, onBuffer }: { p: Product; buffer: number; onBuffer: (v: number) => void }) {
-  const alloc = allocation(p, buffer)
+  const { listings } = useStore()
+  const alloc = allocation(p, buffer, sellingOn(p, listings))
   const free = Math.max(p.stock - p.reserved, 0)
   const paused = alloc.filter(a => a.paused)
   return (

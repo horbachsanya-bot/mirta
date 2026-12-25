@@ -1,5 +1,5 @@
 // Run with `npm run check` (Node 22.18+ runs TypeScript directly).
-import { C_NOW, DEFAULTS, HOUR, MIN, PATIENTS, SERVICES, VISITS, WAITING, addDays, atHour, bookingError, dayStart, endOf, freeSlots, misfits, nextDays, nextFree, offerFor, offerText, reminderText, scheduleError, scheduled, C_CHATS, bookedText, cChatQueue, chatLate, waitText, waitsSince, wishFromChat, wishSlots, type CChat, type Config, type Visit } from '../src/clinic.ts'
+import { CLINIC, C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, DEFAULTS, HOUR, MIN, PATIENTS, SERVICES, VISITS, WAITING, addDays, atHour, bookingError, dayStart, endOf, freeSlots, misfits, nextDays, nextFree, offerFor, offerText, reminderText, scheduleError, scheduled, C_CHATS, bookedText, cChatQueue, chatLate, waitText, waitsSince, wishFromChat, wishSlots, type CChat, type Config, type Visit } from '../src/clinic.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const day = (n: number) => addDays(dayStart(C_NOW), n)   // 0 is Friday, 1 Saturday, 2 Sunday, 4 Tuesday
@@ -73,5 +73,14 @@ ok(new Set(PATIENTS.map(p => p.name)).size === PATIENTS.length && new Set(PATIEN
   const demo = (i: number) => wishSlots(C, VISITS, wishFromChat(C, C_CHATS[i])!, C_CHATS[i].patientId).slots.length
   ok(C_CHATS.filter(c => wishFromChat(C, c)).length === 3 && demo(0) === 0 && demo(1) > 0 && demo(2) > 0, 'the demo has three booking requests: one for a full day, two that can be booked')
   ok(C_CHATS.some(c => !c.patientId) && C_CHATS.every(c => !c.patientId || PATIENTS.some(p => p.id === c.patientId)), 'the demo has a person who is not a patient yet')
+}
+// labels and ready answers
+{
+  const words = DEFAULTS.services.map(x => x.name.toLowerCase())
+  ok(C_TEMPLATES.length >= 20 && C_TEMPLATES.every(t => C_TEMPLATE_GROUPS.includes(t.group)) && new Set(C_TEMPLATES.map(t => t.id)).size === C_TEMPLATES.length, 'clinic templates have unique ids and known groups')
+  ok(C_TEMPLATES.every(t => !words.some(w => new RegExp('\\b' + w + '\\b').test(t.text.toLowerCase()))), 'no clinic template names a service')
+  ok(C_TEMPLATES.every(t => (t.text.match(/\{(\w+)\}/g) ?? []).every(f => ['{name}', '{clinic}', '{address}', '{time}'].includes(f))), 'clinic templates use only known fields')
+  ok(fillCTemplate('{name}, {clinic}, {time}', 'Maya Shah') === `Maya, ${CLINIC}, {time}` && !fillCTemplate('{time}', 'A', C_NOW).includes('{'), 'a clinic template fills the visit time only when there is a visit')
+  ok(new Set(P_TAG_PRESETS.map(t => t.name)).size === P_TAG_PRESETS.length && PATIENTS.some(p => p.tags?.length) && PATIENTS.every(p => (p.tags ?? []).every(t => P_TAG_PRESETS.some(x => x.name === t))), 'patient labels are unique and the demo uses ready ones')
 }
 console.log(`Clinic checks passed. ${VISITS.length} demo visits.`)

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock } from 'lucide-react'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, chatDeal, customer, money, type Order, type OrderStatus } from './data'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, customer, money, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, Avatar, Modal, Seg, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -55,6 +55,8 @@ export default function App() {
   const [chats, setChats] = useState(CHATS)
   const [focusChat, setFocusChat] = useState<string | null>(null)
   const [templates, setTemplates] = useState(TEMPLATES)
+  const [txns, setTxns] = useState(TXNS)
+  const [listings, setListings] = useState(LISTINGS)
   const [custEdits, setCustEdits] = useState<Store['custEdits']>({})
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState<{ customerId?: string; preset?: OrderPreset } | null>(null)
@@ -80,8 +82,46 @@ export default function App() {
 
   // sales chats sit in the pipeline next to the hand-made deals
   const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders) ?? []), ...deals], [chats, orders, deals])
-  const store: Store = useMemo(() => ({
-    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits,
+  const store: Store = useMemo(() => {
+    const say = (c: Chat, text: (l: Chat['lang']) => string) => store.sendMessage(c.id, text(c.lang), c.lang === 'en' ? undefined : text('en'))
+    const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
+    const book = (t: Omit<Txn, 'id' | 'at'>) => setTxns(l => [{ ...t, id: 'x' + l.length, at: NOW }, ...l])
+    const store: Store = {
+    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns, listings,
+    setListing: (pid, ch, l) => setListings(all => { const row = { ...all[pid] }; if (l) row[ch] = l; else delete row[ch]; return { ...all, [pid]: row } }),
+    addProducts: (list, channels) => {
+      const made = list.map((x, i) => makeProduct(x, PRODUCTS.length + i + 1))
+      PRODUCTS.push(...made)   // demo data is mutable, as with reserved stock; the listings change below redraws the screens
+      setListings(all => ({ ...all, ...Object.fromEntries(made.map(p => [p.id, Object.fromEntries(channels.map(c => [c, { state: 'draft' as const }]))])) }))
+      setToast(made.length === 1 ? `${made[0].name} added as a draft` : `${made.length} products added as drafts`)
+    },
+    sendPayLink: id => {
+      const o = orders.find(x => x.id === id); if (!o || !canSendPayLink(o)) return
+      const chat = chatOf(o)
+      store.patchOrder(id, { payLink: { sentAt: NOW } }, chat ? 'Pay link sent in the chat' : 'Pay link created')
+      if (chat) say(chat, l => PAY_LINK_TEXT[l](o.num, money(o.total, 2), payUrl(o)))
+      setToast(chat ? `Pay link sent to ${customer(o.customerId).name.split(' ')[0]}` : 'Pay link created. This buyer has no chat: copy the link')
+    },
+    openPayLink: id => setOrders(os => os.map(o => o.id === id && o.payLink && !o.payLink.openedAt ? { ...o, payLink: { ...o.payLink, openedAt: NOW }, events: [...o.events, { at: NOW, text: 'The buyer opened the pay link' }] } : o)),
+    payOrder: (id, byLink) => {
+      const o = orders.find(x => x.id === id); if (!o || o.pay !== 'unpaid') return
+      const auto = o.status === 'new'
+      store.patchOrder(id, { ...paidPatch(o), payLink: byLink && o.payLink ? { ...o.payLink, paidAt: NOW } : o.payLink }, (byLink ? 'Paid by the pay link' : 'Payment received') + (auto ? ', confirmed automatically' : ''))
+      book({ kind: 'income', category: 'Order payment', amount: o.total, method: byLink ? 'Pay link' : 'Marked by hand', ref: '#' + o.num })
+      const chat = byLink ? chatOf(o) : undefined
+      if (chat) say(chat, l => PAID_TEXT[l](o.num))
+      setToast(auto ? 'Paid and confirmed automatically' : byLink ? 'Paid by the pay link' : 'Marked as paid')
+    },
+    sendInvoice: id => {
+      const o = orders.find(x => x.id === id), chat = o && chatOf(o); if (!o || !chat) return
+      say(chat, l => INVOICE_TEXT[l](o.num, `mirta.example/invoice/${o.num}`)); setToast('Invoice sent in the chat')
+    },
+    refundOrder: (id, amount, reason) => {
+      const o = orders.find(x => x.id === id), patch = o && refundPatch(o, amount); if (!o || !patch) return false
+      store.patchOrder(id, patch, `Refunded ${money(amount, 2)}: ${reason}`)
+      book({ kind: 'expense', category: 'Refund', amount, method: 'Card', ref: '#' + o.num })
+      setToast(`${money(amount, 2)} refunded`); return true
+    },
     patchCustomer: (id, patch) => setCustEdits(e => ({ ...e, [id]: { ...e[id], ...patch } })), go, toast: setToast,
     setStatus: (ids, s: OrderStatus) => {
       setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }] } : o))
@@ -104,7 +144,9 @@ export default function App() {
     openChat: id => { go('chats'); setFocusChat(id) },
     openOrder: setOpenId,
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
-  }), [orders, allDeals, chats, focusChat, templates, custEdits, go])
+    }
+    return store
+  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go])
 
   const counts: Partial<Record<Route, number>> = {
     orders: orders.filter(o => o.status === 'new').length,

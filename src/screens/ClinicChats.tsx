@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CalendarPlus, Hourglass, Search, Send, Sparkles, UserPlus } from 'lucide-react'
-import { C_NOW, CHAT_VIA, PART, VIA, bookedText, cChatQueue, chatLate, dayName, isUpcoming, validPhone, waitText, waitsSince, when, wishFromChat, wishSlots, type Via } from '../clinic'
+import { ArrowLeft, CalendarPlus, Hourglass, Search, Send, Sparkles, UserPlus, Zap } from 'lucide-react'
+import { C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, CHAT_VIA, PART, VIA, bookedText, cChatQueue, chatLate, dayName, isUpcoming, validPhone, waitText, waitsSince, when, wishFromChat, wishSlots, type Via } from '../clinic'
 import { clock, span } from '../data'
 import { useClinic } from '../clinicStore'
-import { useStore, Avatar, Badge } from '../ui'
+import { useStore, Avatar, Badge, Tag, TemplatePanel } from '../ui'
 import { ConsentField } from './ClinicCalendar'
 
 /** Messages from Instagram and Telegram. A request to book turns into free times right under the conversation. */
@@ -12,7 +12,7 @@ export default function ClinicChats() {
   const { toast } = useStore()
   const [id, setId] = useState<string | null>(() => chatFocus ?? (window.matchMedia('(max-width: 860px)').matches ? null : cChatQueue(chats)[0]?.id ?? null))
   const [q, setQ] = useState('')
-  const [text, setText] = useState('')
+  const [text, setText] = useState(''); const [showTpl, setShowTpl] = useState(false)
   const [phone, setPhone] = useState(''); const [consent, setConsent] = useState(false); const [via, setVia] = useState<Via>('sms')
   const end = useRef<HTMLDivElement>(null)
   const chat = chats.find(c => c.id === id)
@@ -77,7 +77,9 @@ export default function ClinicChats() {
                 <button className="btn sm" onClick={() => setBooking({ patientId: p.id })}>Other time</button>
               </div>
             </div>}
+            {showTpl && <TemplatePanel items={C_TEMPLATES} groups={C_TEMPLATE_GROUPS} fill={t => fillCTemplate(t, chat.name, next?.start)} onPick={t => { setText(t); setShowTpl(false) }} />}
             <form className="row" onSubmit={e => { e.preventDefault(); send() }}>
+              <button type="button" className="btn" aria-expanded={showTpl} onClick={() => setShowTpl(v => !v)}><Zap size={14} /><span className="only-d">Templates</span></button>
               <label className="field grow"><input value={text} onChange={e => setText(e.target.value)} placeholder={`Reply on ${CHAT_VIA[chat.via]}`} aria-label="Message" /></label>
               <button className="btn primary icon" aria-label="Send message"><Send size={16} /></button>
             </form>
@@ -89,7 +91,7 @@ export default function ClinicChats() {
         {chat && <div className="grow" style={{ overflowY: 'auto' }}>
           <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={chat.name} hue={p?.hue ?? 210} size="lg" /><div><div style={{ fontWeight: 600 }}>{chat.name}</div><div className="small muted">{p ? p.phone : 'Not a patient yet'}</div></div>
             {p && <div className="row wrap gap6" style={{ justifyContent: 'center' }}><Badge tone="green" dot={false}>{mine.filter(v => v.status === 'came').length} visits</Badge>{mine.some(v => v.status === 'noshow') && <Badge tone="red" dot={false}>{mine.filter(v => v.status === 'noshow').length} no-shows</Badge>}
-              <Badge tone={p.consent ? 'violet' : 'gray'} dot={false}>{p.consent ? `Reminders by ${VIA[p.via]}` : 'No consent for reminders'}</Badge></div>}</div>
+              <Badge tone={p.consent ? 'violet' : 'gray'} dot={false}>{p.consent ? `Reminders by ${VIA[p.via]}` : 'No consent for reminders'}</Badge>{p.tags?.map(t => <Tag key={t} t={t} presets={P_TAG_PRESETS} />)}</div>}</div>
           {p && <div className="sec"><h3 style={{ marginBottom: 10 }}>Next visit</h3>
             {next ? <button className="card row" style={{ padding: 10, width: '100%', textAlign: 'left' }} onClick={() => setOpenVisit(next.id)}><span className="grow"><b style={{ fontWeight: 550 }}>{when(next.start)}</b><span className="small muted" style={{ display: 'block' }}>{service(next.serviceId).name}, {doctor(next.doctorId).name}</span></span></button>
               : <p className="small muted">No upcoming visits.</p>}</div>}
