@@ -63,6 +63,7 @@ There is no AI model or channel API behind these yet. Every "smart" step is a ru
 5. Instagram chats show how much of the 24-hour reply window is left. This is a hint over demo data: re-check Meta's current rules before a real integration.
 6. Templates: ready answers of the shop, inserted into the reply field with the buyer's first name. Type an answer and save it as a new one. They are not translated.
 7. Notes: switch the field to "Note" to leave a line for the team inside the thread. The buyer never sees it.
+8. Figures in Analytics, "Chats and managers": first reply (median), share of late chats, share of sales chats that became an order, revenue per manager, and why buyers leave. Built from a generated 30-day history plus the chats open now.
 
 To try it: open Oskar Keller's chat (reminder is due, has a note), or Lena Bennett's (nobody owns it).
 

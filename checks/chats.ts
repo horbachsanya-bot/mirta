@@ -1,5 +1,5 @@
 // Run with `npm run check`. Rules of the Direct manager's day in src/data.ts.
-import { CHATS, NOW, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message } from '../src/data.ts'
+import { CHATS, NOW, MANAGERS, PAST_CHATS, chatRecord, chatStats, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message } from '../src/data.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const MIN = 60e3
@@ -31,6 +31,27 @@ ok(stageOf({ ...a, stage: 'lost', lostReason: 'price' }).label === 'Lost: too ex
 
 ok(fillTemplate('Hi {name}! {name}?', CHATS[0]) === `Hi ${customer(CHATS[0].customerId).name.split(' ')[0]}! ${customer(CHATS[0].customerId).name.split(' ')[0]}?`, 'a template takes the buyer’s first name')
 ok(waitingSince({ ...a, notes: [{ id: 'n', at: NOW, by: 'm1', text: 'x', after: 4 }] }) === waitingSince(a), 'a note for the team is not an answer to the buyer')
+
+// manager figures
+const rec = chatRecord(chat('r', [m('them', 50), m('them', 45), m('us', 20)], { managerId: 'm2' }), [])!
+ok(rec.replyMin === 30 && rec.late && rec.sale, 'first reply is counted from the buyer’s first message')
+ok(chatRecord(a, []) === null, 'a chat nobody owns is in nobody’s figures')
+ok(chatRecord(chat('w', [m('them', 40)], { managerId: 'm2' }), [])!.late && !chatRecord(chat('w', [m('them', 5)], { managerId: 'm2' }), [])!.late, 'an unanswered buyer is late after 15 minutes')
+const live = [
+  chat('s1', [m('them', 30), m('us', 28)], { managerId: 'm2', saleOrderId: ORDERS[0].id, stage: 'won' }),
+  chat('s2', [m('them', 60), m('us', 20)], { managerId: 'm2', stage: 'lost', lostReason: 'price' }),
+  chat('s3', [m('them', 9), m('us', 3)], { managerId: 'm2', stage: 'none' }),
+  chat('s4', [m('them', 9), m('us', 8)], { managerId: 'm3', stage: 'lost' }),
+]
+const st = chatStats(live, ORDERS.map((o, i) => i ? o : { ...o, status: 'delivered' as const }), 30, []), marco = st.rows.find(r => r.m.id === 'm2')!
+ok(marco.chats === 3 && marco.sales === 2 && marco.orders === 1 && marco.revenue === ORDERS[0].total, 'not-a-sale chats count as chats, not as sales')
+ok(marco.replyMin === 6 && marco.late === 1, 'median first reply and late chats per manager')
+ok(st.lostTotal === 2 && st.lost.map(x => x.id + x.n).join() === 'price1,other1', 'lost chats are grouped by reason')
+ok(chatStats(live, ORDERS, 30, [{ ...rec, at: NOW - 40 * 24 * 60 * MIN }]).rows.find(r => r.m.id === 'm2')!.chats === 3, 'chats older than the period are left out')
+const demo = chatStats(CHATS, ORDERS, 30), week = chatStats(CHATS, ORDERS, 7)
+ok(demo.rows.length === MANAGERS.length && demo.rows.every(r => r.replyMin !== null && r.late <= r.chats && r.orders <= r.sales), 'the demo has sane figures for every manager')
+ok(week.rows.every(r => r.chats < demo.rows.find(x => x.m.id === r.m.id)!.chats) && demo.lostTotal > 10, 'a week holds fewer chats than a month')
+ok(PAST_CHATS.every(r => r.at < NOW && !(r.lost && r.revenue !== undefined)), 'a past chat is never both lost and paid')
 
 // demo data
 ok(CHATS[0].id === 'ch0' && CHATS[0].managerId === 'm1', 'the journey chat is first and belongs to the owner')

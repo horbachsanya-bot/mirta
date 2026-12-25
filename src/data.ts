@@ -453,3 +453,41 @@ export function chatDeal(c: Chat, orders: Order[]): Deal | null {
     next: followUpDue(c) ? 'Write again today' : followUpSet(c) ? `Write again ${dayLabel(c.followUpAt!)}` : waitingSince(c) !== null ? 'Reply in the chat' : 'Waiting for the buyer',
   }
 }
+
+// ---------------------------------------------------------------------------
+// Manager figures: speed of the first reply, share of sales chats that became an order, why buyers leave.
+/** One finished or running chat, reduced to what the figures need. */
+export interface ChatRecord { managerId: string; at: number; replyMin?: number; late: boolean; sale: boolean; revenue?: number; lost?: string }
+// Demo history of the last 30 days. Its own generator, so the seeded data above does not shift.
+const pastRnd = (() => { let s = 7; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648 })()
+const PROFILE: [id: string, chats: number, replyMin: number, sales: number, win: number][] = [['m1', 22, 8, .8, .36], ['m2', 64, 4, .85, .33], ['m3', 58, 9, .85, .27], ['m5', 41, 6, .15, .2]]
+const LOST_WEIGHTS: [string, number][] = [['price', 8], ['silent', 6], ['delivery', 3], ['stock', 2], ['other', 1]]
+export const PAST_CHATS: ChatRecord[] = PROFILE.flatMap(([managerId, n, reply, sales, win]) => Array.from({ length: n }, (): ChatRecord => {
+  const r = pastRnd(), slow = pastRnd() < .08, replyMin = Math.max(1, Math.round(reply * (.3 + 2 * r * r) + (slow ? 20 + pastRnd() * 90 : 0)))
+  const sale = pastRnd() < sales, end = pastRnd()
+  let w = pastRnd() * 20
+  return { managerId, at: NOW - (.5 + pastRnd() * 29.5) * D, replyMin, late: replyMin > SLA_MIN, sale,
+    revenue: sale && end < win ? Math.round(20 + pastRnd() * 200) : undefined,
+    lost: sale && end >= win && end < win + .4 ? LOST_WEIGHTS.find(p => (w -= p[1]) <= 0)![0] : undefined }
+}))
+/** A live chat as a record. Unowned chats belong to nobody's figures. */
+export function chatRecord(c: Chat, orders: Order[]): ChatRecord | null {
+  if (!c.managerId) return null
+  const i = c.messages.findIndex(m => m.from === 'them'); if (i < 0) return null
+  const asked = c.messages[i].at, reply = c.messages.slice(i).find(m => m.from === 'us')
+  const replyMin = reply ? Math.round((reply.at - asked) / 60e3) : undefined
+  const order = orders.find(o => o.id === c.saleOrderId && o.status !== 'cancelled')
+  return { managerId: c.managerId, at: asked, replyMin, late: (replyMin ?? (NOW - asked) / 60e3) > SLA_MIN, sale: c.stage !== 'none', revenue: order?.total, lost: c.stage === 'lost' ? c.lostReason ?? 'other' : undefined }
+}
+const median = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : Math.round((s[h - 1] + s[h]) / 2) }
+export interface ManagerStat { m: Member; chats: number; replyMin: number | null; late: number; sales: number; orders: number; revenue: number }
+/** Figures per manager and the reasons of lost chats over the last `days`. Not-a-sale chats count for speed, not for sales. */
+export function chatStats(chats: Chat[], orders: Order[], days: number, past: ChatRecord[] = PAST_CHATS) {
+  const recs = [...past, ...chats.flatMap(c => chatRecord(c, orders) ?? [])].filter(r => NOW - r.at < days * D)
+  const rows: ManagerStat[] = MANAGERS.map(m => { const l = recs.filter(r => r.managerId === m.id), won = l.filter(r => r.revenue !== undefined)
+    return { m, chats: l.length, replyMin: median(l.flatMap(r => r.replyMin ?? [])), late: l.filter(r => r.late).length, sales: l.filter(r => r.sale).length, orders: won.length, revenue: won.reduce((s, r) => s + r.revenue!, 0) } })
+    .filter(r => r.chats).sort((a, b) => b.revenue - a.revenue)
+  const lostAll = recs.filter(r => r.lost)
+  const lost = Object.entries(LOST_REASONS).map(([id, label]) => ({ id, label, n: lostAll.filter(r => r.lost === id).length })).filter(x => x.n).sort((a, b) => b.n - a.n)
+  return { rows, lost, lostTotal: lostAll.length, sales: recs.filter(r => r.sale).length }
+}

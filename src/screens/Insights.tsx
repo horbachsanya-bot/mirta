@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
-import { TXNS, CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, money, dayLabel, clock, orderProfit } from '../data'
+import { TXNS, CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince } from '../data'
 import { useStore, Bars, Seg, Channel, Avatar, Thumb, Spark, Badge } from '../ui'
 
 const kfmt = (n: number) => n >= 1000 ? '$' + (n / 1000).toFixed(1) + 'k' : '$' + Math.round(n)
@@ -41,8 +41,10 @@ export function Finance() {
 }
 
 export function Analytics() {
-  const { orders, deals } = useStore()
+  const { orders, deals, chats, go } = useStore()
   const [days, setDays] = useState<'7' | '30'>('30')
+  const cs = chatStats(chats, orders, Number(days)), waiting = chats.filter(c => waitingSince(c) !== null)
+  const pct = (a: number, b: number) => b ? Math.round((a / b) * 100) + '%' : '—'
   const period = orders.filter(o => NOW - o.createdAt < Number(days) * DAY)
   const good = period.filter(o => o.status !== 'cancelled' && o.status !== 'returned')
   const rev = good.reduce((s, o) => s + o.total, 0)
@@ -84,6 +86,21 @@ export function Analytics() {
         <section className="card"><div className="card-h"><h2>Products that earn the most</h2></div><div className="card-b col" style={{ gap: 12 }}>
           {top.map(({ p, profit, margin }) => <div key={p.id} className="row"><Thumb name={p.name} hue={p.hue} /><div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{p.name}</div><div className="bar" style={{ marginTop: 6 }}><i style={{ width: (profit / (top[0].profit || 1)) * 100 + '%', background: 'var(--tone-green)' }} /></div></div><span className="right"><b style={{ fontWeight: 600 }}>{money(profit)}</b><span className="small muted" style={{ display: 'block' }}>{Math.round(margin * 100)}% left</span></span></div>)}
           {worst && <div className="row" style={{ paddingTop: 12, borderTop: '1px dashed var(--line-strong)' }}><Thumb name={worst.p.name} hue={worst.p.hue} /><div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{worst.p.name}</div><div className="small muted">Sells for {money(worst.rev)}, keeps {Math.round(worst.margin * 100)}%</div></div><Badge tone={worst.profit < 0 ? 'red' : 'amber'}>{worst.profit < 0 ? 'Loses money' : 'Earns the least'}</Badge></div>}
+        </div></section>
+      </div>
+      <div className="row between wrap" style={{ marginTop: 8 }}><div><h2>Chats and managers</h2><p className="small muted">Demo history of the period plus the chats open now. Reply, create an order or mark a chat lost, and the figures move.</p></div>
+        <button className="btn" onClick={() => go('chats')}>{waiting.length} waiting now, {waiting.filter(isLate).length} over {SLA_MIN} min, {chats.filter(c => !c.managerId).length} unassigned</button></div>
+      <div className="grid a-2">
+        <section className="card" data-testid="manager-stats"><div className="card-h"><h2>How managers answer and sell</h2></div>
+          <table className="table"><thead><tr><th>Manager</th><th className="right">Chats</th><th className="right">First reply</th><th className="right">Late</th><th className="right">To order</th><th className="right">Revenue</th></tr></thead>
+            <tbody>{cs.rows.map(r => <tr key={r.m.id}><td><span className="row gap6"><Avatar name={r.m.name} hue={r.m.hue} size="sm" />{r.m.name}</span></td><td className="num right">{r.chats}</td><td className="num right">{r.replyMin ?? '—'} min</td>
+              <td className="num right" style={{ color: r.late / r.chats > .12 ? 'var(--tone-red)' : undefined }}>{pct(r.late, r.chats)}</td><td className="num right">{pct(r.orders, r.sales)}</td><td className="num right" style={{ fontWeight: 550 }}>{money(r.revenue)}</td></tr>)}</tbody></table>
+          <div className="mlist">{cs.rows.map(r => <div key={r.m.id} className="mrow"><Avatar name={r.m.name} hue={r.m.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }}>{r.m.name}</b><b className="num">{money(r.revenue)}</b></span>
+            <span className="small muted">{r.chats} chats, first reply {r.replyMin ?? '—'} min, {pct(r.late, r.chats)} late, {pct(r.orders, r.sales)} to order</span></span></div>)}</div>
+          <p className="small muted" style={{ padding: '10px 16px 14px' }}>First reply is the median. Late means the buyer waited over {SLA_MIN} minutes. To order counts sales chats only, so returns and delivery questions do not lower it.</p></section>
+        <section className="card" data-testid="lost-reasons"><div className="card-h"><h2>Why buyers leave</h2></div><div className="card-b">
+          {cs.lost.map(x => <div key={x.id} className="hbar" style={{ gridTemplateColumns: 'minmax(96px, 150px) 1fr 70px' }}><span className="ellipsis">{x.label[0].toUpperCase() + x.label.slice(1)}</span><span className="bar"><i style={{ width: (x.n / cs.lost[0].n) * 100 + '%', background: 'var(--tone-red)', opacity: .75 }} /></span><span className="right num">{x.n} <span className="small muted">{pct(x.n, cs.lostTotal)}</span></span></div>)}
+          {cs.lost.length ? <p className="small muted" style={{ marginTop: 10 }}>{cs.lostTotal} of {cs.sales} sales chats were lost. The most common reason: {cs.lost[0].label}.</p> : <p className="small muted">No lost chats in this period.</p>}
         </div></section>
       </div>
     </div>

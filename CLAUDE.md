@@ -48,7 +48,7 @@ Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`,
 2. Killer features, first wave: order from a chat in one click; "what is left" profit per order; oversell guard; action queue on Today; automations in plain words with a dry run; replies in the buyer's language.
 3. Full journey "Instagram chat -> order -> payment -> packing -> shipment -> tracking in chat" (try the first chat, Hugo Jensen, glass reindeer ornament).
 4. Clinic mode as a second workspace: website request form, calendar, booking without overlaps, simulated SMS and Telegram reminders, no-shows, per-doctor schedules and services, settings, waiting list.
-5. Direct manager's day in Chats: owner of each chat, queue by waiting time (late after 15 min), sale stage shared with Pipeline, lost reasons, reminders to write again, Instagram 24-hour reply window hint. Reply templates (`templates` in the store, `fillTemplate`) and team notes (`chat.notes`, each keeps `after` = message count when written, so it holds its place in the thread). Not done: lead source, manager metrics, chats in the clinic.
+5. Direct manager's day in Chats: owner of each chat, queue by waiting time (late after 15 min), sale stage shared with Pipeline, lost reasons, reminders to write again, Instagram 24-hour reply window hint. Reply templates (`templates` in the store, `fillTemplate`) and team notes (`chat.notes`, each keeps `after` = message count when written, so it holds its place in the thread). Manager figures in Analytics: `chatStats` over `PAST_CHATS` (generated history with its own generator, not `rnd()`) plus live chats via `chatRecord`. Not done: lead source, manager metrics, chats in the clinic.
 
 ## Next
 
