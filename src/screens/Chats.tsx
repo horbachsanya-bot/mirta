@@ -5,7 +5,7 @@ import { CHANNELS, LANGS, FOLLOW_UPS, LOST_REASONS, MANAGERS, ME, NOW, STAGES, c
 import { useStore, Avatar, Channel, Seg, StatusBadge } from '../ui'
 
 export default function Chats() {
-  const { chats, orders, focusChat, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast } = useStore()
+  const { chats, orders, focusChat, custEdits, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast } = useStore()
   const [id, setId] = useState<string | null>(() => focusChat ?? (window.matchMedia('(max-width: 860px)').matches ? null : chats[0].id))
   const [owner, setOwner] = useState<'all' | 'mine' | 'none'>('all')
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
@@ -138,7 +138,7 @@ export default function Chats() {
       <div className="c-info">
         {cu && <div className="grow" style={{ overflowY: 'auto' }}>
           <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={cu.name} hue={cu.hue} size="lg" /><div><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{cu.city}, {cu.country}</div></div>
-            <div className="row gap6">{cu.tags.map(t => <span key={t} className="tag">{t}</span>)}</div></div>
+            <div className="row wrap gap6" style={{ justifyContent: 'center' }}>{(custEdits[cu.id]?.tags ?? cu.tags).map(t => <span key={t} className="tag">{t}</span>)}</div>{custEdits[cu.id]?.note && <p className="small muted">{custEdits[cu.id]!.note}</p>}</div>
           <div className="sec kv" style={{ gridTemplateColumns: '80px 1fr' }}><span>Phone</span><span className="num">{cu.phone}</span><span>Email</span><span className="ellipsis">{cu.email}</span><span>Orders</span><span className="num">{theirOrders.length ? cu.orders : 0}</span><span>Spent</span><span className="num">{money(cu.spent)}</span></div>
           <div className="sec"><h3 style={{ marginBottom: 10 }}>Recent orders</h3>
             {theirOrders.length ? <div className="col" style={{ gap: 8 }}>{theirOrders.map(o => <button key={o.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => openOrder(o.id)}><ShoppingBag size={15} className="faint" /><span className="grow"><b className="num" style={{ fontWeight: 550 }}>#{o.num}</b><span className="small muted" style={{ display: 'block' }}>{money(o.total, 2)}</span></span><StatusBadge s={o.status} /></button>)}</div>

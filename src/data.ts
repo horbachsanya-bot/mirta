@@ -454,6 +454,21 @@ export function chatDeal(c: Chat, orders: Order[]): Deal | null {
   }
 }
 
+/** What the shop knows about a buyer from their orders: used on the customer card. */
+export function customerSummary(id: string, orders: Order[]) {
+  const all = orders.filter(o => o.customerId === id), good = all.filter(o => o.status !== 'cancelled' && o.status !== 'returned')
+  const qty = new Map<string, number>()
+  good.forEach(o => o.items.forEach(i => qty.set(i.productId, (qty.get(i.productId) ?? 0) + i.qty)))
+  const fav = [...qty.entries()].sort((a, b) => b[1] - a[1])[0]
+  return {
+    last: all.length ? Math.max(...all.map(o => o.createdAt)) : null,
+    favourite: fav ? { product: product(fav[0]), qty: fav[1] } : null,
+    returned: all.filter(o => o.status === 'returned').length, cancelled: all.filter(o => o.status === 'cancelled').length,
+    profit: good.reduce((s, o) => s + orderProfit(o).profit, 0),
+    addresses: [...new Set(all.flatMap(o => o.delivery?.address ?? []))],
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Manager figures: speed of the first reply, share of sales chats that became an order, why buyers leave.
 /** One finished or running chat, reduced to what the figures need. */

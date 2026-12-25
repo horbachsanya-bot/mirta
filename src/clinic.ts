@@ -22,7 +22,8 @@ export const PART: Record<Part, string> = { any: 'any time', morning: 'morning',
 /** `days` are weekdays as in Date.getDay() (0 is Sunday); hours are whole; the break lasts one hour. */
 export interface Doctor { id: string; name: string; role: string; hue: number; services: string[]; days: number[]; from: number; to: number; breakAt: number | null }
 export interface Service { id: string; name: string; mins: number }
-export interface Patient { id: string; name: string; phone: string; hue: number; consent: boolean; via: Via }
+/** `note` is for the team only and never goes into a message. */
+export interface Patient { id: string; name: string; phone: string; hue: number; consent: boolean; via: Via; note?: string }
 export interface Msg { from: 'us' | 'them'; at: number; text: string }
 export interface Visit { id: string; patientId: string; doctorId: string; serviceId: string; start: number; mins: number; status: VisitStatus; msgs: Msg[] }
 export interface Request { id: string; at: number; name: string; phone: string; serviceId: string; day: number; part: Part; consent: boolean; via: Via; status: 'new' | 'booked' | 'waiting' | 'declined' }
@@ -96,10 +97,12 @@ export function nextFree(c: Config, visits: Visit[], v: Visit, n = 3): number[] 
 export const misfits = (c: Config, visits: Visit[]) => visits.filter(v => isUpcoming(v) && scheduleError(c, v))
 export const fitsPart = (t: number, part: Part) => part === 'any' || (new Date(t).getHours() < 12) === (part === 'morning')
 /** The first free time that suits a waiting patient, with any doctor who does the service. */
-export function offerFor(c: Config, visits: Visit[], w: Waiting): { doctorId: string; start: number } | null {
+export const offerFor = (c: Config, visits: Visit[], w: Waiting): { doctorId: string; start: number } | null => slotsFor(c, visits, w)[0] ?? null
+/** Every free time on that day for the service, with any doctor who does it, earliest first. */
+export function slotsFor(c: Config, visits: Visit[], w: { serviceId: string; day: number; part: Part; patientId?: string }): { doctorId: string; start: number }[] {
   const mins = c.services.find(s => s.id === w.serviceId)!.mins
   return c.doctors.flatMap(d => freeSlots(c, visits, w.day, { doctorId: d.id, serviceId: w.serviceId, patientId: w.patientId, mins }).filter(t => fitsPart(t, w.part)).map(start => ({ doctorId: d.id, start })))
-    .sort((a, b) => a.start - b.start)[0] ?? null
+    .sort((a, b) => a.start - b.start)
 }
 
 // ---- reminders. Texts carry only the clinic, date and time: never the service or anything medical
@@ -151,4 +154,57 @@ const idle = PATIENTS.filter(p => !VISITS.some(v => v.patientId === p.id && isUp
 export const WAITING: Waiting[] = [
   { id: 'w1', at: C_NOW - 20 * HOUR, patientId: idle[0].id, serviceId: 's2', day: dayStart(C_NOW), part: 'afternoon' },
   { id: 'w2', at: C_NOW - 5 * HOUR, patientId: idle[1].id, serviceId: 's5', day: addDays(dayStart(C_NOW), 1), part: 'any' },
+]
+
+// ---------------------------------------------------------------------------
+// Messages from Instagram and Telegram. The "reading" of a message is a rule over its words, not a model.
+export type ChatVia = 'instagram' | 'telegram'
+export const CHAT_VIA: Record<ChatVia, string> = { instagram: 'Instagram', telegram: 'Telegram' }
+/** `patientId` is missing while the person is not in the patient list yet. */
+export interface CChat { id: string; via: ChatVia; name: string; patientId?: string; unread: number; msgs: Msg[] }
+/** When the person started waiting for an answer, or null when the last word is ours. */
+export function waitsSince(ch: CChat): number | null {
+  let since: number | null = null
+  for (let i = ch.msgs.length - 1; i >= 0 && ch.msgs[i].from === 'them'; i--) since = ch.msgs[i].at
+  return since
+}
+export const chatLate = (ch: CChat) => { const s = waitsSince(ch); return s !== null && C_NOW - s > 15 * MIN }
+/** Those who wait longest come first, then answered chats, newest first. */
+export const cChatQueue = (chats: CChat[]) => [...chats].sort((a, b) => {
+  const x = waitsSince(a), y = waitsSince(b), last = (c: CChat) => c.msgs[c.msgs.length - 1].at
+  return x !== null && y !== null ? x - y : x !== null ? -1 : y !== null ? 1 : last(b) - last(a)
+})
+export interface Wish { serviceId: string; day?: number; part: Part }
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+/** What the person asks to book: a service they named, and the day and part of the day if they said so. */
+export function wishFromChat(c: Config, ch: CChat): Wish | null {
+  if (waitsSince(ch) === null) return null
+  const text = ch.msgs.filter(m => m.from === 'them').map(m => m.text).join(' ').toLowerCase()
+  if (/cancel|can.?t (come|make)|resched|move my/.test(text)) return null
+  const letters = text.replace(/[^a-z]/g, '')
+  const service = c.services.find(s => letters.includes(s.name.toLowerCase().replace(/[^a-z]/g, '')))
+  if (!service) return null
+  const today = dayStart(C_NOW), wd = text.match(/\b(sun|mon|tue|wed|thu|fri|sat)(?:s|r|rs|n|nes|ur)?(?:day)?\b/)
+  const day = /\btoday\b/.test(text) ? today : /\btomorrow\b/.test(text) ? addDays(today, 1)
+    : wd ? addDays(today, (WEEKDAYS.indexOf(wd[1]) - new Date(today).getDay() + 7) % 7) : undefined
+  return { serviceId: service.id, day, part: /(?<!good )morning|before noon|\bam\b/.test(text) ? 'morning' : /afternoon|evening|after (lunch|work)|\bpm\b/.test(text) ? 'afternoon' : 'any' }
+}
+/** Up to `n` free times for a wish: on the day they named, or on the nearest day that has any. */
+export function wishSlots(c: Config, visits: Visit[], w: Wish, patientId?: string, n = 3): { day: number; slots: { doctorId: string; start: number }[] } {
+  if (w.day !== undefined) return { day: w.day, slots: slotsFor(c, visits, { ...w, day: w.day, patientId }).slice(0, n) }
+  for (const day of nextDays(c)) { const slots = slotsFor(c, visits, { ...w, day, patientId }).slice(0, n); if (slots.length) return { day, slots } }
+  return { day: dayStart(C_NOW), slots: [] }
+}
+// like the reminders, these never name the service
+export const bookedText = (start: number) => `You are booked for ${when(start)} at ${CLINIC}. If your plans change, just write here.`
+export const waitText = (day: number) => `Nothing is free on ${dayName(day)} yet. You are on our waiting list: we will write as soon as a time opens up.`
+
+const them = (minsAgo: number, text: string): Msg => ({ from: 'them', at: C_NOW - minsAgo * MIN, text }), us = (minsAgo: number, text: string): Msg => ({ from: 'us', at: C_NOW - minsAgo * MIN, text })
+const booked = VISITS.find(v => isUpcoming(v) && v.status === 'confirmed')!
+export const C_CHATS: CChat[] = [
+  { id: 'cc1', via: 'telegram', name: idle[2].name, patientId: idle[2].id, unread: 1, msgs: [them(6, 'Hi! Can I come for a cleaning tomorrow morning?')] },
+  { id: 'cc2', via: 'instagram', name: 'Mila Sorensen', unread: 2, msgs: [them(38, 'Hello! I saw your whitening offer.'), them(37, 'Could I come on Monday afternoon?')] },
+  { id: 'cc3', via: 'instagram', name: idle[3].name, patientId: idle[3].id, unread: 1, msgs: [them(52, 'Good morning. Do you have anything for a check-up today?')] },
+  { id: 'cc4', via: 'telegram', name: 'Jon Albrecht', unread: 1, msgs: [them(125, 'Is there parking near the clinic?')] },
+  { id: 'cc5', via: 'telegram', name: PATIENTS.find(p => p.id === booked.patientId)!.name, patientId: booked.patientId, unread: 0, msgs: [them(190, 'Do I need to bring anything with me?'), us(180, 'Only your ID. See you soon!'), them(178, 'Thanks!'), us(177, 'You are welcome.')] },
 ]

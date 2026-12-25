@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react'
-import { C_NOW, DEFAULTS, PATIENTS, REQUESTS, VISITS, WAITING, CANCELLED_TEXT, bookingError, confirmedText, isUpcoming, movedText, offerText, reminderText, samePhone, type Msg, type Patient, type Request, type Via, type Visit, type VisitStatus, type Waiting } from './clinic'
+import { C_CHATS, C_NOW, DEFAULTS, PATIENTS, REQUESTS, VISITS, WAITING, CANCELLED_TEXT, bookingError, confirmedText, isUpcoming, movedText, offerText, reminderText, samePhone, type Msg, type Patient, type Request, type Via, type Visit, type VisitStatus, type Waiting } from './clinic'
 
 export interface NewPatient { name: string; phone: string; consent: boolean; via: Via }
 /** What the booking form opens with. `visitId` means an existing visit is being moved. */
@@ -16,6 +16,8 @@ export function useClinicState(toast: (t: string) => void) {
   const [booking, setBooking] = useState<BookingPreset | null>(null)
   const [requestsTab, setRequestsTab] = useState<'new' | 'waiting' | 'done'>('new')
   const [openVisit, setOpenVisit] = useState<string | null>(null)
+  const [chats, setChats] = useState(C_CHATS)
+  const [chatFocus, setChatFocus] = useState<string | null>(null)   // the chat to show when Messages opens
 
   const patient = (id: string) => patients.find(p => p.id === id)!
   const doctor = (id: string) => cfg.doctors.find(d => d.id === id)!
@@ -37,6 +39,17 @@ export function useClinicState(toast: (t: string) => void) {
 
   return {
     cfg, setCfg, doctor, service, waiting, requestsTab, setRequestsTab,
+    chats, chatFocus, setChatFocus,
+    sayInChat: (id: string, text: string) => setChats(cs => cs.map(c => c.id === id ? { ...c, unread: 0, msgs: [...c.msgs, say('us', text)] } : c)),
+    readChat: (id: string) => setChats(cs => cs.map(c => c.id === id && c.unread ? { ...c, unread: 0 } : c)),
+    /** Saves the person who wrote as a patient, or finds one by phone, and ties the chat to them. */
+    linkChat: (id: string, who: NewPatient) => {
+      const p = resolve(who)
+      savePatient(p)
+      setChats(cs => cs.map(c => c.id === id ? { ...c, patientId: p.id, name: p.name } : c))
+      toast(`${p.name} is in the patient list`)
+    },
+    patchPatient: (id: string, patch: Partial<Patient>) => setPatients(ps => ps.map(p => p.id === id ? { ...p, ...patch } : p)),
     patients, visits, requests, patient, booking, setBooking, openVisit, setOpenVisit,
     /** Returns an error text, or null when the visit is booked. */
     book: (who: Who, b: { doctorId: string; serviceId: string; start: number; requestId?: string }): string | null => {

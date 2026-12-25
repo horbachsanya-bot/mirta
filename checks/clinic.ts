@@ -1,5 +1,5 @@
 // Run with `npm run check` (Node 22.18+ runs TypeScript directly).
-import { C_NOW, DEFAULTS, HOUR, MIN, PATIENTS, SERVICES, VISITS, WAITING, addDays, atHour, bookingError, dayStart, endOf, freeSlots, misfits, nextDays, nextFree, offerFor, offerText, reminderText, scheduleError, scheduled, type Config, type Visit } from '../src/clinic.ts'
+import { C_NOW, DEFAULTS, HOUR, MIN, PATIENTS, SERVICES, VISITS, WAITING, addDays, atHour, bookingError, dayStart, endOf, freeSlots, misfits, nextDays, nextFree, offerFor, offerText, reminderText, scheduleError, scheduled, C_CHATS, bookedText, cChatQueue, chatLate, waitText, waitsSince, wishFromChat, wishSlots, type CChat, type Config, type Visit } from '../src/clinic.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const day = (n: number) => addDays(dayStart(C_NOW), n)   // 0 is Friday, 1 Saturday, 2 Sunday, 4 Tuesday
@@ -47,4 +47,31 @@ for (const p of [yes, PATIENTS[1]]) for (const s of SERVICES) for (const text of
 ok(VISITS.every(x => !scheduleError(DEFAULTS, x)), 'demo visits fit the schedule')
 ok(VISITS.every((a, i) => VISITS.slice(i + 1).every(b => (a.doctorId !== b.doctorId && a.patientId !== b.patientId) || a.start >= endOf(b) || b.start >= endOf(a))), 'demo schedule has no overlaps')
 ok(new Set(PATIENTS.map(p => p.name)).size === PATIENTS.length && new Set(PATIENTS.map(p => p.phone)).size === PATIENTS.length, 'demo patients are distinct')
+// messages
+{
+  const C = DEFAULTS, day0 = dayStart(C_NOW), msg = (from: 'us' | 'them', minsAgo: number, text: string) => ({ from, at: C_NOW - minsAgo * MIN, text })
+  const ch = (...msgs: ReturnType<typeof msg>[]): CChat => ({ id: 'x', via: 'telegram', name: 'X', unread: 0, msgs })
+  const w = (text: string) => wishFromChat(C, ch(msg('them', 5, text)))
+  ok(w('Can I come for a cleaning tomorrow morning?')?.serviceId === 's2' && w('cleaning tomorrow morning')?.day === addDays(day0, 1) && w('cleaning tomorrow morning')?.part === 'morning', 'a wish names the service, the day and the part of the day')
+  ok(w('I need a check up')?.serviceId === 's1' && w('I need a check up')?.day === undefined && w('I need a check up')?.part === 'any', 'a service without a day is still a wish')
+  ok(new Date(w('whitening on Monday afternoon')!.day!).getDay() === 1 && w('whitening on Monday afternoon')!.day! > day0, 'a weekday means the nearest such day')
+  ok(w('filling today pm')?.day === day0 && w('filling today pm')?.part === 'afternoon', 'today is today')
+  ok(w('Good morning. Do you have anything for a check-up today?')?.part === 'any', 'a greeting is not a part of the day')
+  ok(w('Is there parking near the clinic?') === null, 'a question without a service is not a wish')
+  ok(w('I have to cancel my cleaning tomorrow') === null, 'a cancellation is not a wish to book')
+  ok(wishFromChat(C, ch(msg('them', 9, 'cleaning tomorrow'), msg('us', 5, 'Sure'))) === null, 'no wish while the last word is ours')
+  ok(wishFromChat(C, ch(msg('them', 9, 'Can I get a cleaning?'), msg('us', 8, 'Which day?'), msg('them', 5, 'Saturday morning')))?.serviceId === 's2', 'the service may come from an earlier message')
+  const late = ch(msg('them', 40, 'a'), msg('them', 30, 'b')), fresh = ch(msg('them', 5, 'a')), done = ch(msg('them', 9, 'a'), msg('us', 2, 'b'))
+  ok(waitsSince(late) === C_NOW - 40 * MIN && waitsSince(done) === null && chatLate(late) && !chatLate(fresh), 'waiting starts at the first unanswered message, late after 15 minutes')
+  ok(cChatQueue([done, fresh, late])[0] === late && cChatQueue([done, fresh, late])[2] === done, 'the longest wait comes first')
+  const sat = wishSlots(C, [], { serviceId: 's2', day: addDays(day0, 1), part: 'morning' })
+  ok(sat.slots.length === 3 && sat.slots.every(x => x.doctorId === 'd3' && new Date(x.start).getHours() < 12), 'slots suit the service and the part of the day')
+  ok(wishSlots(C, [], { serviceId: 's1', day: addDays(day0, 2), part: 'any' }).slots.length === 0, 'nobody works on Sunday, so nothing is offered')
+  const near = wishSlots(C, [], { serviceId: 's1', part: 'any' })
+  ok(near.day === day0 && near.slots.every(x => x.start > C_NOW), 'without a day the nearest free day is used, never the past')
+  ok(!/clean|whiten|check|fill|consult/i.test(bookedText(C_NOW) + waitText(C_NOW)), 'chat texts do not name the service')
+  const demo = (i: number) => wishSlots(C, VISITS, wishFromChat(C, C_CHATS[i])!, C_CHATS[i].patientId).slots.length
+  ok(C_CHATS.filter(c => wishFromChat(C, c)).length === 3 && demo(0) === 0 && demo(1) > 0 && demo(2) > 0, 'the demo has three booking requests: one for a full day, two that can be booked')
+  ok(C_CHATS.some(c => !c.patientId) && C_CHATS.every(c => !c.patientId || PATIENTS.some(p => p.id === c.patientId)), 'the demo has a person who is not a patient yet')
+}
 console.log(`Clinic checks passed. ${VISITS.length} demo visits.`)

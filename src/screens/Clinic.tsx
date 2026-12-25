@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, Phone, Search, Send, UserCheck, X } from 'lucide-react'
-import { C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, scheduled, validPhone, when, type Part, type Patient, type Via, type Visit } from '../clinic'
+import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, Phone, Search, Send, UserCheck, X } from 'lucide-react'
+import { C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
 import { ME, clock } from '../data'
 import { useClinic } from '../clinicStore'
 import { useStore, Avatar, Badge, Drawer, Modal, Seg } from '../ui'
@@ -10,7 +10,7 @@ const n = (k: number, one: string, many = one + 's') => `${k} ${k === 1 ? one : 
 const byStart = (a: Visit, b: Visit) => a.start - b.start
 
 export function ClinicToday() {
-  const { cfg, visits, requests, waiting, patient, doctor, service, setOpenVisit, setRequestsTab, mark, remind } = useClinic()
+  const { cfg, visits, requests, waiting, chats, patient, doctor, service, setOpenVisit, setRequestsTab, mark, remind } = useClinic()
   const { go } = useStore()
   const today = visits.filter(v => dayStart(v.start) === dayStart(C_NOW) && v.status !== 'cancelled').sort(byStart)
   const fresh = requests.filter(r => r.status === 'new')
@@ -18,10 +18,12 @@ export function ClinicToday() {
   const soon = visits.filter(v => isUpcoming(v) && v.status === 'booked' && v.start - C_NOW < 48 * 3600e3)
   const canWrite = soon.filter(v => patient(v.patientId).consent && !v.msgs.some(m => m.at === C_NOW)), toCall = soon.filter(v => !patient(v.patientId).consent).sort(byStart)
   const past = visits.filter(v => v.status === 'came' || v.status === 'noshow'), missed = past.filter(v => v.status === 'noshow')
+  const asking = chats.filter(c => waitsSince(c) !== null), toBook = asking.filter(c => wishFromChat(cfg, c)).length
   const bad = misfits(cfg, visits), lucky = waiting.filter(w => offerFor(cfg, visits, w))
   const queue = [
     bad.length > 0 && { icon: CalendarX, tone: 'red', text: `Move ${n(bad.length, 'visit')} that no longer ${bad.length === 1 ? 'fits' : 'fit'} the schedule`, sub: 'Doctor hours or services have changed', btn: 'Open the visit', run: () => setOpenVisit(bad[0].id) },
     lucky.length > 0 && { icon: Hourglass, tone: 'teal', text: `Offer a free time to ${n(lucky.length, 'waiting patient')}`, sub: lucky.slice(0, 3).map(w => patient(w.patientId).name).join(', '), btn: 'Open waiting list', run: () => { setRequestsTab('waiting'); go('c-requests') } },
+    asking.length > 0 && { icon: MessageCircle, tone: 'violet', text: `Reply to ${n(asking.length, 'patient')} in messages`, sub: toBook ? `${toBook} of them ${toBook === 1 ? 'wants' : 'want'} to book a visit` : 'From Instagram and Telegram', btn: 'Open messages', run: () => go('c-chats') },
     fresh.length > 0 && { icon: Inbox, tone: 'violet', text: `Book ${n(fresh.length, 'new request')}`, sub: `Latest from ${fresh[0].name}`, btn: 'Open requests', run: () => go('c-requests') },
     ended.length > 0 && { icon: UserCheck, tone: 'green', text: `Mark ${n(ended.length, 'finished visit')}`, sub: 'If someone did not come, open the visit and mark a no-show first', btn: 'All came', run: () => mark(ended.map(v => v.id), 'came') },
     canWrite.length > 0 && { icon: AlarmClock, tone: 'amber', text: `${n(canWrite.length, 'visit')} in the next 48 hours not confirmed`, sub: 'Sends one more reminder to each patient', btn: 'Remind all', run: () => remind(canWrite) },
@@ -139,9 +141,17 @@ function PatientPhone({ v }: { v: Visit }) {
 }
 
 export function ClinicPatients() {
-  const { patients, visits, doctor, service, setBooking, setOpenVisit } = useClinic()
+  const { cfg, patients, visits, waiting, chats, doctor, service, setBooking, setOpenVisit, setChatFocus, patchPatient } = useClinic()
+  const { go, toast } = useStore()
   const [q, setQ] = useState('')
-  const [open, setOpen] = useState<Patient | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const open = patients.find(p => p.id === openId) ?? null, setOpen = (p: Patient | null) => setOpenId(p?.id ?? null)
+  const chat = chats.find(c => c.patientId === openId)
+  const savePhone = (el: HTMLInputElement) => { if (!open) return
+    const v = el.value.trim(), taken = patients.find(p => p.id !== open.id && samePhone(p.phone, v))
+    if (v === open.phone) return
+    if (!validPhone(v) || taken) { toast(taken ? `This number belongs to ${taken.name}` : 'This does not look like a phone number'); el.value = open.phone; return }
+    patchPatient(open.id, { phone: v }); toast('Phone number saved') }
   const info = (p: Patient) => { const l = visits.filter(v => v.patientId === p.id).sort(byStart); return { l, came: l.filter(v => v.status === 'came').length, missed: l.filter(v => v.status === 'noshow').length, next: l.find(isUpcoming) } }
   const list = patients.filter(p => (p.name + p.phone).toLowerCase().includes(q.trim().toLowerCase()))
   const sel = open && info(open)
@@ -154,9 +164,21 @@ export function ClinicPatients() {
       <div className="mlist">{list.map(p => { const i = info(p); return <button key={p.id} className="mrow" onClick={() => setOpen(p)}><Avatar name={p.name} hue={p.hue} size="lg" /><span className="grow"><b style={{ fontWeight: 550 }}>{p.name}</b><span className="small muted" style={{ display: 'block' }}>{i.next ? `Next: ${when(i.next.start)}` : 'No upcoming visits'}</span></span>{missed(i.missed)}</button> })}</div>
       {list.length === 0 && <div className="empty">No patient matches “{q}”.</div>}
       {open && sel && <Drawer onClose={() => setOpen(null)}>
-        <div className="sec row"><Avatar name={open.name} hue={open.hue} size="lg" /><div className="grow"><h2>{open.name}</h2><div className="small muted">{open.phone}</div></div><button className="btn ghost icon sm" onClick={() => setOpen(null)} aria-label="Close"><X size={16} /></button></div>
+        <div className="sec row"><Avatar name={open.name} hue={open.hue} size="lg" /><div className="grow"><h2>{open.name}</h2><div className="small muted">{open.phone}</div></div>{chat && <button className="btn sm" onClick={() => { setOpen(null); setChatFocus(chat.id); go('c-chats') }}><MessageCircle size={14} />Open chat</button>}<button className="btn ghost icon sm" onClick={() => setOpen(null)} aria-label="Close"><X size={16} /></button></div>
         <div className="sec row wrap"><Badge tone="green" dot={false}>{n(sel.came, 'visit')}</Badge>{missed(sel.missed)}<Badge tone={open.consent ? 'violet' : 'gray'} dot={false}>{open.consent ? `Reminders by ${VIA[open.via]}` : 'No consent for messages'}</Badge><span className="grow" /><button className="btn primary sm" onClick={() => { setOpen(null); setBooking({ patientId: open.id }) }}>Book a visit</button></div>
-        <div className="grow" style={{ overflowY: 'auto' }}>{[...sel.l].reverse().map(v => <button key={v.id} className="attn" onClick={() => { setOpen(null); setOpenVisit(v.id) }}><span className="grow"><b style={{ fontWeight: 550 }}>{when(v.start)}</b><span className="small muted" style={{ display: 'block' }}>{service(v.serviceId).name}, {doctor(v.doctorId).name}</span></span><VisitBadge s={v.status} /></button>)}{sel.l.length === 0 && <div className="empty">No visits yet.</div>}</div>
+        <div className="grow" style={{ overflowY: 'auto' }}>
+          <div className="sec col" style={{ gap: 12 }} key={open.id}>
+            {sel.next && <button className="card row" style={{ padding: '10px 12px', textAlign: 'left' }} onClick={() => { setOpen(null); setOpenVisit(sel.next!.id) }}><AlarmClock size={15} className="faint" /><span className="grow"><b style={{ fontWeight: 550 }}>Next visit: {when(sel.next.start)}</b><span className="small muted" style={{ display: 'block' }}>{service(sel.next.serviceId).name}, {doctor(sel.next.doctorId).name}</span></span><VisitBadge s={sel.next.status} /></button>}
+            {waiting.filter(w => w.patientId === open.id).map(w => <div key={w.id} className="row small"><Hourglass size={14} className="faint" /><span>On the waiting list: {cfg.services.find(s => s.id === w.serviceId)?.name}, {dayName(w.day)}, {PART[w.part]}</span></div>)}
+            <div className="kv" style={{ alignItems: 'center' }}>
+              <span>Phone</span><label className="field"><input defaultValue={open.phone} aria-label="Phone" inputMode="tel" onBlur={e => savePhone(e.currentTarget)} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
+              <span>Reminders</span><select className="btn" aria-label="Reminders" value={open.consent ? open.via : 'none'} onChange={e => { const v = e.target.value; patchPatient(open.id, v === 'none' ? { consent: false } : { consent: true, via: v as Via }); toast(v === 'none' ? 'No more messages to this patient' : `Reminders go by ${VIA[v as Via]}`) }}>
+                <option value="none">No consent, call instead</option>{(Object.keys(VIA) as Via[]).map(v => <option key={v} value={v}>Agreed, by {VIA[v]}</option>)}</select>
+            </div>
+            <label><span className="label">Note for the team</span><textarea className="field" defaultValue={open.note ?? ''} placeholder="For example: afraid of injections, book mornings only" aria-label="Note for the team" onBlur={e => { const v = e.target.value.trim(); if (v !== (open.note ?? '')) { patchPatient(open.id, { note: v || undefined }); toast('Note saved') } }} />
+              <span className="small faint">Stays inside the CRM. It never goes into a message.</span></label>
+          </div>
+          {[...sel.l].reverse().map(v => <button key={v.id} className="attn" onClick={() => { setOpen(null); setOpenVisit(v.id) }}><span className="grow"><b style={{ fontWeight: 550 }}>{when(v.start)}</b><span className="small muted" style={{ display: 'block' }}>{service(v.serviceId).name}, {doctor(v.doctorId).name}</span></span><VisitBadge s={v.status} /></button>)}{sel.l.length === 0 && <div className="empty">No visits yet.</div>}</div>
       </Drawer>}
     </div>
   )

@@ -1,5 +1,5 @@
 // Run with `npm run check`. Rules of the Direct manager's day in src/data.ts.
-import { CHATS, NOW, MANAGERS, PAST_CHATS, chatRecord, chatStats, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message } from '../src/data.ts'
+import { CHATS, NOW, customerSummary, orderProfit, MANAGERS, PAST_CHATS, chatRecord, chatStats, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message } from '../src/data.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const MIN = 60e3
@@ -52,6 +52,17 @@ const demo = chatStats(CHATS, ORDERS, 30), week = chatStats(CHATS, ORDERS, 7)
 ok(demo.rows.length === MANAGERS.length && demo.rows.every(r => r.replyMin !== null && r.late <= r.chats && r.orders <= r.sales), 'the demo has sane figures for every manager')
 ok(week.rows.every(r => r.chats < demo.rows.find(x => x.m.id === r.m.id)!.chats) && demo.lostTotal > 10, 'a week holds fewer chats than a month')
 ok(PAST_CHATS.every(r => r.at < NOW && !(r.lost && r.revenue !== undefined)), 'a past chat is never both lost and paid')
+
+// customer card
+{
+  const [o1, o2, o3] = ORDERS, id = 'cx', mk = (o: typeof o1, more: object) => ({ ...o, customerId: id, ...more })
+  const sum = customerSummary(id, [mk(o1, { status: 'delivered', createdAt: NOW - 5000, items: [{ productId: 'p1', qty: 1, price: 10 }, { productId: 'p2', qty: 3, price: 5 }], delivery: { name: 'A', phone: '1', address: 'Street 1' } }),
+    mk(o2, { status: 'returned', createdAt: NOW - 1000, items: [{ productId: 'p1', qty: 9, price: 10 }], delivery: { name: 'A', phone: '1', address: 'Street 1' } }), mk(o3, { status: 'cancelled', createdAt: NOW - 9000 }), o1])
+  ok(sum.last === NOW - 1000 && sum.returned === 1 && sum.cancelled === 1, 'the card counts the last order, returns and cancellations')
+  ok(sum.favourite?.product.id === 'p2' && sum.favourite.qty === 3, 'returned orders do not count towards what the buyer likes')
+  ok(sum.addresses.join() === 'Street 1' && Math.abs(sum.profit - orderProfit(mk(o1, { status: 'delivered', items: [{ productId: 'p1', qty: 1, price: 10 }, { productId: 'p2', qty: 3, price: 5 }] })).profit) < 1e-9, 'addresses are not repeated; profit counts kept orders only')
+  ok(customerSummary('nobody', ORDERS).last === null && customerSummary('nobody', ORDERS).favourite === null, 'a buyer without orders has an empty summary')
+}
 
 // demo data
 ok(CHATS[0].id === 'ch0' && CHATS[0].managerId === 'm1', 'the journey chat is first and belongs to the owner')

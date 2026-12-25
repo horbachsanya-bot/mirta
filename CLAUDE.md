@@ -26,7 +26,7 @@ Node 18+. No test runner is configured; so far flows were checked with ad-hoc Pl
 - `src/ui.tsx` — `StoreCtx`/`useStore()` and shared parts: `Avatar`, `Channel`, `Badge`, `StatusSelect`, `Seg`, `Drawer`, `Modal` (`top` prop stacks it above a drawer), SVG charts.
 - `src/data.ts` — types, seeded demo data, helpers, and the feature logic: `orderProfit`, `draftFromChat`, `suggestReply`, `allocation`, `parseRule`, `CARRIERS`, `etaOf`, and the Direct manager's rules at the end of the file: `chatQueue`, `waitingSince`, `stageOf`, `followUpDue`, `igWindowEnd`, `chatDeal`. A sales chat is also a pipeline card: `deals` in the store is hand-made deals plus `chatDeal()` of each chat, and `moveDeal` moves either. Checks: `checks/chats.ts`.
 - `src/screens/` — `Dashboard` (Today), `Orders` (+ `OrderDrawer`, `NewOrder`), `Shipment`, `Pipeline`, `Chats`, `Lists` (Customers, Products), `Insights` (Money, Analytics), `Settings`.
-- Clinic workspace (routes starting with `c-`): `src/clinic.ts` (demo data, booking rules, reminder texts; no React), `src/clinicStore.tsx` (`useClinic()`), `src/screens/ClinicCalendar.tsx` (calendar, `BookVisit`, `VisitDrawer`), `src/screens/Clinic.tsx` (Today, Requests with the waiting list, Reminders, Patients), `src/screens/ClinicSettings.tsx`. Doctors, services and reminder hours live in `cfg` (defaults: `DEFAULTS`); rules take it as the first argument. A visit keeps its own `mins`, so changing a service length does not touch booked visits. Its clock is `C_NOW`, not `NOW`. Plan: `docs/clinic-mode.md`.
+- Clinic workspace (routes starting with `c-`): `src/clinic.ts` (demo data, booking rules, reminder texts; no React), `src/clinicStore.tsx` (`useClinic()`), `src/screens/ClinicCalendar.tsx` (calendar, `BookVisit`, `VisitDrawer`), `src/screens/Clinic.tsx` (Today, Requests with the waiting list, Reminders, Patients), `src/screens/ClinicSettings.tsx`, `src/screens/ClinicChats.tsx` (Messages: `wishFromChat` reads a booking request from the words, `wishSlots` finds free times, booking from the chat sends `bookedText`). Doctors, services and reminder hours live in `cfg` (defaults: `DEFAULTS`); rules take it as the first argument. A visit keeps its own `mins`, so changing a service length does not touch booked visits. Its clock is `C_NOW`, not `NOW`. Plan: `docs/clinic-mode.md`.
 - `src/styles.css` — design tokens as CSS variables at the top; dark and light themes share names. Mobile layout below 860 px.
 
 Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`, `readChat`, `patchChat`, `openChat`, `openOrder`, `newOrder(customerId?, preset?)`, `go`, `toast`.
@@ -41,13 +41,14 @@ Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`,
 - Tables render twice: `<table>` for desktop and `.mlist` for mobile; keep both in sync.
 - Typeface: Onest via `@fontsource-variable/onest`.
 - Copy: sentence case, plain verbs, no all-caps labels.
+- Fields that save on blur (names in Settings, phone and notes on cards) do not react to scripted `blur()` in a test: type into them for real.
 
 ## Done so far
 
 1. Base screens: Today, Orders, Pipeline, Chats, Customers, Products and stock, Money, Analytics, Settings. Dark and light themes, desktop and mobile.
 2. Killer features, first wave: order from a chat in one click; "what is left" profit per order; oversell guard; action queue on Today; automations in plain words with a dry run; replies in the buyer's language.
 3. Full journey "Instagram chat -> order -> payment -> packing -> shipment -> tracking in chat" (try the first chat, Hugo Jensen, glass reindeer ornament).
-4. Clinic mode as a second workspace: website request form, calendar, booking without overlaps, simulated SMS and Telegram reminders, no-shows, per-doctor schedules and services, settings, waiting list.
+4. Clinic mode as a second workspace: website request form, calendar, booking without overlaps, simulated SMS and Telegram reminders, no-shows, per-doctor schedules and services, settings, waiting list, messages from Instagram and Telegram with booking from the chat.
 5. Direct manager's day in Chats: owner of each chat, queue by waiting time (late after 15 min), sale stage shared with Pipeline, lost reasons, reminders to write again, Instagram 24-hour reply window hint. Reply templates (`templates` in the store, `fillTemplate`) and team notes (`chat.notes`, each keeps `after` = message count when written, so it holds its place in the thread). Manager figures in Analytics: `chatStats` over `PAST_CHATS` (generated history with its own generator, not `rnd()`) plus live chats via `chatRecord`. Not done: lead source, manager metrics, chats in the clinic.
 
 ## Next
@@ -55,6 +56,8 @@ Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`,
 1. Second-wave features: real pay links, packing mode with barcode scanning, restock forecast, buyer risk score, merged buyer profiles, import from other tools.
 2. The user's 30-function backlog (messengers, telephony, email, documents and e-invoicing, bank and accounting sync, SMS, auto-calls, Telegram bot commands, lead routing, mailings, permissions, self-booking). Russian-specific items were mapped to international equivalents. Suggested order: money and documents, team, channels, accounting and analytics.
 3. Backend, auth, real channel integrations.
+
+Cards: customer tags and notes changed in the UI live in `custEdits` in the store (read tags through it, not `customer.tags`); a patient's `note` is for the team only and must never reach a message text.
 
 ## Figma
 

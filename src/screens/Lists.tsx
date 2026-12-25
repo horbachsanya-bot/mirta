@@ -1,10 +1,11 @@
 import { Fragment, useState } from 'react'
-import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight } from 'lucide-react'
-import { CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, allocation, daysLeft, type Customer, type ChannelId, type Product } from '../data'
+import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle } from 'lucide-react'
+import { CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, customerSummary, daysLeft, type Customer, type ChannelId, type Product } from '../data'
 import { useStore, Avatar, Channel, Thumb, Seg, Badge, Drawer, StatusBadge } from '../ui'
 
 export function Customers() {
-  const { orders, openOrder, newOrder } = useStore()
+  const { orders, chats, custEdits, patchCustomer, openChat, openOrder, newOrder, toast } = useStore()
+  const tagsOf = (c: Customer) => custEdits[c.id]?.tags ?? c.tags
   const [q, setQ] = useState(''); const [chan, setChan] = useState<ChannelId | ''>(''); const [open, setOpen] = useState<Customer | null>(null)
   const list = CUSTOMERS.filter(c => c.orders > 0 && (!chan || c.channel === chan) && (!q || (c.name + c.email + c.city).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.spent - a.spent)
   return (
@@ -18,7 +19,7 @@ export function Customers() {
         <table className="table"><thead><tr><th>Customer</th><th>Came from</th><th>Location</th><th className="right">Orders</th><th className="right">Spent</th><th>Last order</th><th>Tags</th></tr></thead>
           <tbody>{list.map(c => <tr key={c.id} onClick={() => setOpen(c)}><td><span className="row"><Avatar name={c.name} hue={c.hue} /><span><span style={{ fontWeight: 550, display: 'block' }}>{c.name}</span><span className="small muted">{c.email}</span></span></span></td>
             <td><Channel id={c.channel} /></td><td className="muted">{c.city}, {c.country}</td><td className="num right">{c.orders}</td><td className="num right" style={{ fontWeight: 550 }}>{money(c.spent)}</td><td className="muted">{ago(c.lastOrder)}</td>
-            <td><span className="row gap6">{c.tags.map(t => <span key={t} className="tag">{t}</span>)}</span></td></tr>)}</tbody></table>
+            <td><span className="row gap6">{tagsOf(c).map(t => <span key={t} className="tag">{t}</span>)}</span></td></tr>)}</tbody></table>
         <div className="mlist">{list.map(c => <button key={c.id} className="mrow" onClick={() => setOpen(c)}><Avatar name={c.name} hue={c.hue} size="lg" /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }}>{c.name}</b><b className="num">{money(c.spent)}</b></span>
           <span className="row between small muted"><span>{c.city}, {c.orders} orders</span><Channel id={c.channel} label={false} /></span></span></button>)}</div>
       </div>
@@ -27,11 +28,20 @@ export function Customers() {
         <div className="body">
           <div className="kpis k3" style={{ border: 0, borderBottom: '1px solid var(--line)', borderRadius: 0 }}>
             <div className="kpi"><div className="small muted">Orders</div><div className="big num">{open.orders}</div></div><div className="kpi"><div className="small muted">Spent</div><div className="big num">{money(open.spent)}</div></div><div className="kpi" ><div className="small muted">Average</div><div className="big num">{money(open.spent / Math.max(open.orders, 1))}</div></div></div>
-          <div className="sec kv"><span>Phone</span><span className="num">{open.phone}</span><span>Email</span><span>{open.email}</span><span>Came from</span><span><Channel id={open.channel} /></span><span>Tags</span><span className="row gap6">{open.tags.length ? open.tags.map(t => <span key={t} className="tag">{t}</span>) : <span className="faint">No tags</span>}</span></div>
+          <div className="sec kv"><span>Phone</span><span className="num">{open.phone}</span><span>Email</span><span>{open.email}</span><span>Came from</span><span><Channel id={open.channel} /></span><span>Tags</span><span className="row wrap gap6">{tagsOf(open).map(t => <span key={t} className="tag row gap6">{t}<button aria-label={`Remove tag ${t}`} onClick={() => patchCustomer(open.id, { tags: tagsOf(open).filter(x => x !== t) })}><X size={11} /></button></span>)}
+              <input className="tag" style={{ width: 96, background: 'none', outline: 0 }} placeholder="Add a tag" aria-label="Add a tag" onKeyDown={e => { const v = e.currentTarget.value.trim(); if (e.key !== 'Enter' || !v) return; if (!tagsOf(open).some(t => t.toLowerCase() === v.toLowerCase())) patchCustomer(open.id, { tags: [...tagsOf(open), v] }); e.currentTarget.value = '' }} /></span></div>
+          {(() => { const s = customerSummary(open.id, orders); return <div className="sec" data-testid="customer-summary"><h3 style={{ marginBottom: 10 }}>What we know</h3><div className="kv">
+            <span>Last order</span><span>{s.last ? agoText(s.last) : <span className="faint">No orders in the list</span>}</span>
+            <span>Buys most</span><span>{s.favourite ? `${s.favourite.product.name} × ${s.favourite.qty}` : <span className="faint">Nothing yet</span>}</span>
+            <span>Returned, cancelled</span><span className="num" style={{ color: s.returned + s.cancelled > 1 ? 'var(--tone-red)' : undefined }}>{s.returned} returned, {s.cancelled} cancelled</span>
+            <span>Left after costs</span><span className="num" style={{ color: s.profit < 0 ? 'var(--tone-red)' : 'var(--tone-green)' }}>{money(s.profit)}</span>
+            {s.addresses.length > 0 && <><span>Delivery</span><span className="col gap4">{s.addresses.map(a => <span key={a}>{a}</span>)}</span></>}</div></div> })()}
+          <div className="sec" key={open.id}><label><span className="label">Note for the team</span><textarea className="field" defaultValue={custEdits[open.id]?.note ?? ''} placeholder="For example: prefers InPost lockers, always asks for gift wrap" aria-label="Note for the team"
+            onBlur={e => { const v = e.target.value.trim(); if (v !== (custEdits[open.id]?.note ?? '')) { patchCustomer(open.id, { note: v }); toast('Note saved') } }} /><span className="small faint">The buyer never sees it.</span></label></div>
           <div className="sec"><h3 style={{ marginBottom: 10 }}>Orders</h3><div className="col" style={{ gap: 8 }}>{orders.filter(o => o.customerId === open.id).map(o => <button key={o.id} className="card row" style={{ padding: '10px 12px', width: '100%' }} onClick={() => { setOpen(null); openOrder(o.id) }}>
             <b className="num" style={{ fontWeight: 550 }}>#{o.num}</b><span className="small muted grow">{ago(o.createdAt)}</span><StatusBadge s={o.status} /><span className="num" style={{ width: 70, textAlign: 'right' }}>{money(o.total, 2)}</span></button>)}</div></div>
         </div>
-        <div className="sec row" style={{ borderTop: '1px solid var(--line)' }}><span className="grow" /><button className="btn primary" onClick={() => { const id = open.id; setOpen(null); newOrder(id) }}><Plus size={15} />New order for {open.name.split(' ')[0]}</button></div>
+        <div className="sec row" style={{ borderTop: '1px solid var(--line)' }}>{(() => { const ch = chats.find(c => c.customerId === open.id); return ch && <button className="btn" onClick={() => { setOpen(null); openChat(ch.id) }}><MessageCircle size={15} />Open chat</button> })()}<span className="grow" /><button className="btn primary" onClick={() => { const id = open.id; setOpen(null); newOrder(id) }}><Plus size={15} />New order for {open.name.split(' ')[0]}</button></div>
       </Drawer>}
     </div>
   )

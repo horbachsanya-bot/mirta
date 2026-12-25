@@ -80,6 +80,15 @@ Switch between Shop and Clinic at the top of the sidebar. The clinic ("Brightsid
 
 Nothing is really sent, and data resets on reload. Message texts never name the service, and patients without consent get no messages. Scheduling rules are in `src/clinic.ts`; run `npm run check` to test them (needs Node 22.18 or newer). Consent and data retention rules differ by country and must be reviewed before real use.
 
+### Messages in the clinic
+
+Patients write from Instagram and Telegram; those who wait longest come first. When a message names a service ("a cleaning tomorrow morning"), free times appear under the conversation: one click books the visit and confirms it in the chat. If the day is full, the patient goes to the waiting list. A person who is not a patient yet is saved with a phone number first. Confirmations name the clinic, date and time, never the service. To try it: Maya Shah (free times today), Lucia Romano (full day), Mila Sorensen (new person).
+
+### Customer and patient cards
+
+- Customer (Customers): open the chat, add and remove tags, a note for the team, and a summary from the orders: last order, what they buy most, returns and cancellations, what is left after costs, delivery addresses of shipped orders.
+- Patient (Patients): open the chat, next visit and waiting list on top, phone and consent for reminders can be changed, a note for the team that never goes into a message.
+
 ## Design tokens
 
 All colours, radii and the typeface are CSS variables at the top of `src/styles.css`. The dark and light themes use the same variable names, so a component never needs to know which theme is on. To rebrand, change `--accent`, `--accent-strong` and the channel colours in `src/data.ts`.

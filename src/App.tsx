@@ -9,11 +9,12 @@ import Chats from './screens/Chats'
 import { Customers, Products } from './screens/Lists'
 import { Finance, Analytics } from './screens/Insights'
 import Settings from './screens/Settings'
-import { CLINIC, isUpcoming, offerFor } from './clinic'
+import { CLINIC, isUpcoming, offerFor, waitsSince } from './clinic'
 import { ClinicCtx, useClinicState } from './clinicStore'
 import ClinicCalendar, { BookVisit, VisitDrawer } from './screens/ClinicCalendar'
 import { ClinicToday, ClinicRequests, ClinicReminders, ClinicPatients } from './screens/Clinic'
 import ClinicSettings from './screens/ClinicSettings'
+import ClinicChats from './screens/ClinicChats'
 
 type NavItem = { id: Route; label: string; icon: typeof LayoutGrid; group?: string }
 const SHOP_NAV: NavItem[] = [
@@ -29,11 +30,12 @@ const SHOP_NAV: NavItem[] = [
 const CLINIC_NAV: NavItem[] = [
   { id: 'c-home', label: 'Today', icon: LayoutGrid },
   { id: 'c-calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'c-chats', label: 'Messages', icon: MessageCircle },
   { id: 'c-requests', label: 'Requests', icon: Inbox },
   { id: 'c-reminders', label: 'Reminders', icon: AlarmClock },
   { id: 'c-patients', label: 'Patients', icon: Users },
 ]
-const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products and stock', finance: 'Money', analytics: 'Analytics', settings: 'Settings', 'c-home': 'Today', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
+const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products and stock', finance: 'Money', analytics: 'Analytics', settings: 'Settings', 'c-home': 'Today', 'c-chats': 'Messages', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
 
 function readTheme(): 'dark' | 'light' {
   try { const t = localStorage.getItem('mirta-theme'); if (t === 'dark' || t === 'light') return t } catch { /* storage may be blocked */ }
@@ -53,6 +55,7 @@ export default function App() {
   const [chats, setChats] = useState(CHATS)
   const [focusChat, setFocusChat] = useState<string | null>(null)
   const [templates, setTemplates] = useState(TEMPLATES)
+  const [custEdits, setCustEdits] = useState<Store['custEdits']>({})
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState<{ customerId?: string; preset?: OrderPreset } | null>(null)
   const [palette, setPalette] = useState(false)
@@ -78,7 +81,8 @@ export default function App() {
   // sales chats sit in the pipeline next to the hand-made deals
   const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders) ?? []), ...deals], [chats, orders, deals])
   const store: Store = useMemo(() => ({
-    orders, deals: allDeals, chats, focusChat, templates, setTemplates, go, toast: setToast,
+    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits,
+    patchCustomer: (id, patch) => setCustEdits(e => ({ ...e, [id]: { ...e[id], ...patch } })), go, toast: setToast,
     setStatus: (ids, s: OrderStatus) => {
       setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }] } : o))
       setToast(ids.length > 1 ? `${ids.length} orders moved to ${STATUSES[s].label}` : `Moved to ${STATUSES[s].label}`)
@@ -100,18 +104,19 @@ export default function App() {
     openChat: id => { go('chats'); setFocusChat(id) },
     openOrder: setOpenId,
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
-  }), [orders, allDeals, chats, focusChat, templates, go])
+  }), [orders, allDeals, chats, focusChat, templates, custEdits, go])
 
   const counts: Partial<Record<Route, number>> = {
     orders: orders.filter(o => o.status === 'new').length,
     chats: chats.reduce((s, c) => s + c.unread, 0),
     pipeline: allDeals.filter(d => d.stage !== 'won').length,
+    'c-chats': clinic.chats.filter(c => waitsSince(c) !== null).length,
     'c-requests': clinic.requests.filter(r => r.status === 'new').length + clinic.waiting.filter(w => offerFor(clinic.cfg, clinic.visits, w)).length,
     'c-reminders': clinic.visits.filter(v => isUpcoming(v) && v.status === 'booked' && v.msgs.length > 0).length,
   }
   const visit = clinic.visits.find(v => v.id === clinic.openVisit)
   const open = openId ? orders.find(o => o.id === openId) : null
-  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, 'c-home': ClinicToday, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
+  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
 
   return (
     <StoreCtx.Provider value={store}><ClinicCtx.Provider value={clinic}>
@@ -159,12 +164,12 @@ export default function App() {
             <div className="body"><Screen /></div>
             <nav className="tabbar" aria-label="Main">
               {(inClinic ? CLINIC_NAV.slice(0, 4) : (['home', 'orders', 'chats', 'pipeline'] as const).map(id => SHOP_NAV.find(x => x.id === id)!)).map(({ id, label, icon: Icon }) =>
-                <button key={id} className={route === id ? 'on' : ''} onClick={() => go(id)}><Icon size={21} strokeWidth={1.8} />{label}{(id === 'orders' || id === 'chats' || id === 'c-requests') && counts[id] ? <span className="pip">{counts[id]}</span> : null}</button>)}
+                <button key={id} className={route === id ? 'on' : ''} onClick={() => go(id)}><Icon size={21} strokeWidth={1.8} />{label}{(id === 'orders' || id === 'chats' || id === 'c-chats' || id === 'c-requests') && counts[id] ? <span className="pip">{counts[id]}</span> : null}</button>)}
               <button className={menu ? 'on' : ''} onClick={() => setMenu(true)}><MoreHorizontal size={21} strokeWidth={1.8} />More</button>
             </nav>
           </div>
         </div>
-        {route !== 'chats' && route !== 'settings' && route !== 'c-settings' && <button className="fab" onClick={create} aria-label={createLabel}><Plus size={24} /></button>}
+        {route !== 'chats' && route !== 'c-chats' && route !== 'settings' && route !== 'c-settings' && <button className="fab" onClick={create} aria-label={createLabel}><Plus size={24} /></button>}
 
         {open && <OrderDrawer order={open} onClose={() => setOpenId(null)} />}
         {creating && <NewOrder customerId={creating.customerId} preset={creating.preset} onClose={() => setCreating(null)} />}

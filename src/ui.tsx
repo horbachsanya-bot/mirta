@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { CHANNELS, STATUSES, PAY, initials, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template } from './data'
 
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
-  | 'c-home' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients' | 'c-settings'   // clinic workspace
+  | 'c-home' | 'c-chats' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients' | 'c-settings'   // clinic workspace
 
 /** Pre-filled order, e.g. one drafted from a chat. */
 export interface OrderPreset { items: OrderItem[]; chatId?: string; note?: string; address?: string; carrier?: string }
@@ -11,6 +11,8 @@ export interface OrderPreset { items: OrderItem[]; chatId?: string; note?: strin
 export interface Store {
   /** `deals` also holds sales chats as pipeline cards (see chatDeal). */
   orders: Order[]; deals: Deal[]; chats: Chat[]
+  /** Tags and the team's note changed on a customer card. */
+  custEdits: Record<string, { tags?: string[]; note?: string }>; patchCustomer: (id: string, patch: { tags?: string[]; note?: string }) => void
   templates: Template[]; setTemplates: (fn: (t: Template[]) => Template[]) => void
   /** The chat to show when the Chats screen opens. */
   focusChat: string | null
