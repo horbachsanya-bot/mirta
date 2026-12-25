@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { CHANNELS, STATUSES, PAY, initials, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem } from './data'
 
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
-  | 'c-home' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients'   // clinic workspace
+  | 'c-home' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients' | 'c-settings'   // clinic workspace
 
 /** Pre-filled order, e.g. one drafted from a chat. */
 export interface OrderPreset { items: OrderItem[]; chatId?: string; note?: string; address?: string; carrier?: string }

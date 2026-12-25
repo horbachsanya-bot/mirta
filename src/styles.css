@@ -249,10 +249,12 @@ svg text { font-family: var(--font); }
 .cal-cell { height: 42px; width: 100%; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: center; gap: 6px; }
 .cal-time { justify-content: flex-end; align-items: flex-start; padding: 4px 8px 0 0; font-size: 12px; color: var(--text-3); }
 .cal-cell.free { color: transparent; font-size: 12.5px; } .cal-cell.free svg { color: var(--line-strong); } .cal-cell.free:hover svg { color: inherit; } .cal-cell.free:hover, .cal-cell.free:focus-visible { background: var(--accent-soft); color: var(--accent); }
+.cal-cell.off { font-size: 12px; color: var(--text-3); background: repeating-linear-gradient(135deg, var(--raised) 0 6px, transparent 6px 12px); }
+.chip { color: var(--text-2); } .chip.on { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
 .cal-v { position: absolute; left: 3px; right: 3px; z-index: 1; padding: 3px 8px; border-radius: 8px; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 16%, var(--surface)); overflow: hidden; display: flex; flex-direction: column; line-height: 1.35; }
 .cal-v:hover { background: color-mix(in srgb, var(--c) 26%, var(--surface)); } .cal-v b { font-weight: 600; } .cal-s { color: var(--c); }
 .cal-now { position: absolute; left: 0; right: 0; height: 2px; background: var(--tone-red); z-index: 2; pointer-events: none; }
-.cal-week { display: grid; grid-template-columns: repeat(6, minmax(140px, 1fr)); min-height: 100%; } .cal-week section + section { border-left: 1px solid var(--line); }
+.cal-week { display: grid; min-height: 100%; } .cal-week section + section { border-left: 1px solid var(--line); }
 .cal-day { display: flex; width: 100%; padding: 10px; font-weight: 600; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--surface); } .cal-day:hover { background: var(--hover); } .cal-day.on { color: var(--accent); }
 .cal-line { display: flex; gap: 8px; align-items: center; width: 100%; padding: 7px 10px; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 var(--c); } .cal-line:hover { background: var(--raised); } .cal-line b { font-weight: 600; font-size: 12.5px; flex: none; }
 .slots { display: flex; flex-wrap: wrap; gap: 6px; } .slots .fits { border-color: var(--accent); }

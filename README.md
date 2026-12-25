@@ -62,6 +62,8 @@ Switch between Shop and Clinic at the top of the sidebar. The clinic ("Brightsid
 2. Calendar: day by doctor or week; click a free cell to book, click a visit to move, cancel or mark it.
 3. Reminders: pick a visit and answer from the patient's phone (confirm, move, cancel). The calendar changes at once.
 4. Today and Patients: what needs attention, no-shows per patient.
+5. Settings (gear at the bottom of the sidebar): working days, hours, break and services of each doctor, service lengths, reminder times. Visits that stop fitting are listed, never cancelled.
+6. Waiting list (Requests): add someone from the booking form when a day is full. Cancel a visit on that day and "Offer" holds the time for them. To try it, cancel the Fri 25 Dec, 14:00 whitening.
 
 Nothing is really sent, and data resets on reload. Message texts never name the service, and patients without consent get no messages. Scheduling rules are in `src/clinic.ts`; run `npm run check` to test them (needs Node 22.18 or newer). Consent and data retention rules differ by country and must be reviewed before real use.
 

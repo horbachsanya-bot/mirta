@@ -9,10 +9,11 @@ import Chats from './screens/Chats'
 import { Customers, Products } from './screens/Lists'
 import { Finance, Analytics } from './screens/Insights'
 import Settings from './screens/Settings'
-import { CLINIC, DOCTORS, isUpcoming } from './clinic'
+import { CLINIC, isUpcoming, offerFor } from './clinic'
 import { ClinicCtx, useClinicState } from './clinicStore'
 import ClinicCalendar, { BookVisit, VisitDrawer } from './screens/ClinicCalendar'
 import { ClinicToday, ClinicRequests, ClinicReminders, ClinicPatients } from './screens/Clinic'
+import ClinicSettings from './screens/ClinicSettings'
 
 type NavItem = { id: Route; label: string; icon: typeof LayoutGrid; group?: string }
 const SHOP_NAV: NavItem[] = [
@@ -32,7 +33,7 @@ const CLINIC_NAV: NavItem[] = [
   { id: 'c-reminders', label: 'Reminders', icon: AlarmClock },
   { id: 'c-patients', label: 'Patients', icon: Users },
 ]
-const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products and stock', finance: 'Money', analytics: 'Analytics', settings: 'Settings', 'c-home': 'Today', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients' }
+const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products and stock', finance: 'Money', analytics: 'Analytics', settings: 'Settings', 'c-home': 'Today', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
 
 function readTheme(): 'dark' | 'light' {
   try { const t = localStorage.getItem('mirta-theme'); if (t === 'dark' || t === 'light') return t } catch { /* storage may be blocked */ }
@@ -58,7 +59,7 @@ export default function App() {
   // the route alone decides the workspace, so links and reloads land in the right one
   const inClinic = route.startsWith('c-')
   const NAV = inClinic ? CLINIC_NAV : SHOP_NAV
-  const online = inClinic ? DOCTORS : TEAM.slice(0, 4)
+  const online = inClinic ? clinic.cfg.doctors.slice(0, 4) : TEAM.slice(0, 4)
   const createLabel = inClinic ? 'New visit' : 'New order'
   const create = () => inClinic ? clinic.setBooking({}) : setCreating({})
 
@@ -91,12 +92,12 @@ export default function App() {
     orders: orders.filter(o => o.status === 'new').length,
     chats: chats.reduce((s, c) => s + c.unread, 0),
     pipeline: deals.filter(d => d.stage !== 'won').length,
-    'c-requests': clinic.requests.filter(r => r.status === 'new').length,
+    'c-requests': clinic.requests.filter(r => r.status === 'new').length + clinic.waiting.filter(w => offerFor(clinic.cfg, clinic.visits, w)).length,
     'c-reminders': clinic.visits.filter(v => isUpcoming(v) && v.status === 'booked' && v.msgs.length > 0).length,
   }
   const visit = clinic.visits.find(v => v.id === clinic.openVisit)
   const open = openId ? orders.find(o => o.id === openId) : null
-  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, 'c-home': ClinicToday, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients }[route]
+  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, 'c-home': ClinicToday, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
 
   return (
     <StoreCtx.Provider value={store}><ClinicCtx.Provider value={clinic}>
@@ -125,9 +126,9 @@ export default function App() {
           <div className="side-foot">
             <Avatar name={ME.name} hue={ME.hue} />
             <div className="grow hide-c"><div className="ellipsis" style={{ fontWeight: 550 }}>{ME.name}</div><div className="small faint">{ME.role}</div></div>
-            {collapsed || inClinic
+            {collapsed
               ? null
-              : <button className={'btn ghost icon sm' + (route === 'settings' ? ' on' : '')} onClick={() => go('settings')} aria-label="Settings"><Cog size={16} /></button>}
+              : <button className={'btn ghost icon sm' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} onClick={() => go(inClinic ? 'c-settings' : 'settings')} aria-label="Settings"><Cog size={16} /></button>}
           </div>
           {collapsed && <button className="nav-item only-d" style={{ marginTop: 6 }} onClick={() => setCollapsed(false)} aria-label="Expand sidebar"><PanelLeft size={17} /></button>}
         </aside>
@@ -149,7 +150,7 @@ export default function App() {
             </nav>
           </div>
         </div>
-        {route !== 'chats' && route !== 'settings' && <button className="fab" onClick={create} aria-label={createLabel}><Plus size={24} /></button>}
+        {route !== 'chats' && route !== 'settings' && route !== 'c-settings' && <button className="fab" onClick={create} aria-label={createLabel}><Plus size={24} /></button>}
 
         {open && <OrderDrawer order={open} onClose={() => setOpenId(null)} />}
         {creating && <NewOrder customerId={creating.customerId} preset={creating.preset} onClose={() => setCreating(null)} />}

@@ -1,43 +1,74 @@
 import { createContext, useContext, useState } from 'react'
-import { C_NOW, PATIENTS, REQUESTS, VISITS, CANCELLED_TEXT, bookingError, confirmedText, isUpcoming, movedText, reminderText, samePhone, service, type Msg, type Patient, type Request, type Via, type Visit, type VisitStatus } from './clinic'
+import { C_NOW, DEFAULTS, PATIENTS, REQUESTS, VISITS, WAITING, CANCELLED_TEXT, bookingError, confirmedText, isUpcoming, movedText, offerText, reminderText, samePhone, type Msg, type Patient, type Request, type Via, type Visit, type VisitStatus, type Waiting } from './clinic'
 
 export interface NewPatient { name: string; phone: string; consent: boolean; via: Via }
 /** What the booking form opens with. `visitId` means an existing visit is being moved. */
 export interface BookingPreset { visitId?: string; requestId?: string; patientId?: string; doctorId?: string; start?: number }
 type By = 'patient' | 'clinic'
+type Who = { id: string } | NewPatient
 
 export function useClinicState(toast: (t: string) => void) {
   const [patients, setPatients] = useState(PATIENTS)
   const [visits, setVisits] = useState(VISITS)
   const [requests, setRequests] = useState(REQUESTS)
+  const [waiting, setWaiting] = useState(WAITING)
+  const [cfg, setCfg] = useState(DEFAULTS)
   const [booking, setBooking] = useState<BookingPreset | null>(null)
+  const [requestsTab, setRequestsTab] = useState<'new' | 'waiting' | 'done'>('new')
   const [openVisit, setOpenVisit] = useState<string | null>(null)
 
   const patient = (id: string) => patients.find(p => p.id === id)!
+  const doctor = (id: string) => cfg.doctors.find(d => d.id === id)!
+  const service = (id: string) => cfg.services.find(s => s.id === id)!
   const patch = (id: string, f: (v: Visit) => Partial<Visit>) => setVisits(vs => vs.map(v => v.id === id ? { ...v, ...f(v) } : v))
   const say = (from: Msg['from'], text: string): Msg => ({ from, text, at: C_NOW })
   // the clinic writes only to patients who agreed to messages
   const notify = (v: Visit, by: By, reply: string, text: string) => !patient(v.patientId).consent ? v.msgs
     : [...v.msgs, ...(by === 'patient' ? [say('them', reply)] : []), say('us', text)]
 
+  // the same phone number is the same patient; the latest answer about messages wins
+  const resolve = (who: Who): Patient => {
+    if ('id' in who) return patient(who.id)
+    const known = patients.find(p => samePhone(p.phone, who.phone))
+    return known ? { ...known, consent: who.consent, via: who.via } : { ...who, id: 'pt' + Date.now(), hue: (patients.length * 47) % 360 }
+  }
+  const savePatient = (p: Patient) => setPatients(ps => ps.some(x => x.id === p.id) ? ps.map(x => x.id === p.id ? p : x) : [...ps, p])
+  const closeRequest = (id: string | undefined, status: Request['status']) => { if (id) setRequests(rs => rs.map(r => r.id === id ? { ...r, status } : r)) }
+
   return {
+    cfg, setCfg, doctor, service, waiting, requestsTab, setRequestsTab,
     patients, visits, requests, patient, booking, setBooking, openVisit, setOpenVisit,
     /** Returns an error text, or null when the visit is booked. */
-    book: (who: { id: string } | NewPatient, b: { doctorId: string; serviceId: string; start: number; requestId?: string }): string | null => {
-      // the same phone number is the same patient; the latest answer about messages wins
-      const known = 'id' in who ? patient(who.id) : patients.find(p => samePhone(p.phone, who.phone))
-      const p: Patient = !known ? { ...(who as NewPatient), id: 'pt' + Date.now(), hue: (patients.length * 47) % 360 }
-        : 'id' in who ? known : { ...known, consent: who.consent, via: who.via }
-      const err = bookingError(visits, { doctorId: b.doctorId, patientId: p.id, start: b.start, mins: service(b.serviceId).mins })
+    book: (who: Who, b: { doctorId: string; serviceId: string; start: number; requestId?: string }): string | null => {
+      const p = resolve(who), slot = { doctorId: b.doctorId, serviceId: b.serviceId, patientId: p.id, start: b.start, mins: service(b.serviceId).mins }
+      const err = bookingError(cfg, visits, slot)
       if (err) return err
-      setPatients(ps => known ? ps.map(x => x.id === p.id ? p : x) : [...ps, p])
-      setVisits(vs => [...vs, { id: 'v' + Date.now(), patientId: p.id, doctorId: b.doctorId, serviceId: b.serviceId, start: b.start, status: 'booked', msgs: [] }])
-      if (b.requestId) setRequests(rs => rs.map(r => r.id === b.requestId ? { ...r, status: 'booked' } : r))
+      savePatient(p)
+      setVisits(vs => [...vs, { ...slot, id: 'v' + Date.now(), status: 'booked', msgs: [] }])
+      closeRequest(b.requestId, 'booked')
       toast(`${p.name} is booked`)
       return null
     },
+    wait: (who: Who, w: Pick<Waiting, 'serviceId' | 'day' | 'part'>, requestId?: string) => {
+      const p = resolve(who)
+      savePatient(p)
+      setWaiting(ws => [...ws, { ...w, id: 'w' + Date.now(), at: C_NOW, patientId: p.id }])
+      closeRequest(requestId, 'waiting')
+      toast(`${p.name} is on the waiting list`)
+    },
+    /** Holds a free time for someone from the waiting list: an unconfirmed visit plus a message. */
+    offer: (w: Waiting, at: { doctorId: string; start: number }) => {
+      const p = patient(w.patientId), slot = { ...at, serviceId: w.serviceId, patientId: p.id, mins: service(w.serviceId).mins }
+      const err = bookingError(cfg, visits, slot)
+      if (err) { toast(err); return }
+      const v: Visit = { ...slot, id: 'v' + Date.now(), status: 'booked', msgs: [] }
+      setVisits(vs => [...vs, p.consent ? { ...v, msgs: [say('us', offerText(v, p))] } : v])
+      setWaiting(ws => ws.filter(x => x.id !== w.id))
+      toast(p.consent ? `Offered to ${p.name} (demo)` : `Time held. Call ${p.name}: no consent for messages`)
+    },
+    stopWaiting: (id: string) => { setWaiting(ws => ws.filter(w => w.id !== id)); toast('Removed from the waiting list') },
     move: (v: Visit, start: number, by: By, doctorId = v.doctorId): string | null => {
-      const err = bookingError(visits, { doctorId, patientId: v.patientId, start, mins: service(v.serviceId).mins, ignoreId: v.id })
+      const err = bookingError(cfg, visits, { ...v, doctorId, start, ignoreId: v.id })
       if (err) return err
       // a patient who picked the time has confirmed it; a time picked by the clinic still needs an answer
       patch(v.id, x => ({ start, doctorId, status: by === 'patient' ? 'confirmed' : 'booked', msgs: notify(x, by, 'Move', movedText(start)) }))
@@ -53,7 +84,7 @@ export function useClinicState(toast: (t: string) => void) {
       toast(`${ids.length} ${ids.length === 1 ? 'reminder' : 'reminders'} sent (demo)`)
     },
     addRequest: (r: Omit<Request, 'id' | 'at' | 'status'>) => setRequests(rs => [{ ...r, id: 'r' + Date.now(), at: C_NOW, status: 'new' }, ...rs]),
-    declineRequest: (id: string) => { setRequests(rs => rs.map(r => r.id === id ? { ...r, status: 'declined' } : r)); toast('Request declined') },
+    declineRequest: (id: string) => { closeRequest(id, 'declined'); toast('Request declined') },
   }
 }
 export type ClinicStore = ReturnType<typeof useClinicState>
