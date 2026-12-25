@@ -1,0 +1,157 @@
+import { useState } from 'react'
+import { AlarmClock, Check, Globe, Inbox, Phone, Search, Send, UserCheck, X } from 'lucide-react'
+import { C_NOW, CLINIC, PART, SERVICES, VIA, dayName, dayStart, doctor, endOf, isLive, isUpcoming, nextDays, nextFree, scheduled, service, validPhone, when, type Part, type Patient, type Via, type Visit } from '../clinic'
+import { ME, clock } from '../data'
+import { useClinic } from '../clinicStore'
+import { useStore, Avatar, Badge, Drawer, Modal, Seg } from '../ui'
+import { ConsentField, VisitBadge } from './ClinicCalendar'
+
+const n = (k: number, one: string, many = one + 's') => `${k} ${k === 1 ? one : many}`
+const byStart = (a: Visit, b: Visit) => a.start - b.start
+
+export function ClinicToday() {
+  const { visits, requests, patient, setOpenVisit, mark, remind } = useClinic()
+  const { go } = useStore()
+  const today = visits.filter(v => dayStart(v.start) === dayStart(C_NOW) && v.status !== 'cancelled').sort(byStart)
+  const fresh = requests.filter(r => r.status === 'new')
+  const ended = visits.filter(v => isLive(v) && endOf(v) <= C_NOW)
+  const soon = visits.filter(v => isUpcoming(v) && v.status === 'booked' && v.start - C_NOW < 48 * 3600e3)
+  const canWrite = soon.filter(v => patient(v.patientId).consent && !v.msgs.some(m => m.at === C_NOW)), toCall = soon.filter(v => !patient(v.patientId).consent).sort(byStart)
+  const past = visits.filter(v => v.status === 'came' || v.status === 'noshow'), missed = past.filter(v => v.status === 'noshow')
+  const queue = [
+    fresh.length > 0 && { icon: Inbox, tone: 'violet', text: `Book ${n(fresh.length, 'new request')}`, sub: `Latest from ${fresh[0].name}`, btn: 'Open requests', run: () => go('c-requests') },
+    ended.length > 0 && { icon: UserCheck, tone: 'green', text: `Mark ${n(ended.length, 'finished visit')}`, sub: 'If someone did not come, open the visit and mark a no-show first', btn: 'All came', run: () => mark(ended.map(v => v.id), 'came') },
+    canWrite.length > 0 && { icon: AlarmClock, tone: 'amber', text: `${n(canWrite.length, 'visit')} in the next 48 hours not confirmed`, sub: 'Sends one more reminder to each patient', btn: 'Remind all', run: () => remind(canWrite) },
+    toCall.length > 0 && { icon: Phone, tone: 'blue', text: `Call ${n(toCall.length, 'patient')} who did not agree to messages`, sub: toCall.slice(0, 3).map(v => patient(v.patientId).name).join(', '), btn: 'Open the first', run: () => setOpenVisit(toCall[0].id) },
+  ].filter(Boolean) as { icon: typeof Inbox; tone: string; text: string; sub: string; btn: string; run: () => void }[]
+  return (
+    <div className="pad grid">
+      <div><h2 style={{ fontSize: 17 }}>Good morning, {ME.name.split(' ')[0]}</h2><p className="muted">{dayName(C_NOW)}, {clock(C_NOW)}. {n(today.length, 'visit')} today.</p></div>
+      <section className="queue" aria-label="What to do now">
+        <div style={{ padding: '14px 16px 10px' }}><h2>What to do now</h2></div>
+        {queue.map(a => <div key={a.btn} className={'q-row t-' + a.tone}><span className="attn-ic"><a.icon size={16} /></span><span className="grow" style={{ minWidth: 180 }}><span style={{ display: 'block', fontWeight: 550 }}>{a.text}</span><span className="small muted" style={{ display: 'block' }}>{a.sub}</span></span><button className="btn sm" onClick={a.run}>{a.btn}</button></div>)}
+        {queue.length === 0 && <div className="q-row muted">Nothing is waiting for you.</div>}
+      </section>
+      <div className="kpis">
+        {([['Visits today', today.length, `${today.filter(v => v.start > C_NOW).length} still ahead`], ['Confirmed today', today.filter(v => v.status !== 'booked' && v.status !== 'noshow').length, `of ${today.length}`], ['New requests', fresh.length, 'From the website'], ['No-show rate', Math.round(missed.length / (past.length || 1) * 100) + '%', `${missed.length} of ${past.length} visits`]] as const).map(([l, v, s]) =>
+          <div key={l} className="kpi"><div className="small muted">{l}</div><div className="big">{v}</div><div className="small faint">{s}</div></div>)}
+      </div>
+      <section className="queue"><div className="row between" style={{ padding: '14px 16px 10px' }}><h2>Today’s visits</h2><button className="btn sm" onClick={() => go('c-calendar')}>Open calendar</button></div>
+        {today.map(v => <button key={v.id} className="attn" onClick={() => setOpenVisit(v.id)}><b className="num" style={{ width: 44 }}>{clock(v.start)}</b><span className="grow"><span className="ellipsis" style={{ display: 'block', fontWeight: 550 }}>{patient(v.patientId).name}</span><span className="small muted ellipsis" style={{ display: 'block' }}>{service(v.serviceId).name}, {doctor(v.doctorId).name}</span></span><VisitBadge s={v.status} /></button>)}</section>
+    </div>
+  )
+}
+
+export function ClinicRequests() {
+  const { requests, setBooking, declineRequest } = useClinic()
+  const [tab, setTab] = useState<'new' | 'done'>('new')
+  const [form, setForm] = useState(false)
+  const list = requests.filter(r => (r.status === 'new') === (tab === 'new'))
+  return (
+    <div className="pad grid">
+      <div className="row between wrap"><Seg value={tab} onChange={setTab} options={[{ value: 'new', label: 'New' }, { value: 'done', label: 'Handled' }]} /><button className="btn" onClick={() => setForm(true)}><Globe size={15} />Open the website form</button></div>
+      <section className="queue">{list.map(r => <div key={r.id} className="q-row">
+        <span className="grow" style={{ minWidth: 200 }}><span style={{ display: 'block', fontWeight: 550 }}>{r.name} <span className="small muted">{r.phone}</span></span>
+          <span className="small muted" style={{ display: 'block' }}>{service(r.serviceId).name}. Prefers {dayName(r.day)}, {PART[r.part]}. {r.consent ? `Reminders by ${VIA[r.via]}` : 'No consent for messages'}. Sent {when(r.at)}</span></span>
+        {r.status === 'new' ? <span className="row gap6"><button className="btn sm primary" onClick={() => setBooking({ requestId: r.id })}>Book</button><button className="btn sm ghost" onClick={() => declineRequest(r.id)}>Decline</button></span>
+          : <Badge tone={r.status === 'booked' ? 'green' : 'gray'}>{r.status === 'booked' ? 'Booked' : 'Declined'}</Badge>}</div>)}
+        {list.length === 0 && <div className="empty">{tab === 'new' ? 'No new requests. Send one from the website form.' : 'Handled requests will show up here.'}</div>}</section>
+      {form && <SiteForm onClose={() => setForm(false)} />}
+    </div>
+  )
+}
+
+function SiteForm({ onClose }: { onClose: () => void }) {
+  const { addRequest } = useClinic()
+  const days = nextDays()
+  const [name, setName] = useState(''), [phone, setPhone] = useState(''), [serviceId, setService] = useState(SERVICES[0].id)
+  const [day, setDay] = useState(days[1]), [part, setPart] = useState<Part>('any'), [consent, setConsent] = useState(false), [via, setVia] = useState<Via>('sms')
+  const [tried, setTried] = useState(false), [sent, setSent] = useState(false)
+  const badName = !name.trim(), badPhone = !validPhone(phone)
+  return (
+    <Modal onClose={onClose} title={`${CLINIC}: request a visit`}>
+      {sent ? <div className="empty"><Check size={28} style={{ color: 'var(--tone-green)' }} /><p style={{ margin: '10px 0 16px' }}>Thank you, {name.trim().split(' ')[0]}. The clinic will confirm the exact time.</p><button className="btn" onClick={onClose}>Back to requests</button></div>
+      : <form noValidate onSubmit={e => { e.preventDefault(); setTried(true); if (badName || badPhone) return; addRequest({ name: name.trim(), phone: phone.trim(), serviceId, day, part, consent, via }); setSent(true) }}>
+        <div className="sec col gap16">
+          <p className="small muted">This is what a patient sees on the clinic’s website.</p>
+          <label><span className="label">Your name</span><span className="field"><input value={name} onChange={e => setName(e.target.value)} autoComplete="off" aria-invalid={tried && badName} /></span>{tried && badName && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>Enter your name</span>}</label>
+          <label><span className="label">Phone</span><span className="field"><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="off" aria-invalid={tried && badPhone} /></span>{tried && badPhone && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>Enter a phone number with at least 7 digits</span>}</label>
+          <label><span className="label">Service</span><select className="btn" style={{ width: '100%' }} value={serviceId} onChange={e => setService(e.target.value)}>{SERVICES.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <div className="row" style={{ alignItems: 'flex-end' }}><label className="grow"><span className="label">Preferred day</span><select className="btn" style={{ width: '100%' }} value={day} onChange={e => setDay(Number(e.target.value))}>{days.map(d => <option key={d} value={d}>{dayName(d)}</option>)}</select></label>
+            <label className="grow"><span className="label">Time of day</span><select className="btn" style={{ width: '100%' }} value={part} onChange={e => setPart(e.target.value as Part)}><option value="any">Any time</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select></label></div>
+          <ConsentField {...{ consent, setConsent, via, setVia }} label="Send me visit reminders" />
+        </div>
+        <div className="sec row" style={{ justifyContent: 'flex-end' }}><button className="btn primary">Send request</button></div>
+      </form>}
+    </Modal>
+  )
+}
+
+export function ClinicReminders() {
+  const { visits, patient } = useClinic()
+  const [tab, setTab] = useState<'sent' | 'next'>('sent')
+  const [picked, setPicked] = useState<string | null>(null)
+  // the picked visit stays on the phone after the patient answers, so cancelled ones are kept here too
+  const sent = visits.filter(v => v.msgs.length > 0 && v.start > C_NOW).sort((a, b) => b.msgs[b.msgs.length - 1].at - a.msgs[a.msgs.length - 1].at || a.start - b.start)
+  const next = visits.flatMap(v => scheduled(v, patient(v.patientId)).map(r => ({ v, ...r }))).sort((a, b) => a.at - b.at)
+  const rows = tab === 'sent' ? sent.map(v => ({ v, key: v.id, note: `Visit ${when(v.start)}` })) : next.slice(0, 40).map(r => ({ v: r.v, key: r.v.id + r.hours, note: `Goes out ${when(r.at)}, ${r.hours} h before` }))
+  const silent = visits.filter(v => isUpcoming(v) && !patient(v.patientId).consent).length
+  const open = visits.find(v => v.id === picked) ?? sent.find(v => v.status === 'booked') ?? sent[0]
+  return (
+    <div className="pad grid rem">
+      <div className="grid" style={{ alignContent: 'start' }}>
+        <div className="row between wrap"><Seg value={tab} onChange={setTab} options={[{ value: 'sent', label: `Sent ${sent.length}` }, { value: 'next', label: `Scheduled ${next.length}` }]} /><span className="small muted">24 and 2 hours before a visit</span></div>
+        <p className="small muted">Demo: nothing is really sent. {silent > 0 && `${n(silent, 'upcoming visit has', 'upcoming visits have')} no reminders because the patient did not agree.`}</p>
+        <section className="queue">{rows.map(({ v, key, note }) => { const p = patient(v.patientId); return <button key={key} className={'attn' + (open?.id === v.id ? ' sel' : '')} onClick={() => setPicked(v.id)}><Avatar name={p.name} hue={p.hue} /><span className="grow"><span className="ellipsis" style={{ display: 'block', fontWeight: 550 }}>{p.name}</span><span className="small muted" style={{ display: 'block' }}>{note}, {VIA[p.via]}</span></span><VisitBadge s={v.status} /></button> })}
+          {tab === 'next' && next.length > 40 && <p className="small muted" style={{ padding: '10px 16px' }}>and {next.length - 40} more</p>}</section>
+      </div>
+      {open && <PatientPhone key={open.id} v={open} />}
+    </div>
+  )
+}
+
+function PatientPhone({ v }: { v: Visit }) {
+  const { patient, visits, confirm, move, cancel, remind } = useClinic()
+  const [moving, setMoving] = useState(false)
+  const p = patient(v.patientId), up = isUpcoming(v)
+  const times = moving ? nextFree(visits, v) : []
+  return (
+    <aside className="phone" aria-label={`${p.name}’s phone`}>
+      <div className="small faint" style={{ textAlign: 'center' }}>{p.name}’s phone, {VIA[p.via]}</div>
+      <div className="phone-s">
+        <b style={{ textAlign: 'center' }}>{CLINIC}</b>
+        {v.msgs.map((m, i) => <div key={i} className={'msg' + (m.from === 'them' ? ' us' : '')} style={{ maxWidth: '88%' }}>{m.text}<div className="msg-t">{clock(m.at)}</div></div>)}
+        {v.msgs.length === 0 && <p className="small muted" style={{ textAlign: 'center' }}>No messages yet. The first reminder is scheduled.</p>}
+        {up && v.msgs.length > 0 && !moving && <div className="phone-b">
+          {v.status === 'booked' && <button className="btn primary" onClick={() => confirm(v, 'patient')}>Confirm</button>}
+          <button className="btn" onClick={() => setMoving(true)}>Move</button><button className="btn" onClick={() => cancel(v, 'patient')}>Cancel</button></div>}
+        {up && moving && <div className="phone-b"><span className="small muted">Pick a new time</span>{times.map(t => <button key={t} className="btn" onClick={() => { move(v, t, 'patient'); setMoving(false) }}>{when(t)}</button>)}{times.length === 0 && <span className="small">No free times in the next two weeks. Please call us.</span>}<button className="btn ghost" onClick={() => setMoving(false)}>Back</button></div>}
+      </div>
+      {up && <button className="btn" onClick={() => remind([v])}><Send size={14} />Send a reminder now</button>}
+    </aside>
+  )
+}
+
+export function ClinicPatients() {
+  const { patients, visits, setBooking, setOpenVisit } = useClinic()
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<Patient | null>(null)
+  const info = (p: Patient) => { const l = visits.filter(v => v.patientId === p.id).sort(byStart); return { l, came: l.filter(v => v.status === 'came').length, missed: l.filter(v => v.status === 'noshow').length, next: l.find(isUpcoming) } }
+  const list = patients.filter(p => (p.name + p.phone).toLowerCase().includes(q.trim().toLowerCase()))
+  const sel = open && info(open)
+  const missed = (k: number) => k ? <Badge tone="red" dot={false}>{n(k, 'no-show')}</Badge> : null
+  return (
+    <div>
+      <div className="toolbar"><label className="field grow" style={{ maxWidth: 360 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name or phone" aria-label="Search patients" /></label></div>
+      <table className="table"><thead><tr><th>Patient</th><th>Phone</th><th>Reminders</th><th>Came</th><th>No-shows</th><th>Next visit</th></tr></thead>
+        <tbody>{list.map(p => { const i = info(p); return <tr key={p.id} onClick={() => setOpen(p)}><td><button className="row"><Avatar name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{p.name}</b></button></td><td>{p.phone}</td><td>{p.consent ? VIA[p.via] : <span className="faint">No consent</span>}</td><td>{i.came}</td><td>{missed(i.missed) ?? '0'}</td><td>{i.next ? when(i.next.start) : <span className="faint">None</span>}</td></tr> })}</tbody></table>
+      <div className="mlist">{list.map(p => { const i = info(p); return <button key={p.id} className="mrow" onClick={() => setOpen(p)}><Avatar name={p.name} hue={p.hue} size="lg" /><span className="grow"><b style={{ fontWeight: 550 }}>{p.name}</b><span className="small muted" style={{ display: 'block' }}>{i.next ? `Next: ${when(i.next.start)}` : 'No upcoming visits'}</span></span>{missed(i.missed)}</button> })}</div>
+      {list.length === 0 && <div className="empty">No patient matches “{q}”.</div>}
+      {open && sel && <Drawer onClose={() => setOpen(null)}>
+        <div className="sec row"><Avatar name={open.name} hue={open.hue} size="lg" /><div className="grow"><h2>{open.name}</h2><div className="small muted">{open.phone}</div></div><button className="btn ghost icon sm" onClick={() => setOpen(null)} aria-label="Close"><X size={16} /></button></div>
+        <div className="sec row wrap"><Badge tone="green" dot={false}>{n(sel.came, 'visit')}</Badge>{missed(sel.missed)}<Badge tone={open.consent ? 'violet' : 'gray'} dot={false}>{open.consent ? `Reminders by ${VIA[open.via]}` : 'No consent for messages'}</Badge><span className="grow" /><button className="btn primary sm" onClick={() => { setOpen(null); setBooking({ patientId: open.id }) }}>Book a visit</button></div>
+        <div className="grow" style={{ overflowY: 'auto' }}>{[...sel.l].reverse().map(v => <button key={v.id} className="attn" onClick={() => { setOpen(null); setOpenVisit(v.id) }}><span className="grow"><b style={{ fontWeight: 550 }}>{when(v.start)}</b><span className="small muted" style={{ display: 'block' }}>{service(v.serviceId).name}, {doctor(v.doctorId).name}</span></span><VisitBadge s={v.status} /></button>)}{sel.l.length === 0 && <div className="empty">No visits yet.</div>}</div>
+      </Drawer>}
+    </div>
+  )
+}

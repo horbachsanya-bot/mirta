@@ -1,0 +1,60 @@
+# Mirta — handoff for Claude Code
+
+Reply to the user in Ukrainian only. Interface copy stays in English (the product targets markets outside Ukraine).
+
+## What this is
+
+A clickable front-end prototype of a multichannel CRM for online sellers, modelled on keyCRM but with a fresher design and its own "killer features". Audience: admins of Instagram shops who also sell on Amazon, Etsy, eBay, Shopify, Prom, Rozetka. "Mirta" and "Hearth & Loom" are placeholder names, not checked for availability.
+
+There is no backend, no auth, no real integrations and no AI model. All data is generated in `src/data.ts`; every "smart" step is a rule over that demo data. Be honest about this in anything user-facing.
+
+## Commands
+
+```bash
+npm install
+npm run dev            # http://localhost:5173
+npm run build          # tsc --noEmit + vite build -> dist/
+npm run check          # scheduling rules of the clinic (Node 22.18+)
+npm run build:single   # one self-contained HTML -> dist-single/index.html (used for the hosted preview)
+```
+
+Node 18+. No test runner is configured; so far flows were checked with ad-hoc Playwright scripts against `vite preview`.
+
+## Architecture
+
+- `src/App.tsx` — shell (sidebar, top bar, mobile tab bar), hash router, theme, command palette (Ctrl/Cmd K), the store.
+- `src/ui.tsx` — `StoreCtx`/`useStore()` and shared parts: `Avatar`, `Channel`, `Badge`, `StatusSelect`, `Seg`, `Drawer`, `Modal` (`top` prop stacks it above a drawer), SVG charts.
+- `src/data.ts` — types, seeded demo data, helpers, and the feature logic: `orderProfit`, `draftFromChat`, `suggestReply`, `allocation`, `parseRule`, `CARRIERS`, `etaOf`.
+- `src/screens/` — `Dashboard` (Today), `Orders` (+ `OrderDrawer`, `NewOrder`), `Shipment`, `Pipeline`, `Chats`, `Lists` (Customers, Products), `Insights` (Money, Analytics), `Settings`.
+- Clinic workspace (routes starting with `c-`): `src/clinic.ts` (demo data, booking rules, reminder texts; no React), `src/clinicStore.tsx` (`useClinic()`), `src/screens/ClinicCalendar.tsx` (calendar, `BookVisit`, `VisitDrawer`), `src/screens/Clinic.tsx` (Today, Requests, Reminders, Patients). Its clock is `C_NOW`, not `NOW`. Plan: `docs/clinic-mode.md`.
+- `src/styles.css` — design tokens as CSS variables at the top; dark and light themes share names. Mobile layout below 860 px.
+
+Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`, `readChat`, `openOrder`, `newOrder(customerId?, preset?)`, `go`, `toast`.
+
+## Conventions and gotchas
+
+- Plain CSS classes, no CSS framework, no chart library, no new dependencies without a reason.
+- Do not name a class `top` — `.top` is the page header. (A modal modifier called `top` broke layout once; it is `over` now.)
+- The route id is `settings` but its URL hash is `#store-settings` (`settings` is reserved by the preview host).
+- Demo data is seeded (`seed` in `data.ts`): adding `rnd()` calls before existing generators reshuffles everything. Append new fixtures after the generators (see how `p19` and chat `ch0` are added).
+- `NOW` is a fixed date (25 Dec 2026) so the demo is stable.
+- Tables render twice: `<table>` for desktop and `.mlist` for mobile; keep both in sync.
+- Typeface: Onest via `@fontsource-variable/onest`.
+- Copy: sentence case, plain verbs, no all-caps labels.
+
+## Done so far
+
+1. Base screens: Today, Orders, Pipeline, Chats, Customers, Products and stock, Money, Analytics, Settings. Dark and light themes, desktop and mobile.
+2. Killer features, first wave: order from a chat in one click; "what is left" profit per order; oversell guard; action queue on Today; automations in plain words with a dry run; replies in the buyer's language.
+3. Full journey "Instagram chat -> order -> payment -> packing -> shipment -> tracking in chat" (try the first chat, Hugo Jensen, glass reindeer ornament).
+4. Clinic mode as a second workspace: website request form, calendar, booking without overlaps, simulated SMS and Telegram reminders, no-shows.
+
+## Next
+
+1. Second-wave features: real pay links, packing mode with barcode scanning, restock forecast, buyer risk score, merged buyer profiles, import from other tools.
+2. The user's 30-function backlog (messengers, telephony, email, documents and e-invoicing, bank and accounting sync, SMS, auto-calls, Telegram bot commands, lead routing, mailings, permissions, self-booking). Russian-specific items were mapped to international equivalents. Suggested order: money and documents, team, channels, accounting and analytics.
+3. Backend, auth, real channel integrations.
+
+## Figma
+
+File "Mirta CRM — UI kit and screens" (key `JCfwVSgw1xtEbSigBI5m9t`) holds three screens (Today, Orders, Chats) in dark and light, built with the Figma plugin API: editable text, auto-layout, vector icons, but hard-coded colours and no components or variables. The other screens, mobile versions and the shipment journey are not in Figma.
