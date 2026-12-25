@@ -44,11 +44,20 @@ export interface Order {
   items: OrderItem[]; shipping: number; discount: number; total: number; carrier: string; tracking: string; managerId: string; note: string
   events: OrderEvent[]; delivery?: Delivery; eta?: number
 }
-export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string }
+export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string; chatId?: string }
 export interface Message { id: string; from: 'them' | 'us'; text: string; at: number; tr?: string }
 export type Lang = 'en' | 'de' | 'es' | 'fr' | 'pt'
 export const LANGS: Record<Lang, string> = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', pt: 'Português' }
-export interface Chat { id: string; customerId: string; channel: ChannelId; unread: number; messages: Message[]; orderId?: string; lang: Lang }
+export interface Chat { id: string; customerId: string; channel: ChannelId; unread: number; messages: Message[]; orderId?: string; lang: Lang
+  /** Who answers this chat; nobody yet when missing. */
+  managerId?: string
+  /** A pipeline stage id, 'lost' or 'none' (not a sale: returns, delivery questions). */
+  stage: string; lostReason?: string
+  /** When to write again if the buyer stays silent. */
+  followUpAt?: number
+  /** The order created from this chat. */
+  saleOrderId?: string
+}
 export interface Txn { id: string; at: number; kind: 'income' | 'expense'; category: string; amount: number; method: string; ref: string }
 
 // --- seeded random so the demo looks the same on every load
@@ -176,16 +185,21 @@ const scripts: { lang: Lang; lines: Line[] }[] = [
   { lang: 'en', lines: [['Is the calendar printed on recycled paper?', 'them'], ['Yes, 100% recycled, 200 gsm.', 'us']] },
   { lang: 'es', lines: [['¿Tienen la vela de soja en un tamaño más grande?', 'them', 'Do you have the soy candle in a bigger size?']] },
 ]
+// owner, stage and reminder of each demo chat: fixed by index, no rnd(), so the generators around do not shift
+const chatSeed: Pick<Chat, 'managerId' | 'stage' | 'followUpAt'>[] = [
+  { managerId: 'm2', stage: 'talk' }, { managerId: 'm5', stage: 'none' }, { managerId: 'm5', stage: 'none' }, { managerId: 'm3', stage: 'offer', followUpAt: NOW - 2 * H }, { stage: 'new' },
+  { managerId: 'm2', stage: 'none' }, { managerId: 'm1', stage: 'talk' }, { stage: 'none' }, { managerId: 'm3', stage: 'talk', followUpAt: NOW - 5 * H }, { stage: 'new' },
+]
 export const CHATS: Chat[] = scripts.map((s, i) => {
   const cust = CUSTOMERS[i * 3 + 1]
   const start = NOW - (i * 1.7 + 0.2) * H - (i > 5 ? D : 0)
   const messages: Message[] = s.lines.map(([text, from, tr], j) => ({ id: `c${i}m${j}`, from, text, tr, at: start + j * 4 * 60e3 }))
   const lastThem = s.lines[s.lines.length - 1][1] === 'them'
   const ord = ORDERS.find(o => o.customerId === cust.id)
-  return { id: 'ch' + (i + 1), customerId: cust.id, channel: pick(['instagram', 'instagram', 'etsy', 'shopify', 'ebay', 'site'] as ChannelId[]), unread: lastThem ? (i < 4 ? int(1, 3) : 1) : 0, messages, orderId: ord?.id, lang: s.lang }
+  return { id: 'ch' + (i + 1), customerId: cust.id, channel: pick(['instagram', 'instagram', 'etsy', 'shopify', 'ebay', 'site'] as ChannelId[]), unread: lastThem ? (i < 4 ? int(1, 3) : 1) : 0, messages, orderId: ord?.id, lang: s.lang, ...chatSeed[i] }
 })
 
-CHATS.unshift({ id: 'ch0', customerId: CUSTOMERS[0].id, channel: 'instagram', unread: 1, lang: 'en', messages: [
+CHATS.unshift({ id: 'ch0', customerId: CUSTOMERS[0].id, channel: 'instagram', unread: 1, lang: 'en', managerId: 'm1', stage: 'talk', messages: [
   { id: 'c0a', from: 'them', at: NOW - 9 * 60e3, text: 'Hi! Do you still have the glass reindeer ornament? Will it arrive before New Year?' },
   { id: 'c0b', from: 'us', at: NOW - 6 * 60e3, text: 'Hi! Yes, 38 in stock. With InPost it arrives by 27 Dec, well before New Year.' },
   { id: 'c0c', from: 'them', at: NOW - 2 * 60e3, text: 'Great, I’ll take 2. Deliver to InPost locker WAW123M, Warsaw' },
@@ -369,4 +383,57 @@ export const SHIPPED_TEXT: Record<Lang, (n: string, c: string, t: string, d: str
   es: (n, c, t, d) => `Su pedido #${n} va en camino con ${c}. Número de seguimiento: ${t}. Entrega prevista: ${d}.`,
   fr: (n, c, t, d) => `Votre commande #${n} est en route avec ${c}. Numéro de suivi : ${t}. Livraison prévue : ${d}.`,
   pt: (n, c, t, d) => `O seu pedido #${n} está a caminho com a ${c}. Número de rastreio: ${t}. Entrega prevista: ${d}.`,
+}
+
+// ---------------------------------------------------------------------------
+// A Direct manager's day: who owns a chat, who waits longest, where the sale stands, when to write again.
+export const MANAGERS = TEAM.filter(m => m.role !== 'Warehouse')
+/** Minutes a buyer may wait before the chat is marked late. */
+export const SLA_MIN = 15
+export const LOST_REASONS: Record<string, string> = { price: 'too expensive', stock: 'out of stock', delivery: 'delivery does not suit', silent: 'went silent', other: 'other reason' }
+export const stageOf = (c: Chat): { label: string; tone: string } => STAGES.find(s => s.id === c.stage)
+  ?? (c.stage === 'lost' ? { label: 'Lost' + (c.lostReason ? `: ${LOST_REASONS[c.lostReason]}` : ''), tone: 'red' } : { label: 'Not a sale', tone: 'gray' })
+const lastOf = (c: Chat) => c.messages[c.messages.length - 1]
+/** When the buyer started waiting: their first message we have not answered. Null when the last word is ours. */
+export function waitingSince(c: Chat): number | null {
+  let since: number | null = null
+  for (let i = c.messages.length - 1; i >= 0 && c.messages[i].from === 'them'; i--) since = c.messages[i].at
+  return since
+}
+export const span = (ms: number) => { const m = Math.max(Math.round(ms / 60e3), 0); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d` }
+export const isLate = (c: Chat) => { const s = waitingSince(c); return s !== null && NOW - s > SLA_MIN * 60e3 }
+/** Buyers who wait longest come first, then the chats where the last word is ours, newest first. */
+export const chatQueue = (chats: Chat[]) => [...chats].sort((a, b) => {
+  const x = waitingSince(a), y = waitingSince(b)
+  return x !== null && y !== null ? x - y : x !== null ? -1 : y !== null ? 1 : lastOf(b).at - lastOf(a).at
+})
+/** A reminder to write again counts only while the buyer is silent: their reply cancels it. */
+export const followUpSet = (c: Chat) => c.followUpAt !== undefined && lastOf(c).from === 'us'
+export const followUpDue = (c: Chat) => followUpSet(c) && c.followUpAt! <= NOW
+const morning = (days: number) => { const d = new Date(NOW); d.setDate(d.getDate() + days); return d.setHours(10, 0, 0, 0) }
+export const FOLLOW_UPS: [string, number][] = [['In an hour', NOW + H], ['Tomorrow, 10:00', morning(1)], ['In 3 days, 10:00', morning(3)]]
+/** Meta lets a business answer for 24 hours after the buyer's last message. Re-check the rule before a real integration. */
+export const igWindowEnd = (c: Chat) => { const t = [...c.messages].reverse().find(m => m.from === 'them'); return c.channel === 'instagram' && t ? t.at + D : null }
+const NUDGE: Record<Lang, (name: string) => string> = {
+  en: n => `Hi ${n}! Just checking in. Can I help with anything else before you decide?`,
+  de: n => `Hallo ${n}! Ich wollte kurz nachfragen: Kann ich Ihnen bei der Entscheidung noch helfen?`,
+  es: n => `¡Hola ${n}! Solo quería saber si puedo ayudarle con algo más antes de decidirse.`,
+  fr: n => `Bonjour ${n} ! Je reviens vers vous : puis-je encore vous aider dans votre choix ?`,
+  pt: n => `Olá ${n}! Só queria saber se posso ajudar em mais alguma coisa antes de decidir.`,
+}
+export function followUpReply(c: Chat): Suggestion {
+  const n = customer(c.customerId).name.split(' ')[0]
+  return { text: NUDGE[c.lang](n), english: NUDGE.en(n), why: `Reminder to write again, set for ${dayLabel(c.followUpAt!)}, ${clock(c.followUpAt!)}` }
+}
+/** A sales chat as a pipeline card. Lost and not-a-sale chats stay out of the pipeline. */
+export function chatDeal(c: Chat, orders: Order[]): Deal | null {
+  if (!STAGES.some(s => s.id === c.stage)) return null
+  const order = orders.find(o => o.id === c.saleOrderId), draft = order ? null : draftFromChat(c)
+  const first = c.messages.find(m => m.from === 'them') ?? c.messages[0], ask = first.tr ?? first.text
+  return {
+    id: c.id, chatId: c.id, customerId: c.customerId, channel: c.channel, stage: c.stage, managerId: c.managerId ?? '', createdAt: c.messages[0].at,
+    title: order ? `Order #${order.num}` : draft ? draft.items.map(i => `${product(i.productId).name} × ${i.qty}`).join(', ') : ask.length > 44 ? ask.slice(0, 42) + '…' : ask,
+    value: order?.total ?? draft?.items.reduce((sum, i) => sum + i.qty * i.price, 0) ?? 0,
+    next: followUpDue(c) ? 'Write again today' : followUpSet(c) ? `Write again ${dayLabel(c.followUpAt!)}` : waitingSince(c) !== null ? 'Reply in the chat' : 'Waiting for the buyer',
+  }
 }

@@ -183,6 +183,8 @@ select.badge { appearance: none; border: 0; cursor: pointer; padding-right: 8px;
 /* ---- killer features */
 .hint { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); background: var(--accent-soft); color: var(--text); }
 .hint > svg { color: var(--accent); flex: none; }
+.hint[class*='t-'] { background: color-mix(in srgb, var(--c) calc(var(--tone-alpha) * 100%), transparent); } .hint[class*='t-'] > svg { color: var(--c); }
+.late { color: var(--tone-red); } .warn { color: var(--tone-amber); }
 .dot { width: 8px; height: 8px; border-radius: 3px; flex: none; display: inline-block; }
 .left-bar { display: flex; height: 12px; gap: 2px; border-radius: 6px; overflow: hidden; } .left-bar i { min-width: 3px; }
 .queue { border: 1px solid var(--line); border-radius: var(--r-lg); overflow: hidden; }

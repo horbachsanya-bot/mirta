@@ -9,14 +9,20 @@ export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'pr
 export interface OrderPreset { items: OrderItem[]; chatId?: string; note?: string; address?: string; carrier?: string }
 
 export interface Store {
+  /** `deals` also holds sales chats as pipeline cards (see chatDeal). */
   orders: Order[]; deals: Deal[]; chats: Chat[]
+  /** The chat to show when the Chats screen opens. */
+  focusChat: string | null
   setStatus: (ids: string[], s: OrderStatus) => void
-  addOrder: (o: Order) => void
+  /** `chatId` links the order to the chat it came from and moves that chat's stage. */
+  addOrder: (o: Order, chatId?: string) => void
   /** Change fields of one order and optionally add a line to its history. */
   patchOrder: (id: string, patch: Partial<Order>, event?: string) => void
   moveDeal: (id: string, stage: string) => void
   sendMessage: (chatId: string, text: string, tr?: string) => void
   readChat: (chatId: string) => void
+  patchChat: (chatId: string, patch: Partial<Chat>) => void
+  openChat: (chatId: string) => void
   openOrder: (id: string | null) => void
   newOrder: (customerId?: string, preset?: OrderPreset) => void
   go: (r: Route) => void

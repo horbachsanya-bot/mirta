@@ -54,6 +54,16 @@ Carrier prices, transit times, the pay link and the label are demo values (`CARR
 
 There is no AI model or channel API behind these yet. Every "smart" step is a rule over demo data in `src/data.ts`, written so that the function can later be replaced by a real service without touching the screens.
 
+## A Direct manager's day (Chats)
+
+1. Owner: a new chat belongs to nobody until someone presses Take or replies. A chat can be passed to a colleague; replying in someone else's chat shows a warning. Filters: All chats, Mine, Unassigned.
+2. Queue: buyers who wait longest come first. The waiting time turns red after 15 minutes.
+3. Stage: the same stages as Pipeline, plus "Lost" with a reason and "Not a sale" for returns and delivery questions. A sales chat is a card in Pipeline, and moving it there changes the chat. Stages also move by themselves: a reply starts the conversation, an order from the chat means waiting for payment, payment means won.
+4. Write again: a reminder for an hour, tomorrow or three days. The buyer's reply cancels it. Due reminders show on Today with a drafted message; the manager sends it.
+5. Instagram chats show how much of the 24-hour reply window is left. This is a hint over demo data: re-check Meta's current rules before a real integration.
+
+To try it: open Oskar Keller's chat (reminder is due), or Lena Bennett's (nobody owns it).
+
 ## Clinic workspace
 
 Switch between Shop and Clinic at the top of the sidebar. The clinic ("Brightside Dental", a placeholder name) has its own menu and demo data.

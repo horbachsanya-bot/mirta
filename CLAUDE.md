@@ -14,7 +14,7 @@ There is no backend, no auth, no real integrations and no AI model. All data is 
 npm install
 npm run dev            # http://localhost:5173
 npm run build          # tsc --noEmit + vite build -> dist/
-npm run check          # scheduling rules of the clinic (Node 22.18+)
+npm run check          # rules of the clinic schedule and of the chat queue (Node 22.18+)
 npm run build:single   # one self-contained HTML -> dist-single/index.html (used for the hosted preview)
 ```
 
@@ -24,12 +24,12 @@ Node 18+. No test runner is configured; so far flows were checked with ad-hoc Pl
 
 - `src/App.tsx` — shell (sidebar, top bar, mobile tab bar), hash router, theme, command palette (Ctrl/Cmd K), the store.
 - `src/ui.tsx` — `StoreCtx`/`useStore()` and shared parts: `Avatar`, `Channel`, `Badge`, `StatusSelect`, `Seg`, `Drawer`, `Modal` (`top` prop stacks it above a drawer), SVG charts.
-- `src/data.ts` — types, seeded demo data, helpers, and the feature logic: `orderProfit`, `draftFromChat`, `suggestReply`, `allocation`, `parseRule`, `CARRIERS`, `etaOf`.
+- `src/data.ts` — types, seeded demo data, helpers, and the feature logic: `orderProfit`, `draftFromChat`, `suggestReply`, `allocation`, `parseRule`, `CARRIERS`, `etaOf`, and the Direct manager's rules at the end of the file: `chatQueue`, `waitingSince`, `stageOf`, `followUpDue`, `igWindowEnd`, `chatDeal`. A sales chat is also a pipeline card: `deals` in the store is hand-made deals plus `chatDeal()` of each chat, and `moveDeal` moves either. Checks: `checks/chats.ts`.
 - `src/screens/` — `Dashboard` (Today), `Orders` (+ `OrderDrawer`, `NewOrder`), `Shipment`, `Pipeline`, `Chats`, `Lists` (Customers, Products), `Insights` (Money, Analytics), `Settings`.
 - Clinic workspace (routes starting with `c-`): `src/clinic.ts` (demo data, booking rules, reminder texts; no React), `src/clinicStore.tsx` (`useClinic()`), `src/screens/ClinicCalendar.tsx` (calendar, `BookVisit`, `VisitDrawer`), `src/screens/Clinic.tsx` (Today, Requests with the waiting list, Reminders, Patients), `src/screens/ClinicSettings.tsx`. Doctors, services and reminder hours live in `cfg` (defaults: `DEFAULTS`); rules take it as the first argument. A visit keeps its own `mins`, so changing a service length does not touch booked visits. Its clock is `C_NOW`, not `NOW`. Plan: `docs/clinic-mode.md`.
 - `src/styles.css` — design tokens as CSS variables at the top; dark and light themes share names. Mobile layout below 860 px.
 
-Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`, `readChat`, `openOrder`, `newOrder(customerId?, preset?)`, `go`, `toast`.
+Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`, `readChat`, `patchChat`, `openChat`, `openOrder`, `newOrder(customerId?, preset?)`, `go`, `toast`.
 
 ## Conventions and gotchas
 
@@ -48,6 +48,7 @@ Store actions: `setStatus`, `addOrder`, `patchOrder`, `moveDeal`, `sendMessage`,
 2. Killer features, first wave: order from a chat in one click; "what is left" profit per order; oversell guard; action queue on Today; automations in plain words with a dry run; replies in the buyer's language.
 3. Full journey "Instagram chat -> order -> payment -> packing -> shipment -> tracking in chat" (try the first chat, Hugo Jensen, glass reindeer ornament).
 4. Clinic mode as a second workspace: website request form, calendar, booking without overlaps, simulated SMS and Telegram reminders, no-shows, per-doctor schedules and services, settings, waiting list.
+5. Direct manager's day in Chats: owner of each chat, queue by waiting time (late after 15 min), sale stage shared with Pipeline, lost reasons, reminders to write again, Instagram 24-hour reply window hint. Not done: templates, notes, lead source, manager metrics, chats in the clinic.
 
 ## Next
 

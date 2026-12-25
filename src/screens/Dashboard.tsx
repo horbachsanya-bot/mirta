@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, customer, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
+import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check } from 'lucide-react'
+import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, customer, followUpDue, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
 import { useStore, AreaChart, Channel, StatusBadge, Seg, Thumb } from '../ui'
 
 export default function Dashboard() {
-  const { orders, chats, go, openOrder, setStatus, toast } = useStore()
+  const { orders, chats, go, openChat, openOrder, setStatus, toast } = useStore()
   const [done, setDone] = useState<{ key: string; tone: string; text: string; note: string }[]>([])   // finished actions stay visible, crossed out
   const [range, setRange] = useState<'7' | '30'>('30')
   const [chan, setChan] = useState<ChannelId | null>(null)
@@ -31,12 +31,14 @@ export default function Dashboard() {
   const toShip = orders.filter(o => o.status === 'packing')
   const waiting = orders.filter(o => o.status === 'confirmed' || o.status === 'packing')
   const unpaid = orders.filter(o => o.pay === 'unpaid' && (o.status === 'new' || o.status === 'confirmed'))
-  const unread = chats.filter(c => c.unread).length
+  const unread = chats.filter(c => c.unread).length, unowned = chats.filter(c => c.unread && !c.managerId).length
+  const quiet = chats.filter(followUpDue)
   const low = PRODUCTS.filter(p => p.stock - p.reserved < 8).sort((x, y) => daysLeft(x) - daysLeft(y))
   const queue = [
     toConfirm.length > 0 && { key: 'confirm', icon: CheckCheck, tone: 'green', text: `Confirm ${toConfirm.length} paid ${toConfirm.length === 1 ? 'order' : 'orders'}`, sub: `${money(sum(toConfirm))} already received, nothing to check by hand`, btn: 'Confirm all', done: 'Confirmed', run: () => setStatus(toConfirm.map(o => o.id), 'confirmed') },
     toShip.length > 0 && { key: 'ship', icon: Truck, tone: 'amber', text: `Print ${toShip.length} ${toShip.length === 1 ? 'label' : 'labels'} and hand the parcels to carriers`, sub: 'Oldest has been packing since ' + agoText(Math.min(...toShip.map(o => o.createdAt))).replace(/^on /, ''), btn: 'Print and mark shipped', done: 'Shipped', run: () => setStatus(toShip.map(o => o.id), 'shipped') },
-    unread > 0 && { key: 'chats', icon: MessageCircle, tone: 'violet', text: `Reply to ${unread} ${unread === 1 ? 'buyer' : 'buyers'}`, sub: 'Replies are drafted in each buyer’s language', btn: 'Open chats', done: '', run: () => go('chats') },
+    unread > 0 && { key: 'chats', icon: MessageCircle, tone: 'violet', text: `Reply to ${unread} ${unread === 1 ? 'buyer' : 'buyers'}`, sub: 'Replies are drafted in each buyer’s language' + (unowned ? `, ${unowned} ${unowned === 1 ? 'chat has' : 'chats have'} no owner yet` : ''), btn: 'Open chats', done: '', run: () => go('chats') },
+    quiet.length > 0 && { key: 'follow', icon: AlarmClock, tone: 'teal', text: `Write again to ${quiet.length} ${quiet.length === 1 ? 'buyer' : 'buyers'} who went quiet`, sub: quiet.slice(0, 3).map(c => customer(c.customerId).name).join(', ') + '. A message is drafted in each chat', btn: 'Open the first', done: '', run: () => openChat(quiet[0].id) },
     unpaid.length > 0 && { key: 'remind', icon: CreditCard, tone: 'blue', text: `Remind ${unpaid.length} ${unpaid.length === 1 ? 'buyer' : 'buyers'} about payment`, sub: `${money(sum(unpaid))} is still outstanding`, btn: 'Send reminders', done: 'Reminders sent', run: () => toast(`Payment reminders sent to ${unpaid.length} buyers`) },
     low.length > 0 && { key: 'restock', icon: PackageX, tone: 'red', text: `Reorder ${low[0].name}`, sub: (low[0].stock - low[0].reserved <= 0 ? 'Every unit in stock is already reserved' : `About ${daysLeft(low[0])} ${daysLeft(low[0]) === 1 ? 'day' : 'days'} of stock left at the current pace`) + (low.length > 1 ? `, and ${low.length - 1} more running low` : ''), btn: 'Create purchase request', done: 'Request created', run: () => toast(`Purchase request created for ${low.length} products`) },
   ].filter(Boolean) as { key: string; icon: typeof Truck; tone: string; text: string; sub: string; btn: string; done: string; run: () => void }[]

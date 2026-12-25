@@ -90,7 +90,7 @@ export default function Orders() {
 }
 
 export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () => void }) {
-  const { setStatus, patchOrder, toast, go, chats, orders } = useStore()
+  const { setStatus, patchOrder, toast, go, openChat, chats, orders } = useStore()
   const [shipping, setShipping] = useState(false)
   const c = customer(o.customerId), m = member(o.managerId)
   const markPaid = () => {
@@ -112,7 +112,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
       <div className="body">
         <div className="sec row"><Avatar name={c.name} hue={c.hue} size="lg" />
           <div className="grow"><div style={{ fontWeight: 600 }}>{c.name}</div><div className="small muted ellipsis">{c.phone}, {c.email}</div><div className="small muted">{mine.length} {mine.length === 1 ? 'order' : 'orders'}, {money(mine.filter(x => x.status !== 'cancelled' && x.status !== 'returned').reduce((s, x) => s + x.total, 0))} in total</div></div>
-          <button className="btn" onClick={() => { onClose(); go('chats') }}><MessageCircle size={15} />{chat ? 'Open chat' : 'Write'}</button></div>
+          <button className="btn" onClick={() => { onClose(); chat ? openChat(chat.id) : go('chats') }}><MessageCircle size={15} />{chat ? 'Open chat' : 'Write'}</button></div>
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>Items</h3>
           <div className="col" style={{ gap: 10 }}>{o.items.map((it, i) => { const p = product(it.productId); return (
@@ -171,7 +171,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
     const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: 'new', pay, items, shipping: 0, discount: 0, total: sub,
       carrier, tracking: '', managerId: ME.id, note, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }] }
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
-    addOrder(o); onClose()
+    addOrder(o, preset?.chatId); onClose()
     if (preset?.chatId) {
       // order drafted from a chat: stay in the conversation and confirm to the buyer
       const text = `Done! Order #${o.num} is created: ${items.map(it => `${product(it.productId).name} × ${it.qty}`).join(', ')}. Total ${money(sub, 2)}. I’ve reserved it for you.` + (pay === 'unpaid' ? ` You can pay here: pay.mirta.example/${o.num}` : '') + ` Delivery with ${carrier}, expected ${dayLabel(etaOf(carrier))}.`

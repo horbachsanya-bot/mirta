@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock } from 'lucide-react'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, customer, money, type Order, type OrderStatus } from './data'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, chatDeal, customer, money, type Order, type OrderStatus } from './data'
 import { StoreCtx, Avatar, Modal, Seg, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -51,6 +51,7 @@ export default function App() {
   const [orders, setOrders] = useState(ORDERS)
   const [deals, setDeals] = useState(DEALS)
   const [chats, setChats] = useState(CHATS)
+  const [focusChat, setFocusChat] = useState<string | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState<{ customerId?: string; preset?: OrderPreset } | null>(null)
   const [palette, setPalette] = useState(false)
@@ -71,27 +72,39 @@ export default function App() {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [])
 
-  const go = useCallback((r: Route) => { setRoute(r); setMenu(false); try { history.replaceState(null, '', '#' + toHash(r)) } catch { /* sandboxed */ } }, [])
+  const go = useCallback((r: Route) => { setRoute(r); setFocusChat(null); setMenu(false); try { history.replaceState(null, '', '#' + toHash(r)) } catch { /* sandboxed */ } }, [])
 
+  // sales chats sit in the pipeline next to the hand-made deals
+  const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders) ?? []), ...deals], [chats, orders, deals])
   const store: Store = useMemo(() => ({
-    orders, deals, chats, go, toast: setToast,
+    orders, deals: allDeals, chats, focusChat, go, toast: setToast,
     setStatus: (ids, s: OrderStatus) => {
       setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }] } : o))
       setToast(ids.length > 1 ? `${ids.length} orders moved to ${STATUSES[s].label}` : `Moved to ${STATUSES[s].label}`)
     },
-    addOrder: (o: Order) => { setOrders(os => [o, ...os]); setToast(`Order #${o.num} created`) },
-    patchOrder: (id, patch, event) => setOrders(os => os.map(o => o.id === id ? { ...o, ...patch, events: event ? [...o.events, { at: NOW, text: event, by: ME.name }] : o.events } : o)),
-    moveDeal: (id, stage) => setDeals(ds => ds.map(d => d.id === id ? { ...d, stage } : d)),
-    sendMessage: (chatId, text, tr) => setChats(cs => cs.map(c => c.id === chatId ? { ...c, unread: 0, messages: [...c.messages, { id: 'n' + c.messages.length, from: 'us', text, tr, at: NOW }] } : c)),
+    addOrder: (o: Order, chatId) => {
+      setOrders(os => [o, ...os]); setToast(`Order #${o.num} created`)
+      if (chatId) setChats(cs => cs.map(c => c.id === chatId ? { ...c, saleOrderId: o.id, stage: o.pay === 'paid' ? 'won' : 'invoice', lostReason: undefined } : c))
+    },
+    patchOrder: (id, patch, event) => {
+      setOrders(os => os.map(o => o.id === id ? { ...o, ...patch, events: event ? [...o.events, { at: NOW, text: event, by: ME.name }] : o.events } : o))
+      if (patch.pay === 'paid') setChats(cs => cs.map(c => c.saleOrderId === id ? { ...c, stage: 'won' } : c))   // the sale from that chat is closed
+    },
+    // the id is either a deal or a chat shown as a card
+    moveDeal: (id, stage) => { setDeals(ds => ds.map(d => d.id === id ? { ...d, stage } : d)); setChats(cs => cs.map(c => c.id === id ? { ...c, stage, lostReason: undefined } : c)) },
+    // a reply makes an unowned chat mine, starts the conversation stage and settles the reminder to write again
+    sendMessage: (chatId, text, tr) => setChats(cs => cs.map(c => c.id === chatId ? { ...c, unread: 0, managerId: c.managerId ?? ME.id, stage: c.stage === 'new' ? 'talk' : c.stage, followUpAt: undefined, messages: [...c.messages, { id: 'n' + c.messages.length, from: 'us', text, tr, at: NOW }] } : c)),
     readChat: id => setChats(cs => cs.map(c => c.id === id && c.unread ? { ...c, unread: 0 } : c)),
+    patchChat: (id, patch) => setChats(cs => cs.map(c => c.id === id ? { ...c, ...patch } : c)),
+    openChat: id => { go('chats'); setFocusChat(id) },
     openOrder: setOpenId,
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
-  }), [orders, deals, chats, go])
+  }), [orders, allDeals, chats, focusChat, go])
 
   const counts: Partial<Record<Route, number>> = {
     orders: orders.filter(o => o.status === 'new').length,
     chats: chats.reduce((s, c) => s + c.unread, 0),
-    pipeline: deals.filter(d => d.stage !== 'won').length,
+    pipeline: allDeals.filter(d => d.stage !== 'won').length,
     'c-requests': clinic.requests.filter(r => r.status === 'new').length + clinic.waiting.filter(w => offerFor(clinic.cfg, clinic.visits, w)).length,
     'c-reminders': clinic.visits.filter(v => isUpcoming(v) && v.status === 'booked' && v.msgs.length > 0).length,
   }
