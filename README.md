@@ -61,8 +61,10 @@ There is no AI model or channel API behind these yet. Every "smart" step is a ru
 3. Stage: the same stages as Pipeline, plus "Lost" with a reason and "Not a sale" for returns and delivery questions. A sales chat is a card in Pipeline, and moving it there changes the chat. Stages also move by themselves: a reply starts the conversation, an order from the chat means waiting for payment, payment means won.
 4. Write again: a reminder for an hour, tomorrow or three days. The buyer's reply cancels it. Due reminders show on Today with a drafted message; the manager sends it.
 5. Instagram chats show how much of the 24-hour reply window is left. This is a hint over demo data: re-check Meta's current rules before a real integration.
+6. Templates: ready answers of the shop, inserted into the reply field with the buyer's first name. Type an answer and save it as a new one. They are not translated.
+7. Notes: switch the field to "Note" to leave a line for the team inside the thread. The buyer never sees it.
 
-To try it: open Oskar Keller's chat (reminder is due), or Lena Bennett's (nobody owns it).
+To try it: open Oskar Keller's chat (reminder is due, has a note), or Lena Bennett's (nobody owns it).
 
 ## Clinic workspace
 

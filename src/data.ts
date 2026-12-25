@@ -57,7 +57,12 @@ export interface Chat { id: string; customerId: string; channel: ChannelId; unre
   followUpAt?: number
   /** The order created from this chat. */
   saleOrderId?: string
+  /** Notes for the team. They are never sent to the buyer. */
+  notes?: Note[]
 }
+/** `after` is how many messages the chat had when the note was written, so it stays in its place in the thread. */
+export interface Note { id: string; at: number; by: string; text: string; after: number }
+export interface Template { id: string; text: string }
 export interface Txn { id: string; at: number; kind: 'income' | 'expense'; category: string; amount: number; method: string; ref: string }
 
 // --- seeded random so the demo looks the same on every load
@@ -384,6 +389,17 @@ export const SHIPPED_TEXT: Record<Lang, (n: string, c: string, t: string, d: str
   fr: (n, c, t, d) => `Votre commande #${n} est en route avec ${c}. Numéro de suivi : ${t}. Livraison prévue : ${d}.`,
   pt: (n, c, t, d) => `O seu pedido #${n} está a caminho com a ${c}. Número de rastreio: ${t}. Entrega prevista: ${d}.`,
 }
+
+CHATS.find(c => c.id === 'ch9')!.notes = [{ id: 'n1', at: NOW - 6 * H, by: 'm3', after: 2, text: 'Buys calendars for her studio every December. Offer the set of 10 if she writes back.' }]
+
+/** Ready answers of the shop. {name} becomes the buyer's first name. They go out as written, without translation. */
+export const TEMPLATES: Template[] = [
+  { id: 't1', text: 'Hi {name}! Thanks for writing. Let me check and I’ll get back to you in a few minutes.' },
+  { id: 't2', text: 'We ship within 1 working day. Delivery in the EU takes 3–5 days, tracking number included.' },
+  { id: 't3', text: 'You can pay by card, PayPal or bank transfer. I’ll send the payment link as soon as the order is created.' },
+  { id: 't4', text: 'Returns are free within 14 days if the item is unused. Tell me the order number and I’ll send a return label.' },
+]
+export const fillTemplate = (text: string, c: Chat) => text.split('{name}').join(customer(c.customerId).name.split(' ')[0])
 
 // ---------------------------------------------------------------------------
 // A Direct manager's day: who owns a chat, who waits longest, where the sale stands, when to write again.

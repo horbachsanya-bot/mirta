@@ -1,24 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound } from 'lucide-react'
+import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap } from 'lucide-react'
 import { CHANNELS, LANGS, FOLLOW_UPS, LOST_REASONS, MANAGERS, ME, NOW, STAGES, customer, product, money, ago, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
-  chatQueue, followUpDue, followUpReply, followUpSet, igWindowEnd, isLate, span, stageOf, waitingSince } from '../data'
+  chatQueue, fillTemplate, followUpDue, followUpReply, followUpSet, igWindowEnd, isLate, span, stageOf, waitingSince } from '../data'
 import { useStore, Avatar, Channel, Seg, StatusBadge } from '../ui'
 
 export default function Chats() {
-  const { chats, orders, focusChat, sendMessage, readChat, patchChat, openOrder, newOrder, toast } = useStore()
+  const { chats, orders, focusChat, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast } = useStore()
   const [id, setId] = useState<string | null>(() => focusChat ?? (window.matchMedia('(max-width: 860px)').matches ? null : chats[0].id))
   const [owner, setOwner] = useState<'all' | 'mine' | 'none'>('all')
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
   const [q, setQ] = useState('')
   const [text, setText] = useState('')
   const [showEnglish, setShowEnglish] = useState(false)
+  const [mode, setMode] = useState<'reply' | 'note'>('reply')
+  const [showTpl, setShowTpl] = useState(false)
   const [dismissed, setDismissed] = useState<string[]>([])   // chats where the order draft was closed
   const end = useRef<HTMLDivElement>(null)
   const chat = chats.find(c => c.id === id)
-  useEffect(() => { if (id) readChat(id); setShowEnglish(false); setText('') }, [id])
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [id, chat?.messages.length])
+  useEffect(() => { if (id) readChat(id); setShowEnglish(false); setText(''); setMode('reply'); setShowTpl(false) }, [id])
+  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [id, chat?.messages.length, chat?.notes?.length])
   const list = chatQueue(chats).filter(c => (filter === 'all' || c.unread > 0) && (owner === 'all' || (owner === 'mine' ? c.managerId === ME.id : !c.managerId)) && (!q || customer(c.customerId).name.toLowerCase().includes(q.toLowerCase())))
   const send = (t = text, tr?: string) => { if (!chat || !t.trim()) return; sendMessage(chat.id, t.trim(), tr); setText('') }
+  const addNote = () => { if (!chat || !text.trim()) return
+    patchChat(chat.id, { notes: [...chat.notes ?? [], { id: 'n' + Date.now(), at: NOW, by: ME.id, text: text.trim(), after: chat.messages.length }] }); setText(''); toast('Note saved. The buyer does not see it') }
+  const notesAfter = (n: number) => chat?.notes?.filter(x => x.after === n).map(x => <div key={x.id} className="msg note"><div className="msg-t"><StickyNote size={11} /> Note for the team, {MANAGERS.find(m => m.id === x.by)?.name.split(' ')[0]}, {x.at === NOW ? 'now' : clock(x.at)}</div>{x.text}</div>)
   const cu = chat && customer(chat.customerId)
   const theirOrders = cu ? orders.filter(o => o.customerId === cu.id).slice(0, 3) : []
 
@@ -44,6 +49,7 @@ export default function Chats() {
               <span className="grow"><span className="row between"><b style={{ fontWeight: c.unread ? 650 : 500 }} className="ellipsis">{u.name}</b><span className={'small ' + (isLate(c) ? 'late' : 'faint')} style={{ flex: 'none' }}>{since !== null ? `Waits ${span(NOW - since)}` : ago(last.at)}</span></span>
                 <span className="row between"><span className={'small ellipsis ' + (c.unread ? '' : 'muted')}>{last.from === 'us' ? 'You: ' : ''}{last.text}</span>{c.unread > 0 && <span className="count hot">{c.unread}</span>}</span>
                 <span className="row gap6 small muted" style={{ marginTop: 3 }}><i className="dot" style={{ background: `var(--tone-${s.tone})` }} /><span className="grow ellipsis">{s.label}</span>
+                  {!!c.notes?.length && <StickyNote size={13} aria-label="Has notes for the team" />}
                   {followUpDue(c) ? <span className="warn">Write again</span> : followUpSet(c) && <AlarmClock size={13} aria-label="Reminder to write again is set" />}
                   {m ? <Avatar name={m.name} hue={m.hue} size="sm" /> : <span className="tag">Unassigned</span>}</span></span>
             </button>) })}
@@ -79,8 +85,9 @@ export default function Chats() {
               {igEnd <= NOW ? 'The Instagram reply window is closed. A real reply may be blocked.' : `Instagram reply window: ${span(igEnd - NOW)} left.` + (tooLate ? ' The reminder is set for after it closes.' : '')}</span>}
           </div>
           <div className="thread">
-            {chat.messages.map(m => <div key={m.id} className={'msg' + (m.from === 'us' ? ' us' : '')}>{m.text}
-              {m.tr && <div className="msg-tr">{m.tr}</div>}<div className="msg-t">{clock(m.at)}</div></div>)}
+            {notesAfter(0)}
+            {chat.messages.map((m, i) => [<div key={m.id} className={'msg' + (m.from === 'us' ? ' us' : '')}>{m.text}
+              {m.tr && <div className="msg-tr">{m.tr}</div>}<div className="msg-t">{clock(m.at)}</div></div>, notesAfter(i + 1)])}
             <div ref={end} />
           </div>
           <div className="composer">
@@ -89,14 +96,14 @@ export default function Chats() {
               <span className="grow">{holder ? `${holder.name} is handling this chat. Check with them before you reply.` : 'Nobody owns this chat yet. It becomes yours when you reply.'}</span>
               <button className="btn sm" onClick={() => { patchChat(chat.id, { managerId: ME.id }); toast('The chat is yours') }}>{holder ? 'Take over' : 'Take'}</button>
             </div>}
-            {draft && <div className="hint" data-testid="order-draft">
+            {draft && !showTpl && <div className="hint" data-testid="order-draft">
               <Sparkles size={16} />
               <span className="grow"><b style={{ fontWeight: 600 }}>Looks like an order:</b> {draft.items.map(it => `${product(it.productId).name} × ${it.qty}`).join(', ')}{draft.address ? `, to ${draft.address}` : draft.place ? `, to ${draft.place}` : ''}
                 <span className="muted">, {money(draft.items.reduce((s, i) => s + i.qty * i.price, 0), 2)}. With {draft.carrier} it arrives by {dayLabel(etaOf(draft.carrier))}{beforeNewYear(draft.carrier) ? ', before New Year' : ''}.</span></span>
               <button className="btn primary sm" onClick={() => newOrder(cu.id, { items: draft.items, chatId: chat.id, address: draft.address ?? draft.place, carrier: draft.carrier })}>Create order</button>
               <button className="btn ghost icon sm" onClick={() => setDismissed(d => [...d, chat.id])} aria-label="Dismiss order draft"><X size={14} /></button>
             </div>}
-            {sugg && !(draft && sugg.why.startsWith('No order')) && <div className="sugg" data-testid="suggested-reply">
+            {sugg && !showTpl && !(draft && sugg.why.startsWith('No order')) && <div className="sugg" data-testid="suggested-reply">
               <div className="row between small muted"><span className="row gap6"><Languages size={14} />Suggested reply{foreign ? ` in ${LANGS[chat.lang]}` : ''}</span><span className="ellipsis only-d">{sugg.why}</span></div>
               <div>{foreign && showEnglish ? sugg.english : sugg.text}</div>
               <div className="row gap6 wrap">
@@ -105,10 +112,24 @@ export default function Chats() {
                 {foreign && <button className="btn sm ghost" onClick={() => setShowEnglish(v => !v)} aria-pressed={showEnglish}>{showEnglish ? `Show ${LANGS[chat.lang]}` : 'Show in English'}</button>}
               </div>
             </div>}
-            <form className="row" onSubmit={e => { e.preventDefault(); send() }}>
+            {showTpl && <div className="card col" data-testid="templates" style={{ padding: 6, gap: 2, maxHeight: 220, flex: 'none', overflowY: 'auto' }}>
+              {templates.map(t => <div key={t.id} className="row gap6">
+                <button className="btn ghost grow" style={{ justifyContent: 'flex-start', textAlign: 'left', height: 'auto', flex: 1, minWidth: 0, padding: '7px 10px', whiteSpace: 'normal' }} onClick={() => { setText(fillTemplate(t.text, chat)); setMode('reply'); setShowTpl(false) }}>{fillTemplate(t.text, chat)}</button>
+                <button className="btn ghost icon sm" aria-label="Delete this template" onClick={() => setTemplates(ts => ts.filter(x => x.id !== t.id))}><X size={14} /></button>
+              </div>)}
+              {templates.length === 0 && <p className="small muted" style={{ padding: 8 }}>No templates yet. Type an answer below and save it.</p>}
+              <button className="btn sm" style={{ alignSelf: 'flex-start', margin: 4 }} disabled={!text.trim() || templates.some(t => t.text === text.trim())}
+                onClick={() => { setTemplates(ts => [...ts, { id: 't' + Date.now(), text: text.trim() }]); toast('Saved as a template') }}><Plus size={13} />Save the typed text as a template</button>
+            </div>}
+            <div className="row gap6">
+              <Seg value={mode} onChange={setMode} options={[{ value: 'reply', label: 'Reply' }, { value: 'note', label: <><StickyNote size={13} />Note</> }]} />
+              <button type="button" className="btn sm" aria-expanded={showTpl} onClick={() => setShowTpl(v => !v)}><Zap size={13} />Templates</button>
+              {mode === 'note' && <span className="small warn ellipsis">Only your team sees notes</span>}
+            </div>
+            <form className="row" onSubmit={e => { e.preventDefault(); mode === 'note' ? addNote() : send() }}>
               <button type="button" className="btn ghost icon" aria-label="Attach a file"><Paperclip size={17} /></button>
-              <label className="field grow"><input value={text} onChange={e => setText(e.target.value)} placeholder={`Reply on ${CHANNELS[chat.channel].name}`} aria-label="Message" /></label>
-              <button className="btn primary icon" aria-label="Send message"><Send size={16} /></button>
+              <label className="field grow"><input value={text} onChange={e => setText(e.target.value)} placeholder={mode === 'note' ? 'Note for your team' : `Reply on ${CHANNELS[chat.channel].name}`} aria-label={mode === 'note' ? 'Note' : 'Message'} /></label>
+              <button className={'btn icon' + (mode === 'note' ? '' : ' primary')} aria-label={mode === 'note' ? 'Save note' : 'Send message'}>{mode === 'note' ? <StickyNote size={16} /> : <Send size={16} />}</button>
             </form>
           </div>
         </> : <div className="empty" style={{ margin: 'auto' }}>Select a chat to read it.</div>}

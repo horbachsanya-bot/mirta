@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock } from 'lucide-react'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, chatDeal, customer, money, type Order, type OrderStatus } from './data'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, chatDeal, customer, money, type Order, type OrderStatus } from './data'
 import { StoreCtx, Avatar, Modal, Seg, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -52,6 +52,7 @@ export default function App() {
   const [deals, setDeals] = useState(DEALS)
   const [chats, setChats] = useState(CHATS)
   const [focusChat, setFocusChat] = useState<string | null>(null)
+  const [templates, setTemplates] = useState(TEMPLATES)
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState<{ customerId?: string; preset?: OrderPreset } | null>(null)
   const [palette, setPalette] = useState(false)
@@ -77,7 +78,7 @@ export default function App() {
   // sales chats sit in the pipeline next to the hand-made deals
   const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders) ?? []), ...deals], [chats, orders, deals])
   const store: Store = useMemo(() => ({
-    orders, deals: allDeals, chats, focusChat, go, toast: setToast,
+    orders, deals: allDeals, chats, focusChat, templates, setTemplates, go, toast: setToast,
     setStatus: (ids, s: OrderStatus) => {
       setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }] } : o))
       setToast(ids.length > 1 ? `${ids.length} orders moved to ${STATUSES[s].label}` : `Moved to ${STATUSES[s].label}`)
@@ -99,7 +100,7 @@ export default function App() {
     openChat: id => { go('chats'); setFocusChat(id) },
     openOrder: setOpenId,
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
-  }), [orders, allDeals, chats, focusChat, go])
+  }), [orders, allDeals, chats, focusChat, templates, go])
 
   const counts: Partial<Record<Route, number>> = {
     orders: orders.filter(o => o.status === 'new').length,
