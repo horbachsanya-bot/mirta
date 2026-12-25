@@ -103,13 +103,15 @@ export function useIsMobile() {
 }
 
 // ---- charts (plain SVG, no library)
-export function AreaChart({ data, labels, height = 190, fmt }: { data: number[]; labels: string[]; height?: number; fmt: (n: number) => string }) {
+/** `mark` pins a short note to one point, for example the best day. */
+export function AreaChart({ data, labels, height = 190, fmt, mark }: { data: number[]; labels: string[]; height?: number; fmt: (n: number) => string; mark?: { i: number; text: string } }) {
   const [hover, setHover] = useState<number | null>(null)
   const W = 640, P = { l: 44, r: 10, t: 12, b: 24 }
   const max = Math.max(...data) * 1.15 || 1
   const x = (i: number) => P.l + (i / (data.length - 1)) * (W - P.l - P.r)
   const y = (v: number) => P.t + (1 - v / max) * (height - P.t - P.b)
-  const line = data.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('')
+  // a smooth curve with flat tangents at the points, so it never dips below a real value
+  const line = data.map((v, i) => { const X = x(i).toFixed(1), Y = y(v).toFixed(1); if (!i) return `M${X},${Y}`; const mid = ((x(i - 1) + x(i)) / 2).toFixed(1); return `C${mid},${y(data[i - 1]).toFixed(1)} ${mid},${Y} ${X},${Y}` }).join('')
   const ticks = [0, .33, .66, 1].map(t => t * max)
   const step = Math.ceil(data.length / 7)
   return (
@@ -120,12 +122,15 @@ export function AreaChart({ data, labels, height = 190, fmt }: { data: number[];
       <path d={`${line}L${x(data.length - 1)},${y(0)}L${x(0)},${y(0)}Z`} fill="url(#ag)" />
       <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />
       {labels.map((l, i) => i % step === 0 && <text key={i} x={x(i)} y={height - 6} fontSize="11" fill="var(--text-3)" textAnchor="middle">{l}</text>)}
+      {mark && hover === null && data[mark.i] !== undefined && <g transform={`translate(${Math.min(Math.max(x(mark.i) - mark.text.length * 3.1 - 8, P.l), W - mark.text.length * 6.2 - 20)},${Math.max(y(data[mark.i]) - 30, 0)})`}>
+        <rect width={mark.text.length * 6.2 + 16} height="20" rx="10" fill="var(--surface)" stroke="var(--line-strong)" /><text x="8" y="14" fontSize="11" fontWeight="550" fill="var(--text-2)">{mark.text}</text></g>}
+      {mark && hover === null && data[mark.i] !== undefined && <circle cx={x(mark.i)} cy={y(data[mark.i])} r="3.5" fill="var(--accent)" />}
       {hover !== null && <g>
         <line x1={x(hover)} x2={x(hover)} y1={P.t} y2={y(0)} stroke="var(--line-strong)" />
         <circle cx={x(hover)} cy={y(data[hover])} r="4.5" fill="var(--surface)" stroke="var(--accent)" strokeWidth="2" />
         <g transform={`translate(${Math.min(Math.max(x(hover) - 46, P.l), W - 100)},${Math.max(y(data[hover]) - 44, 0)})`}>
-          <rect width="92" height="36" rx="8" fill="var(--raised)" stroke="var(--line-strong)" />
-          <text x="10" y="15" fontSize="10.5" fill="var(--text-3)">{labels[hover]}</text><text x="10" y="29" fontSize="12.5" fontWeight="600" fill="var(--text)">{fmt(data[hover])}</text>
+          <rect width="92" height="38" rx="10" fill="var(--cta)" />
+          <text x="10" y="15" fontSize="10.5" fill="var(--on-cta)" opacity=".65">{labels[hover]}</text><text x="10" y="30" fontSize="12.5" fontWeight="600" fill="var(--on-cta)">{fmt(data[hover])}</text>
         </g></g>}
     </svg>
   )
@@ -136,13 +141,18 @@ export function Bars({ a, b, labels, height = 190, fmt }: { a: number[]; b: numb
   const max = Math.max(...a, ...b) * 1.12 || 1
   const bw = (W - P.l - P.r) / a.length
   const y = (v: number) => P.t + (1 - v / max) * (height - P.t - P.b)
+  const [hover, setHover] = useState<number | null>(null)
   return (
-    <svg viewBox={`0 0 ${W} ${height}`} width="100%" style={{ display: 'block' }}>
+    <svg viewBox={`0 0 ${W} ${height}`} width="100%" style={{ display: 'block' }} onMouseLeave={() => setHover(null)}>
       {[0, .5, 1].map((t, i) => <g key={i}><line x1={P.l} x2={W - P.r} y1={y(t * max)} y2={y(t * max)} stroke="var(--line)" strokeDasharray={i ? '3 4' : undefined} /><text x={P.l - 8} y={y(t * max) + 4} fontSize="11" fill="var(--text-3)" textAnchor="end">{fmt(t * max)}</text></g>)}
-      {a.map((v, i) => { const w = Math.min(bw * 0.3, 22), cx = P.l + bw * i + bw / 2; return <g key={i}>
+      {a.map((v, i) => { const w = Math.min(bw * 0.3, 22), cx = P.l + bw * i + bw / 2; return <g key={i} onMouseEnter={() => setHover(i)} opacity={hover === null || hover === i ? 1 : .45}>
+        <rect x={P.l + bw * i} y={P.t} width={bw} height={height - P.t - P.b} fill="transparent" />
         <rect x={cx - w - 2} y={y(v)} width={w} height={y(0) - y(v)} rx="4" fill="var(--accent)"><title>{labels[i]}: {fmt(v)} in</title></rect>
         <rect x={cx + 2} y={y(b[i])} width={w} height={y(0) - y(b[i])} rx="4" fill="var(--line-strong)"><title>{labels[i]}: {fmt(b[i])} out</title></rect>
         <text x={cx} y={height - 6} fontSize="11" fill="var(--text-3)" textAnchor="middle">{labels[i]}</text></g> })}
+      {hover !== null && <g transform={`translate(${Math.min(Math.max(P.l + bw * hover + bw / 2 - 59, P.l), W - 120)},${Math.max(y(Math.max(a[hover], b[hover])) - 56, 0)})`} pointerEvents="none">
+        <rect width="118" height="52" rx="10" fill="var(--cta)" /><text x="10" y="15" fontSize="10.5" fill="var(--on-cta)" opacity=".65">Week of {labels[hover]}</text>
+        <text x="10" y="30" fontSize="12" fontWeight="600" fill="var(--on-cta)">In {fmt(a[hover])}</text><text x="10" y="44" fontSize="12" fill="var(--on-cta)" opacity=".8">Out {fmt(b[hover])}</text></g>}
     </svg>
   )
 }

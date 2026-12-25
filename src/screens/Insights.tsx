@@ -18,9 +18,9 @@ export function Finance() {
   return (
     <div className="pad grid">
       <div className="kpis k3">
-        <div className="kpi"><div className="small muted">Money in, 30 days</div><div className="big num" style={{ marginTop: 6 }}>{money(inc)}</div></div>
-        <div className="kpi"><div className="small muted">Money out</div><div className="big num" style={{ marginTop: 6 }}>{money(exp)}</div></div>
-        <div className="kpi" ><div className="small muted">Left after costs</div><div className="big num" style={{ marginTop: 6, color: inc - exp >= 0 ? 'var(--tone-green)' : 'var(--tone-red)' }}>{money(inc - exp)}</div></div>
+        <div className="kpi"><div className="small muted">Money in, 30 days</div><div className="big num" style={{ margin: '6px 0 2px' }}>{money(inc)}</div><span className="small faint">{month.filter(t => t.kind === 'income').length} payments</span></div>
+        <div className="kpi"><div className="small muted">Money out</div><div className="big num" style={{ margin: '6px 0 2px' }}>{money(exp)}</div><span className="small faint">{month.filter(t => t.kind === 'expense').length} expenses, most on {cats[0]?.[0].toLowerCase() ?? 'nothing'}</span></div>
+        <div className="kpi" ><div className="row between"><span className="small muted">Left after costs</span>{inc > 0 && <span className={'delta ' + (inc - exp >= 0 ? 'up' : 'down')}>{Math.round(((inc - exp) / inc) * 100)}%</span>}</div><div className="big num" style={{ margin: '6px 0 2px' }}>{money(inc - exp)}</div><span className="small faint">Share of money in, before taxes</span></div>
       </div>
       <div className="grid d-2">
         <section className="card"><div className="card-h between"><h2>In and out by week</h2><span className="row small muted gap16"><span className="row gap6"><i style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--accent)' }} />In</span><span className="row gap6"><i style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--line-strong)' }} />Out</span></span></div>
@@ -67,8 +67,8 @@ export function Analytics() {
       <div className="kpis">
         <div className="kpi"><div className="small muted">Revenue</div><div className="big num" style={{ marginTop: 6 }}>{money(rev)}</div></div>
         <div className="kpi"><div className="small muted">Left after all costs</div><div className="big num" style={{ marginTop: 6, color: 'var(--tone-green)' }}>{money(left)}</div><span className="small faint">{Math.round((left / (rev || 1)) * 100)}% of revenue, {good.length} orders</span></div>
-        <div className="kpi"><div className="small muted">Returned</div><div className="big num" style={{ marginTop: 6 }}>{((returned / Math.max(period.length, 1)) * 100).toFixed(1)}%</div></div>
-        <div className="kpi"><div className="small muted">Cancelled</div><div className="big num" style={{ marginTop: 6 }}>{((cancelled / Math.max(period.length, 1)) * 100).toFixed(1)}%</div></div>
+        <div className="kpi"><div className="small muted">Returned</div><div className="big num" style={{ marginTop: 6 }}>{((returned / Math.max(period.length, 1)) * 100).toFixed(1)}%</div><span className="small faint">{returned} of {period.length} orders</span></div>
+        <div className="kpi"><div className="small muted">Cancelled</div><div className="big num" style={{ marginTop: 6 }}>{((cancelled / Math.max(period.length, 1)) * 100).toFixed(1)}%</div><span className="small faint">{cancelled} of {period.length} orders</span></div>
       </div>
       <div className="grid a-2">
         <section className="card" data-testid="profit-by-channel"><div className="card-h between"><h2>Profit by channel</h2><span className="row small muted gap16"><span className="row gap6"><i className="dot" style={{ background: 'var(--line-strong)' }} />Revenue</span><span className="row gap6"><i className="dot" style={{ background: 'var(--tone-green)' }} />What is left</span></span></div><div className="card-b">

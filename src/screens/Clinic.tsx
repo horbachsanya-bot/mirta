@@ -29,20 +29,43 @@ export function ClinicToday() {
     canWrite.length > 0 && { icon: AlarmClock, tone: 'amber', text: `${n(canWrite.length, 'visit')} in the next 48 hours not confirmed`, sub: 'Sends one more reminder to each patient', btn: 'Remind all', run: () => remind(canWrite) },
     toCall.length > 0 && { icon: Phone, tone: 'blue', text: `Call ${n(toCall.length, 'patient')} who did not agree to messages`, sub: toCall.slice(0, 3).map(v => patient(v.patientId).name).join(', '), btn: 'Open the first', run: () => setOpenVisit(toCall[0].id) },
   ].filter(Boolean) as { icon: typeof Inbox; tone: string; text: string; sub: string; btn: string; run: () => void }[]
+  const ahead = today.filter(v => v.start > C_NOW), next = ahead[0]
+  const kpis = [['Visits today', today.length, `${ahead.length} still ahead`], ['Confirmed today', today.filter(v => v.status !== 'booked' && v.status !== 'noshow').length, `of ${today.length}`], ['New requests', fresh.length, 'From the website'], ['No-show rate', Math.round(missed.length / (past.length || 1) * 100) + '%', `${missed.length} of ${past.length} visits`]] as const
   return (
-    <div className="pad grid">
-      <div><h2 style={{ fontSize: 17 }}>Good morning, {ME.name.split(' ')[0]}</h2><p className="muted">{dayName(C_NOW)}, {clock(C_NOW)}. {n(today.length, 'visit')} today.</p></div>
-      <section className="queue" aria-label="What to do now">
-        <div style={{ padding: '14px 16px 10px' }}><h2>What to do now</h2></div>
-        {queue.map(a => <div key={a.btn} className={'q-row t-' + a.tone}><span className="attn-ic"><a.icon size={16} /></span><span className="grow" style={{ minWidth: 180 }}><span style={{ display: 'block', fontWeight: 550 }}>{a.text}</span><span className="small muted" style={{ display: 'block' }}>{a.sub}</span></span><button className="btn sm" onClick={a.run}>{a.btn}</button></div>)}
-        {queue.length === 0 && <div className="q-row muted">Nothing is waiting for you.</div>}
-      </section>
-      <div className="kpis">
-        {([['Visits today', today.length, `${today.filter(v => v.start > C_NOW).length} still ahead`], ['Confirmed today', today.filter(v => v.status !== 'booked' && v.status !== 'noshow').length, `of ${today.length}`], ['New requests', fresh.length, 'From the website'], ['No-show rate', Math.round(missed.length / (past.length || 1) * 100) + '%', `${missed.length} of ${past.length} visits`]] as const).map(([l, v, s]) =>
-          <div key={l} className="kpi"><div className="small muted">{l}</div><div className="big">{v}</div><div className="small faint">{s}</div></div>)}
+    <div className="pad bento">
+      <div className="bento-main">
+        <section className="card hero">
+          <div className="card-h between wrap"><div style={{ flex: '1 1 200px', minWidth: 0 }}><div className="small muted">Today at the clinic, {clock(C_NOW)} now</div>
+            <div className="huge num" style={{ marginTop: 4 }}>{n(today.length, 'visit')}</div>
+            <div className="small muted" style={{ marginTop: 2 }}>{next ? `Next: ${clock(next.start)}, ${patient(next.patientId).name}, ${doctor(next.doctorId).name}` : 'No more visits today'}</div></div>
+            <button className="btn sm" onClick={() => go('c-calendar')}>Open calendar</button></div>
+          <div className="card-b doc-load">
+            {cfg.doctors.map(d => { const l = today.filter(v => v.doctorId === d.id), done = l.filter(v => v.start <= C_NOW).length; return (
+              <div key={d.id} className="row"><Avatar name={d.name.replace(/^Dr\. /, '')} hue={d.hue} />
+                <div className="grow" style={{ minWidth: 0 }}><div className="row between"><span className="ellipsis" style={{ fontWeight: 500 }}>{d.name}</span><span className="small muted num" style={{ flex: 'none' }}>{l.length ? `${done} of ${l.length} started` : 'No visits today'}</span></div>
+                  <div className="bar" style={{ marginTop: 6 }}><i style={{ width: (l.length ? done / l.length * 100 : 0) + '%' }} /></div></div></div>) })}
+          </div>
+        </section>
+
+        <div className="kpi-cards">
+          {kpis.map(([l, v, s]) => <div key={l} className="card kpi-card"><div className="small muted">{l}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{v}</div><span className="small faint">{s}</span></div>)}
+        </div>
+
+        <section className="card"><div className="card-h between"><h2>Today’s visits</h2><span className="pill">{ahead.length} ahead</span></div>
+          <div style={{ marginTop: 8 }}>
+            {today.map(v => <button key={v.id} className={'attn' + (v.start <= C_NOW ? ' gone' : '')} onClick={() => setOpenVisit(v.id)}><b className="num" style={{ width: 44, flex: 'none' }}>{clock(v.start)}</b><span className="grow" style={{ minWidth: 0 }}><span className="ellipsis" style={{ display: 'block', fontWeight: 550 }}>{patient(v.patientId).name}</span><span className="small muted ellipsis" style={{ display: 'block' }}>{service(v.serviceId).name}, {doctor(v.doctorId).name}</span></span><VisitBadge s={v.status} /></button>)}
+            {today.length === 0 && <div className="empty">No visits today.</div>}
+          </div></section>
       </div>
-      <section className="queue"><div className="row between" style={{ padding: '14px 16px 10px' }}><h2>Today’s visits</h2><button className="btn sm" onClick={() => go('c-calendar')}>Open calendar</button></div>
-        {today.map(v => <button key={v.id} className="attn" onClick={() => setOpenVisit(v.id)}><b className="num" style={{ width: 44 }}>{clock(v.start)}</b><span className="grow"><span className="ellipsis" style={{ display: 'block', fontWeight: 550 }}>{patient(v.patientId).name}</span><span className="small muted ellipsis" style={{ display: 'block' }}>{service(v.serviceId).name}, {doctor(v.doctorId).name}</span></span><VisitBadge s={v.status} /></button>)}</section>
+
+      <div className="bento-rail">
+        <section className="card queue" aria-label="What to do now">
+          <div className="row between" style={{ padding: '14px 16px 10px' }}><div><h2>What to do now</h2><p className="small muted">Most urgent first.</p></div><span className="pill">{queue.length} left</span></div>
+          {queue.map(a => <div key={a.btn} className={'q-row t-' + a.tone}><span className="attn-ic"><a.icon size={16} /></span><span className="grow"><span style={{ display: 'block', fontWeight: 550 }}>{a.text}</span><span className="small muted" style={{ display: 'block' }}>{a.sub}</span>
+            <button className="btn sm" style={{ marginTop: 8 }} onClick={a.run}>{a.btn}</button></span></div>)}
+          {queue.length === 0 && <div className="q-row muted">Nothing is waiting for you.</div>}
+        </section>
+      </div>
     </div>
   )
 }
