@@ -568,6 +568,11 @@ export function waitingSince(c: Chat): number | null {
 export const span = (ms: number) => { const m = Math.max(Math.round(ms / 60e3), 0); return m < 60 ? t_('{0} min', m) : m < 48 * 60 ? t_('{0} h', Math.round(m / 60)) : t_('{0} d', Math.round(m / 1440)) }
 export const isLate = (c: Chat) => { const s = waitingSince(c); return s !== null && NOW - s > SLA_MIN * 60e3 }
 /** Buyers who wait longest come first, then the chats where the last word is ours, newest first. */
+// An earlier chat of the first buyer on another channel, so the chat's side panel has a history to show. Answered and not a sale: it adds no deal and nobody waits in it.
+CHATS.push({ id: 'ch0old', customerId: CUSTOMERS[0].id, channel: 'telegram', unread: 0, lang: 'en', managerId: 'm1', stage: 'none', messages: [
+  { id: 'c0oa', from: 'them', at: NOW - 16 * DAY, text: 'Hello! Do you ship to parcel lockers in Warsaw?' },
+  { id: 'c0ob', from: 'us', at: NOW - 16 * DAY + 4 * 60e3, text: 'Hello! Yes, InPost lockers, 2 to 3 days.' },
+] })
 export const chatQueue = (chats: Chat[]) => [...chats].sort((a, b) => {
   const x = waitingSince(a), y = waitingSince(b)
   return x !== null && y !== null ? x - y : x !== null ? -1 : y !== null ? 1 : lastOf(b).at - lastOf(a).at

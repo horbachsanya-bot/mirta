@@ -349,6 +349,12 @@ export const W: Record<string, string> = {
   'No tracking number yet': 'Без трекінгу',
   'Shown {0} of {1}': 'Показано {0} з {1}',
   'Show 60 more': 'Показати ще 60',
+  // chat: the buyer's deals and other chats
+  'In the pipeline': 'У воронці',
+  'No amount yet': 'Суми ще немає',
+  'This buyer has no deals.': 'У покупця немає угод.',
+  'Earlier requests': 'Інші звернення',
+  'This is the buyer’s only chat.': 'Це єдиний чат покупця.',
   'Import': 'Імпорт',
   'Import from another system': 'Імпорт з іншої системи',
   'Buyers': 'Покупці',
