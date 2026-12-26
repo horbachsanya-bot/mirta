@@ -520,3 +520,16 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
   .fc-row { grid-template-columns: minmax(0, 1fr) 90px; } .fc-row .fc-bar { grid-column: 1 / -1; order: 3; } .fc-row .muted.right { display: none; }
   .feed-row { padding: 11px 14px; }
 }
+
+/* The bell: a count on the mark and a panel under it */
+.bell { position: relative; display: inline-flex; }
+.bell-n { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--accent-strong); color: #fff; font-size: 10px; font-weight: 650; display: grid; place-items: center; pointer-events: none; }
+.bell-back { position: fixed; inset: 0; z-index: 40; }
+.notif { position: absolute; top: calc(100% + 10px); right: -6px; z-index: 41; width: 400px; max-height: 560px; display: flex; flex-direction: column; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 18px 50px rgba(15, 18, 30, .2); }
+.notif-h { display: flex; align-items: center; gap: 6px; padding: 10px 10px 10px 16px; border-bottom: 1px solid var(--line); min-height: 54px; }
+.notif-list { overflow-y: auto; } .notif-set { display: grid; gap: 12px; padding: 16px; }
+.notif-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 11px 16px; text-align: left; border-bottom: 1px solid var(--line); }
+.notif-row:last-child { border-bottom: 0; } .notif-row:hover { background: var(--hover); }
+.notif-row .small { display: block; } .notif-row:not(.new) .notif-t { color: var(--text-2); } .notif-row.new .notif-t { font-weight: 550; }
+.notif-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-strong); flex: none; margin-top: 7px; }
+@media (max-width: 860px) { .notif { position: fixed; top: 62px; left: 10px; right: 10px; width: auto; max-height: 70%; } }

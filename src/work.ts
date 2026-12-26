@@ -1,6 +1,6 @@
 // Sections added from the reference menu: tasks, calendar, companies, message sequences, proposals, contracts, invoices, payments, services, forecast, activity.
 // Demo data is fixed (no rnd()), so the seeded generators in data.ts do not shift. No React.
-import { CUSTOMERS, DEALS, NOW, DAY, TEAM, STAGES, customer, etaOf, invoiceNo, type Chat, type Deal, type Order, type Txn } from './data.ts'
+import { CUSTOMERS, DEALS, NOW, DAY, TEAM, STAGES, PRODUCTS, customer, etaOf, invoiceNo, waitingSince, followUpDue, isLate, restockList, type Chat, type Deal, type Order, type Txn } from './data.ts'
 
 const at = (days: number, hour = 12) => { const d = new Date(NOW + days * DAY); d.setHours(hour, 0, 0, 0); return d.getTime() }
 
@@ -141,4 +141,27 @@ export function activity(orders: Order[], chats: Chat[], tasks: Task[], auto: { 
     ...tasks.filter(t => t.done).map((t): Act => ({ at: t.done!, who: name(t.managerId), text: t.title, ref: t.customerId ? customer(t.customerId).name : '', kind: 'task' })),
     ...auto.filter(a => a.what).map((a): Act => ({ at: a.at, who: '', text: a.what, ref: a.ref ?? '', kind: 'auto' })),
   ].filter(a => a.at <= now).sort((a, b) => b.at - a.at).slice(0, limit)
+}
+
+// --- Notifications under the bell: built from what is on the screens now, nothing is stored or sent
+export type NoteKind = 'order' | 'chat' | 'follow' | 'paid' | 'task' | 'stock' | 'auto' | 'request'
+/** Kind: the name of its switch and the colour of its mark. `request` is the clinic's. */
+export const NOTE_KINDS: Record<NoteKind, [label: string, tone: string]> = {
+  order: ['New orders', 'blue'], chat: ['Messages from buyers', 'violet'], follow: ['Reminders to write again', 'amber'], paid: ['Payments by the pay link', 'green'],
+  task: ['Overdue tasks', 'red'], stock: ['Goods running out', 'red'], auto: ['Automations that ran', 'teal'], request: ['New requests', 'blue'],
+}
+export const SHOP_NOTES: NoteKind[] = ['order', 'chat', 'follow', 'paid', 'task', 'stock', 'auto'], CLINIC_NOTES: NoteKind[] = ['request', 'chat']
+/** `text` is a pattern for t() with `args`; `open` says where a click leads; `late` marks a buyer who waits past the reply time. */
+export interface Note { id: string; kind: NoteKind; at: number; text: string; args: string[]; open: { order?: string; chat?: string; route?: string }; late?: boolean }
+export function notifications(orders: Order[], chats: Chat[], tasks: Task[], auto: { at: number; what: string; ref?: string }[], now = NOW): Note[] {
+  const name = (id: string) => customer(id).name
+  return [
+    ...orders.filter(o => o.status === 'new').map((o): Note => ({ id: 'order:' + o.id, kind: 'order', at: o.createdAt, text: 'New order #{0} from {1}', args: [String(o.num), name(o.customerId)], open: { order: o.id } })),
+    ...orders.filter(o => o.payLink?.paidAt).map((o): Note => ({ id: 'paid:' + o.id, kind: 'paid', at: o.payLink!.paidAt!, text: 'Order #{0} is paid by the link', args: [String(o.num)], open: { order: o.id } })),
+    ...chats.filter(c => waitingSince(c) !== null).map((c): Note => ({ id: 'chat:' + c.id + ':' + c.messages.length, kind: 'chat', at: waitingSince(c)!, text: 'Message from {0}', args: [name(c.customerId)], open: { chat: c.id }, late: isLate(c) })),
+    ...chats.filter(followUpDue).map((c): Note => ({ id: 'follow:' + c.id, kind: 'follow', at: c.followUpAt!, text: 'Time to write again to {0}', args: [name(c.customerId)], open: { chat: c.id } })),
+    ...tasks.filter(x => taskBucket(x, now) === 'overdue').map((x): Note => ({ id: 'task:' + x.id, kind: 'task', at: x.due, text: 'Task is overdue: {0}', args: [x.title], open: { route: 'tasks' } })),
+    ...restockList(PRODUCTS).filter(x => x.r.level !== 'soon').slice(0, 3).map((x): Note => ({ id: 'stock:' + x.p.id, kind: 'stock', at: now, text: x.r.level === 'out' ? 'Out of stock: {0}' : 'Running out: {0}', args: [x.p.name], open: { route: 'products' } })),
+    ...auto.filter(a => a.what).map((a, i): Note => ({ id: 'auto:' + (auto.length - i), kind: 'auto', at: a.at, text: a.what, args: [], open: { route: 'settings' } })),
+  ].sort((a, b) => b.at - a.at).slice(0, 40)
 }
