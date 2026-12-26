@@ -20,7 +20,7 @@ import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { splitStock, moveStock, applyCount, addPromo, endPromo, TRANSFERS, COUNTS, PROMOS } from './stock'
+import { splitStock, moveStock, applyCount, addPromo, endPromo, priceNow, TRANSFERS, COUNTS, PROMOS } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -134,7 +134,7 @@ export default function App() {
   }, [chats, routeTick])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // sales chats sit in the pipeline next to the hand-made deals
-  const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders) ?? []), ...deals], [chats, orders, deals])
+  const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders, p => priceNow(promos, p)) ?? []), ...deals], [chats, orders, deals, promos])
   const store: Store = useMemo(() => {
     const say = (c: Chat, text: (l: Chat['lang']) => string) => store.sendMessage(c.id, forBuyer(() => text(c.lang), c.lang), c.lang === 'en' ? undefined : forBuyer(() => text('en')))
     // the user's own rules look at an order after every change; a status they ask for is set here

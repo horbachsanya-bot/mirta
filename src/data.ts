@@ -359,7 +359,8 @@ const NUMWORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, fi
 const matchProducts = (text: string) => { const t = text.toLowerCase(); return PRODUCTS.filter(p => t.includes(p.name.split(',')[0].toLowerCase())) }
 export interface Draft { items: OrderItem[]; place?: string; address?: string; carrier: string }
 /** Reads the buyer's messages and proposes an order: products, quantity, destination. */
-export function draftFromChat(chat: Chat): Draft | null {
+/** `priceOf` gives the price to charge now (a promo price while a promotion is on); without it the list price is used. */
+export function draftFromChat(chat: Chat, priceOf: (p: Product) => number = p => p.price): Draft | null {
   const theirs = chat.messages.filter(m => m.from === 'them').map(m => m.tr ?? m.text)
   const all = theirs.join(' \n ')
   if (/return|arrived|refund|delivered/i.test(all)) return null
@@ -375,7 +376,7 @@ export function draftFromChat(chat: Chat): Draft | null {
   const address = all.match(/deliver(?:y)? to ([^.!?\n]+)/i)?.[1].trim()
   const carrier = Object.keys(CARRIERS).find(c => (address ?? '').includes(c)) ?? 'DPD'
   const own = chat.lang === 'uk' ? chat.messages.filter(m => m.from === 'them').map(m => m.text).join(' \n ').match(/доставка:\s*([^.!?\n]+)/i)?.[1].trim() : undefined   // the address as the buyer wrote it
-  return { items: found.slice(0, 2).map(p => ({ productId: p.id, qty, price: p.price })), place, address: own ?? address, carrier }
+  return { items: found.slice(0, 2).map(p => ({ productId: p.id, qty, price: priceOf(p) })), place, address: own ?? address, carrier }
 }
 
 type ReplyKind = 'tracking' | 'preparing' | 'stock' | 'generic'
@@ -598,9 +599,9 @@ export function followUpReply(c: Chat): Suggestion {
   return { text: NUDGE[c.lang](n), english: NUDGE.en(n), why: `Reminder to write again, set for ${dayLabel(c.followUpAt!)}, ${clock(c.followUpAt!)}` }
 }
 /** A sales chat as a pipeline card. Lost and not-a-sale chats stay out of the pipeline. */
-export function chatDeal(c: Chat, orders: Order[]): Deal | null {
+export function chatDeal(c: Chat, orders: Order[], priceOf?: (p: Product) => number): Deal | null {
   if (!STAGES.some(s => s.id === c.stage)) return null
-  const order = orders.find(o => o.id === c.saleOrderId), draft = order ? null : draftFromChat(c)
+  const order = orders.find(o => o.id === c.saleOrderId), draft = order ? null : draftFromChat(c, priceOf)
   const first = c.messages.find(m => m.from === 'them') ?? c.messages[0], ask = getLocale() === c.lang ? first.text : first.tr ?? first.text
   return {
     id: c.id, chatId: c.id, customerId: c.customerId, channel: c.channel, stage: c.stage, managerId: c.managerId ?? '', createdAt: c.messages[0].at,

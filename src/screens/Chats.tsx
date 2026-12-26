@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { priceNow } from '../stock'
 import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap } from 'lucide-react'
 import { canSendPayLink, TAG_PRESETS, TEMPLATE_GROUPS, CHANNELS, LANGS, FOLLOW_UPS, LOST_REASONS, MANAGERS, ME, NOW, STAGES, customer, product, money, ago, agoText, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
   chatQueue, fillTemplate, followUpDue, followUpReply, followUpSet, igWindowEnd, isLate, span, stageOf, waitingSince, place } from '../data'
@@ -6,7 +7,7 @@ import { useStore, Avatar, Badge, Channel, Seg, StatusBadge, Tag, TemplatePanel 
 import { t, getLocale, forBuyer } from '../i18n'
 
 export default function Chats() {
-  const { chats, orders, deals, go, focusChat, custEdits, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast, sendPayLink } = useStore()
+  const { chats, orders, deals, go, focusChat, custEdits, promos, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast, sendPayLink } = useStore()
   const [info, setInfo] = useState(false)   // the buyer panel on a screen too narrow for the third column
   const [id, setId] = useState<string | null>(() => focusChat ?? (window.matchMedia('(max-width: 860px)').matches ? null : chats[0].id))
   const [owner, setOwner] = useState<'all' | 'mine' | 'none'>('all')
@@ -32,7 +33,7 @@ export default function Chats() {
   const theirOrders = cu ? orders.filter(o => o.customerId === cu.id).slice(0, 3) : []
 
   // Killer features 1 and 6: an order drafted from the conversation, and a reply in the buyer's language
-  const draft = useMemo(() => chat && !dismissed.includes(chat.id) ? draftFromChat(chat) : null, [chat, dismissed])
+  const draft = useMemo(() => chat && !dismissed.includes(chat.id) ? draftFromChat(chat, p => priceNow(promos, p)) : null, [chat, dismissed, promos])
   const sugg = useMemo(() => !chat ? null : followUpDue(chat) ? followUpReply(chat) : suggestReply(chat, orders), [chat, orders])
   const st = chat && stageOf(chat), holder = MANAGERS.find(m => m.id === chat?.managerId)
   const igEnd = chat ? igWindowEnd(chat) : null, tooLate = !!chat && igEnd !== null && followUpSet(chat) && chat.followUpAt! > igEnd
@@ -104,7 +105,7 @@ export default function Chats() {
             {draft && !showTpl && <div className="hint" data-testid="order-draft">
               <Sparkles size={16} />
               <span className="grow"><b style={{ fontWeight: 600 }}>{t('Looks like an order:')}</b> {draft.items.map(it => `${t(product(it.productId).name)} × ${it.qty}`).join(', ')}{draft.address || draft.place ? t(', to {0}', draft.address || draft.place) : ''}
-                <span className="muted">, {money(draft.items.reduce((s, i) => s + i.qty * i.price, 0), 2)}. {t('With {0} it arrives by {1}', draft.carrier, dayLabel(etaOf(draft.carrier)))}{beforeNewYear(draft.carrier) ? t(', before New Year') : ''}.</span></span>
+                <span className="muted">, {money(draft.items.reduce((s, i) => s + i.qty * i.price, 0), 2)}{draft.items.some(i => i.price < product(i.productId).price) ? ' ' + t('at the promo price') : ''}. {t('With {0} it arrives by {1}', draft.carrier, dayLabel(etaOf(draft.carrier)))}{beforeNewYear(draft.carrier) ? t(', before New Year') : ''}.</span></span>
               <button className="btn primary sm" onClick={() => newOrder(cu.id, { items: draft.items, chatId: chat.id, address: draft.address ?? draft.place, carrier: draft.carrier })}>{t('Create order')}</button>
               <button className="btn ghost icon sm" onClick={() => setDismissed(d => [...d, chat.id])} aria-label={t('Dismiss order draft')}><X size={14} /></button>
             </div>}

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { priceNow } from '../stock'
 import { Kanban, List, Search, CalendarClock, MessageCircle, X, Plus } from 'lucide-react'
 import { STAGES, TEAM, MANAGERS, CUSTOMERS, CHANNELS, CHANNEL_IDS, ME, LOST_REASONS, customer, place, money, agoText, dayLabel, chatDeal, type Deal, type ChannelId } from '../data'
 import { useStore, useSort, Seg, Channel, Avatar, Badge, Drawer, Modal } from '../ui'
@@ -10,7 +11,7 @@ const dealTitle = (d: { title: string; chatId?: string }) => !d.chatId || d.titl
 export default function Pipeline() {
   const store = useStore(), { moveDeal, patchDeal, addDeal, patchChat, openChat, newOrder, toast, chats, orders } = store
   // Lost chats are not deals for the forecast, but the board shows them in their own column so nothing disappears when a sale falls through.
-  const lostChats = chats.filter(c => c.stage === 'lost').flatMap(c => { const d = chatDeal({ ...c, stage: 'new' }, orders); return d ? [{ ...d, stage: 'lost', next: c.lostReason ? 'Lost: ' + LOST_REASONS[c.lostReason] : 'Lost' }] : [] })
+  const lostChats = chats.filter(c => c.stage === 'lost').flatMap(c => { const d = chatDeal({ ...c, stage: 'new' }, orders, p => priceNow(store.promos, p)); return d ? [{ ...d, stage: 'lost', next: c.lostReason ? 'Lost: ' + LOST_REASONS[c.lostReason] : 'Lost' }] : [] })
   const deals: Deal[] = [...store.deals.map(d => d.stage === 'lost' && !d.chatId && d.lostReason ? { ...d, next: 'Lost: ' + LOST_REASONS[d.lostReason] } : d), ...lostChats]
   const amount = (v: string) => { const n = fromShown(Number(v.replace(/\s/g, '').replace(',', '.'))); return n >= 0 ? n : NaN }   // typed in the shown currency, kept in dollars
   const blank = { title: '', customerId: CUSTOMERS.find(c => !c.mergedInto)!.id, channel: 'instagram' as ChannelId, value: '', managerId: ME.id, next: '' }

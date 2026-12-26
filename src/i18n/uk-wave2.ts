@@ -394,6 +394,7 @@ export const W: Record<string, string> = {
   'End now': 'Завершити',
   'promo': 'акція',
   'Promo price': 'Акційна ціна',
+  'at the promo price': 'за акційною ціною',
   'The discount is a whole number from 1 to 90': 'Знижка — ціле число від 1 до 90',
   'The last day is before the first one': 'Останній день раніше за перший',
   'These days have already passed': 'Ці дні вже минули',
