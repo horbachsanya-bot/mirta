@@ -403,6 +403,7 @@ export const W: Record<string, string> = {
   'This product already has a promotion on these days': 'На ці дні в товару вже є акція',
   // the Create menu in the top bar
   'Create': 'Створити',
+  'Invoice number or buyer': 'Номер рахунку або покупець',
   // a promotion on a whole category
   'Whole category': 'Уся категорія',
   'One product': 'Один товар',
