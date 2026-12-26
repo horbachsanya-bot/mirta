@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince } from '../data'
-import { useStore, Bars, Seg, Channel, Avatar, Thumb, Spark, Badge } from '../ui'
+import { useStore, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge } from '../ui'
 
 const kfmt = (n: number) => n >= 1000 ? '$' + (n / 1000).toFixed(1) + 'k' : '$' + Math.round(n)
 
@@ -33,7 +33,7 @@ export function Finance() {
         <div style={{ marginTop: 10 }}>
           <table className="table"><thead><tr><th>What</th><th>Reference</th><th>Method</th><th>Date</th><th className="right">Amount</th></tr></thead>
             <tbody>{list.map(t => <tr key={t.id} style={{ cursor: 'default' }}><td><span className={'row t-' + (t.kind === 'income' ? 'green' : 'gray')}><span className="attn-ic">{t.kind === 'income' ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}</span>{t.category}</span></td>
-              <td className="muted num">{t.ref}</td><td className="muted">{t.method}</td><td className="muted">{dayLabel(t.at)}, {clock(t.at)}</td><td className="num right" style={{ fontWeight: 550, color: t.kind === 'income' ? 'var(--tone-green)' : undefined }}>{t.kind === 'income' ? '+' : '−'}{money(t.amount, 2)}</td></tr>)}</tbody></table>
+              <td className="muted num">{t.ref}</td><td className="muted"><span className="row gap6"><Mark name={t.method} />{t.method}</span></td><td className="muted">{dayLabel(t.at)}, {clock(t.at)}</td><td className="num right" style={{ fontWeight: 550, color: t.kind === 'income' ? 'var(--tone-green)' : undefined }}>{t.kind === 'income' ? '+' : '−'}{money(t.amount, 2)}</td></tr>)}</tbody></table>
           <div className="mlist">{list.map(t => <div key={t.id} className={'mrow t-' + (t.kind === 'income' ? 'green' : 'gray')} style={{ alignItems: 'center' }}><span className="attn-ic">{t.kind === 'income' ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}</span><span className="grow"><b style={{ fontWeight: 500 }}>{t.category}</b><span className="small muted" style={{ display: 'block' }}>{t.ref}, {dayLabel(t.at)}</span></span><b className="num" style={{ fontWeight: 550, color: t.kind === 'income' ? 'var(--tone-green)' : undefined }}>{t.kind === 'income' ? '+' : '−'}{money(t.amount, 2)}</b></div>)}</div>
         </div>
       </section>

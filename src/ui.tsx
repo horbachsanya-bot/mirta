@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
 import { X, Search, Plus, Globe } from 'lucide-react'
-import { LOGOS } from './logos'
+import { LOGOS, BRANDS, type Logo } from './logos'
 import { CHANNELS, STATUSES, PAY, initials, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
 
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
@@ -35,7 +35,7 @@ export interface Store {
   /** The buyer opened the pay page. */
   openPayLink: (orderId: string) => void
   /** Marks the order paid: by the buyer on the pay page (`byLink`) or by hand. */
-  payOrder: (orderId: string, byLink: boolean) => void
+  payOrder: (orderId: string, byLink: boolean, method?: string) => void
   /** Sends the invoice to the buyer's chat. */
   sendInvoice: (orderId: string) => void
   /** Gives money back; false when the amount is not allowed. */
@@ -62,8 +62,11 @@ export const Avatar = ({ name, hue, size }: { name: string; hue: number; size?: 
 export const Thumb = ({ name, hue, size }: { name: string; hue: number; size?: 'lg' }) =>
   <span className={'thumb ' + (size ?? '')} style={h(hue)}>{name[0]}</span>
 
+const LogoSvg = ({ l }: { l: Logo }) => <svg className={l.wide ? 'wide' : undefined} viewBox={l.vb} fill="currentColor" fillRule={l.eo ? 'evenodd' : undefined} aria-hidden="true"><path d={l.d} /></svg>
+/** Mark of a carrier or a payment service; nothing for a name without one ("Bank transfer"). */
+export const Mark = ({ name, size }: { name: string; size?: 'lg' | 'xs' }) => { const b = BRANDS[name]; return b ? <span className={'chan-dot mark ' + (size ?? '')} style={{ ...c(b.bg), color: b.fg }} title={name}>{b.logo ? <LogoSvg l={b.logo} /> : b.short}</span> : null }
 export const Channel = ({ id, label = true, size }: { id: ChannelId; label?: boolean; size?: 'lg' | 'xs' }) =>
-  <span className="chan" title={CHANNELS[id].name}><span className={'chan-dot ' + (size ?? '')} style={c(CHANNELS[id].color)}>{LOGOS[id] ? <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={LOGOS[id]} /></svg> : id === 'site' ? <Globe strokeWidth={2.2} aria-hidden="true" /> : CHANNELS[id].short}</span>{label && <span>{CHANNELS[id].name}</span>}</span>
+  <span className="chan" title={CHANNELS[id].name}><span className={'chan-dot ' + (size ?? '')} style={c(CHANNELS[id].color)}>{LOGOS[id] ? <LogoSvg l={LOGOS[id]} /> : id === 'site' ? <Globe strokeWidth={2.2} aria-hidden="true" /> : CHANNELS[id].short}</span>{label && <span>{CHANNELS[id].name}</span>}</span>
 
 export const Badge = ({ tone, children, dot = true }: { tone: string; children: ReactNode; dot?: boolean }) =>
   <span className={'badge t-' + tone}>{dot && <i />}{children}</span>

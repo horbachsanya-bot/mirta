@@ -141,7 +141,7 @@ export const CUSTOMERS: Customer[] = Array.from({ length: 96 }, (_, i) => {
   }
 })
 
-const carriers = ['DHL', 'UPS', 'DPD', 'FedEx', 'Nova Post', 'InPost']
+const carriers = ['DHL', 'UPS', 'DPD', 'FedEx', 'Nova Poshta', 'InPost']
 const notes = ['', '', '', 'Gift wrap, no invoice in the box', 'Call before delivery', 'Leave with the concierge', 'Customer asked for the darker shade']
 
 export const ORDERS: Order[] = Array.from({ length: 250 }, (_, i) => {
@@ -181,6 +181,7 @@ ORDERS.forEach((o, i) => { o.num = 48210 - i })
 // Channels added after the generator was written: some finished orders are moved to them here, so the seed stays as it was.
 const NEW_MIX = Object.entries({ telegram: 9, olx: 8, horoshop: 8, viber: 7, tiktok: 5, epicentr: 5, facebook: 4, kasta: 4, whatsapp: 3, allo: 3 }).flatMap(([c, n]) => Array<ChannelId>(n).fill(c as ChannelId))
 ORDERS.filter((_, i) => i >= 10 && i % 4 === 2).slice(0, NEW_MIX.length).forEach((o, k) => { o.channel = NEW_MIX[(k * 11) % NEW_MIX.length]; o.events[0].text = `Order received from ${CHANNELS[o.channel].name}` })
+ORDERS.forEach((o, i) => { if (i >= 10 && i % 6 === 4) o.carrier = 'Ukrposhta' })   // added after the generators, like the channels above
 for (const o of ORDERS) {
   const c = CUSTOMERS.find(c => c.id === o.customerId)!
   c.orders++; if (o.status !== 'cancelled' && o.status !== 'returned') c.spent += o.total; c.lastOrder = Math.max(c.lastOrder, o.createdAt)
@@ -244,6 +245,11 @@ export const TXNS: Txn[] = [
   ...ORDERS.filter(o => o.pay === 'paid').map((o, i) => ({ id: 't' + i, at: o.createdAt + 0.6 * H, kind: 'income' as const, category: 'Order payment', amount: o.total, method: pick(['Card', 'Card', 'PayPal', 'Bank transfer', 'Marketplace payout']), ref: '#' + o.num })),
   ...Array.from({ length: 30 }, (_, i) => { const [category, a, b] = pick(expCats); return { id: 'e' + i, at: NOW - rnd() * 30 * D, kind: 'expense' as const, category, amount: int(a, b), method: pick(['Card', 'Bank transfer']), ref: pick(['Invoice', 'Receipt', 'Auto-charge']) } }),
 ].sort((a, b) => b.at - a.at)
+/** What a buyer can pick on the pay page. Demo: nothing is charged. */
+export const PAY_METHODS = ['Card', 'Apple Pay', 'Google Pay', 'monobank', 'Privat24', 'PayPal'] as const
+export const PAY_SERVICES = [['Stripe', 'Card payments and payouts'], ['PayPal', 'Payments from buyers'], ['monobank', 'Cards and pay by link'], ['PrivatBank', 'Privat24 and cards'], ['LiqPay', 'Cards, Apple Pay and Google Pay'], ['WayForPay', 'Cards and invoices'], ['NovaPay', 'Cash on delivery at Nova Poshta']] as const
+// Ukrainian payment services take over part of the generated card payments, so the seed is untouched
+TXNS.forEach((t, i) => { if (t.kind === 'income' && t.method === 'Card' && i % 2) t.method = ['monobank', 'Privat24', 'LiqPay', 'WayForPay', 'Apple Pay'][(i >> 1) % 5] })
 
 // --- helpers
 export const money = (n: number, frac = 0) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: frac, maximumFractionDigits: frac })
@@ -416,7 +422,7 @@ export function parseRule(text: string): ParsedRule | null {
 
 // Delivery: demo carrier prices and transit times. Replace with live carrier rates.
 export const CARRIERS: Record<string, { days: number; price: number }> = {
-  InPost: { days: 2, price: 4.6 }, DPD: { days: 3, price: 6.2 }, 'Nova Post': { days: 3, price: 5.4 }, DHL: { days: 2, price: 9.4 }, UPS: { days: 2, price: 9.9 }, FedEx: { days: 2, price: 11.5 },
+  InPost: { days: 2, price: 4.6 }, DPD: { days: 3, price: 6.2 }, 'Nova Poshta': { days: 3, price: 5.4 }, Ukrposhta: { days: 5, price: 3.4 }, DHL: { days: 2, price: 9.4 }, UPS: { days: 2, price: 9.9 }, FedEx: { days: 2, price: 11.5 },
 }
 export const etaOf = (carrier: string, from = NOW) => from + (CARRIERS[carrier]?.days ?? 3) * DAY
 export const NEW_YEAR = new Date('2026-12-31T23:59:00').getTime()

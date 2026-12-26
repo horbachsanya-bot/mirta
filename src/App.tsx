@@ -105,11 +105,11 @@ export default function App() {
       setToast(chat ? `Pay link sent to ${customer(o.customerId).name.split(' ')[0]}` : 'Pay link created. This buyer has no chat: copy the link')
     },
     openPayLink: id => setOrders(os => os.map(o => o.id === id && o.payLink && !o.payLink.openedAt ? { ...o, payLink: { ...o.payLink, openedAt: NOW }, events: [...o.events, { at: NOW, text: 'The buyer opened the pay link' }] } : o)),
-    payOrder: (id, byLink) => {
+    payOrder: (id, byLink, method) => {
       const o = orders.find(x => x.id === id); if (!o || o.pay !== 'unpaid') return
       const auto = o.status === 'new'
-      store.patchOrder(id, { ...paidPatch(o), payLink: byLink && o.payLink ? { ...o.payLink, paidAt: NOW } : o.payLink }, (byLink ? 'Paid by the pay link' : 'Payment received') + (auto ? ', confirmed automatically' : ''))
-      book({ kind: 'income', category: 'Order payment', amount: o.total, method: byLink ? 'Pay link' : 'Marked by hand', ref: '#' + o.num })
+      store.patchOrder(id, { ...paidPatch(o), payLink: byLink && o.payLink ? { ...o.payLink, paidAt: NOW } : o.payLink }, (byLink ? 'Paid by the pay link' + (method ? ', ' + method : '') : 'Payment received') + (auto ? ', confirmed automatically' : ''))
+      book({ kind: 'income', category: 'Order payment', amount: o.total, method: method ?? (byLink ? 'Pay link' : 'Marked by hand'), ref: '#' + o.num })
       const chat = byLink ? chatOf(o) : undefined
       if (chat) say(chat, l => PAID_TEXT[l](o.num))
       setToast(auto ? 'Paid and confirmed automatically' : byLink ? 'Paid by the pay link' : 'Marked as paid')

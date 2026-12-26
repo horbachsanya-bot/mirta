@@ -124,7 +124,12 @@ ok(CHATS.filter(followUpDue).length === 2, 'the demo has two reminders due')
   ok(igWindowEnd({ ...CHATS[0], channel: 'whatsapp' }) !== null && igWindowEnd({ ...CHATS[0], channel: 'telegram' }) === null, 'the 24-hour window is for Meta channels only')
 }
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)
-{ // logos: only known channels, each a plain SVG path
-  const { LOGOS } = await import('../src/logos.ts')
-  ok(Object.keys(LOGOS).length === 9 && Object.entries(LOGOS).every(([c, d]) => CHANNEL_IDS.includes(c as never) && /^[Mm][0-9A-Za-z .,-]+$/.test(d as string)), 'every logo belongs to a channel and is a plain path')
+{ // logos, carriers and payment services
+  const { LOGOS, BRANDS } = await import('../src/logos.ts')
+  const { CARRIERS, PAY_METHODS, PAY_SERVICES, TXNS } = await import('../src/data.ts')
+  const plain = (l?: { d: string; vb: string }) => !l || (/^M[0-9A-Za-z .-]+$/.test(l.d) && /^0 0 [\d.]+ [\d.]+$/.test(l.vb))
+  ok(Object.keys(LOGOS).every(c => CHANNEL_IDS.includes(c as never)) && Object.values(LOGOS).every(plain) && Object.values(BRANDS).every(b => b.bg && b.short && plain(b.logo)), 'every logo belongs to a channel or a service and is a plain path')
+  ok([...Object.keys(CARRIERS), ...PAY_METHODS.filter(m => m !== 'Card'), ...PAY_SERVICES.map(s => s[0]), 'Visa', 'Mastercard'].every(n => BRANDS[n]), 'every carrier and payment service has a mark')
+  ok(ORDERS.every(o => o.carrier in CARRIERS) && ORDERS.some(o => o.carrier === 'Ukrposhta') && ORDERS.some(o => o.carrier === 'Nova Poshta') && ORDERS.length === 250, 'every order has a known carrier, Nova Poshta and Ukrposhta included')
+  ok(['monobank', 'Privat24', 'LiqPay', 'WayForPay'].every(m => TXNS.some(t => t.method === m)) && TXNS.every(t => t.kind === 'income' || !BRANDS[t.method]), 'the demo has payments through Ukrainian services, expenses stay as they were')
 }

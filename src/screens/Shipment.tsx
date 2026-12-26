@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Printer, PackageCheck } from 'lucide-react'
 import { CARRIERS, SHIPPED_TEXT, customer, product, money, dayLabel, etaOf, beforeNewYear, parcelWeight, type Order } from '../data'
-import { useStore, Modal, Thumb, Badge } from '../ui'
+import { useStore, Modal, Thumb, Badge, Mark } from '../ui'
 
 /** Pack, pick a carrier, create the label. The tracking number goes to the buyer's chat by itself. */
 export default function Shipment({ order: o, onClose }: { order: Order; onClose: () => void }) {
@@ -33,7 +33,7 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
       <div className="sec col gap16" data-testid="shipment-done">
         <div className="hint"><PackageCheck size={16} /><span>{chat ? <>The tracking number was sent to {c.name.split(' ')[0]} in the chat.</> : <>No chat with this buyer, so the tracking number was not sent.</>}</span></div>
         <div className="label-card" aria-label="Shipping label">
-          <div className="row between"><b style={{ fontSize: 16, fontWeight: 650 }}>{carrier}</b><span className="small muted">{weight} kg, {o.items.reduce((s, i) => s + i.qty, 0)} pcs</span></div>
+          <div className="row between"><b className="row gap6" style={{ fontSize: 16, fontWeight: 650 }}><Mark name={carrier} />{carrier}</b><span className="small muted">{weight} kg, {o.items.reduce((s, i) => s + i.qty, 0)} pcs</span></div>
           <div><div style={{ fontWeight: 600 }}>{o.delivery?.name ?? c.name}</div><div className="muted">{address}</div><div className="small muted">{o.delivery?.phone ?? c.phone}</div></div>
           <div className="barcode" aria-hidden="true" />
           <div className="row between small"><span style={{ letterSpacing: '.12em' }}>{tracking}</span><span className="muted">Expected {dayLabel(etaOf(carrier))}</span></div>
@@ -56,7 +56,7 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
       <div className="sec"><h3 style={{ marginBottom: 10 }}>3. Carrier for a {weight} kg parcel</h3>
         <div className="col" style={{ gap: 8 }} role="radiogroup">{options.map(k => (
           <button key={k} className={'opt' + (k === carrier ? ' on' : '')} onClick={() => setCarrier(k)} role="radio" aria-checked={k === carrier}>
-            <span className="radio" /><span className="grow"><span style={{ display: 'block', fontWeight: 550 }}>{k}</span><span className="small muted">Arrives by {dayLabel(etaOf(k))}</span></span>
+            <span className="radio" /><Mark name={k} size="lg" /><span className="grow"><span style={{ display: 'block', fontWeight: 550 }}>{k}</span><span className="small muted">Arrives by {dayLabel(etaOf(k))}</span></span>
             {beforeNewYear(k) && <Badge tone="green" dot={false}>Before New Year</Badge>}<b style={{ fontWeight: 600, width: 54, textAlign: 'right' }}>{money(CARRIERS[k].price, 2)}</b></button>))}</div></div>
       <div className="sec row"><span className="small muted grow">{allPacked ? 'Everything is packed.' : `Tick ${o.items.length - packed.length} more ${o.items.length - packed.length === 1 ? 'item' : 'items'} to continue.`}</span>
         <button className="btn" onClick={onClose}>Cancel</button><button className="btn primary" disabled={!allPacked} onClick={create}>Create label and ship</button></div>

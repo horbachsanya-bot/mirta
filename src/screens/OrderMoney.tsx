@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check } from 'lucide-react'
-import { NOW, PAY, REFUND_REASONS, SELLER, canSendPayLink, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order } from '../data'
-import { Modal, useStore } from '../ui'
+import { NOW, PAY, PAY_METHODS, REFUND_REASONS, SELLER, canSendPayLink, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order } from '../data'
+import { Modal, Mark, useStore } from '../ui'
 
 type Open = 'pay' | 'invoice' | 'packing' | 'refund' | null
 
@@ -47,6 +47,7 @@ const Lines = ({ o }: { o: Order }) => { const sub = o.items.reduce((s, i) => s 
 /** What the buyer sees behind the pay link. Demo: no card is asked and no money moves. */
 function PayPage({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const { openPayLink, payOrder } = useStore()
+  const [via, setVia] = useState<string>(PAY_METHODS[0])
   useEffect(() => openPayLink(o.id), [o.id])   // opening the page is what the seller sees as "opened"
   return (
     <Modal onClose={onClose} title="Pay page, as the buyer sees it" top>
@@ -55,7 +56,8 @@ function PayPage({ order: o, onClose }: { order: Order; onClose: () => void }) {
         <div className="col gap6" style={{ margin: '14px 0' }}>{o.items.map((it, i) => <div key={i} className="row between"><span>{product(it.productId).name} × {it.qty}</span><span className="num">{money(it.qty * it.price, 2)}</span></div>)}</div>
         <div className="col gap6 paper-sum"><Lines o={o} /></div>
         {o.pay === 'unpaid'
-          ? <button className="btn primary" style={{ width: '100%', marginTop: 16 }} onClick={() => payOrder(o.id, true)}>Pay {money(o.total, 2)}</button>
+          ? <><div className="pay-methods" role="radiogroup" aria-label="Payment method">{PAY_METHODS.map(m => <button key={m} className={'opt' + (m === via ? ' on' : '')} role="radio" aria-checked={m === via} onClick={() => setVia(m)}>{m === 'Card' ? <><Mark name="Visa" /><Mark name="Mastercard" /></> : <Mark name={m} />}<span>{m}</span></button>)}</div>
+            <button className="btn primary" style={{ width: '100%', marginTop: 12 }} onClick={() => payOrder(o.id, true, via)}>Pay {money(o.total, 2)}</button></>
           : <p className="row gap6" style={{ marginTop: 16, justifyContent: 'center', fontWeight: 600 }}><Check size={16} />{o.pay === 'paid' ? 'Paid. Thank you!' : PAY[o.pay].label}</p>}
       </div>
         <p className="small muted" style={{ marginTop: 10 }}>Demo page. No card is asked and no real payment is made.</p></div>

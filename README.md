@@ -50,7 +50,7 @@ Open Chats, the first chat (a buyer asking for the glass reindeer ornament):
 4. "Start packing", then "Create shipment": tick the items, pick a carrier, create the label.
 5. The tracking number is sent to the buyer's chat in their language.
 
-Carrier prices, transit times, the pay link and the label are demo values (`CARRIERS` in `src/data.ts`, `src/screens/Shipment.tsx`).
+Carrier prices, transit times, the pay link and the label are demo values (`CARRIERS` in `src/data.ts`, `src/screens/Shipment.tsx`). Carriers include Nova Poshta and Ukrposhta; the pay page offers card, Apple Pay, Google Pay, monobank, Privat24 and PayPal, and nothing is charged. Brand marks come from Simple Icons (CC0) and Wikimedia Commons files marked public domain; the logos are trademarks of their owners.
 
 There is no AI model or channel API behind these yet. Every "smart" step is a rule over demo data in `src/data.ts`, written so that the function can later be replaced by a real service without touching the screens.
 
