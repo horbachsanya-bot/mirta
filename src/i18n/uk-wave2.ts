@@ -367,6 +367,8 @@ export const W: Record<string, string> = {
   'counted from the chat': 'пораховано з чату',
   'Why it was lost': 'Чому втрачено',
   'Not stated': 'Не вказано',
+  'Why was the deal lost?': 'Чому угоду втрачено?',
+  'Without a reason': 'Без причини',
   'What the buyer wants, for example: 40 mugs for a café': 'Назва, наприклад: 40 горняток',
   'Next step, for example: send the price list': 'Наступний крок: надіслати прайс',
   'Add the deal': 'Додати угоду',
