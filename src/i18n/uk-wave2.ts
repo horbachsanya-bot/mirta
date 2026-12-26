@@ -399,6 +399,8 @@ export const W: Record<string, string> = {
   'The last day is before the first one': 'Останній день раніше за перший',
   'These days have already passed': 'Ці дні вже минули',
   'This product already has a promotion on these days': 'На ці дні в товару вже є акція',
+  // the Create menu in the top bar
+  'Create': 'Створити',
   'Import': 'Імпорт',
   'Import from another system': 'Імпорт з іншої системи',
   'Buyers': 'Покупці',

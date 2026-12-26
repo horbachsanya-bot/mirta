@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Boxes, Warehouse, ClipboardCheck, ArrowLeftRight, Percent, Activity as Pulse } from 'lucide-react'
 import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
-import { StoreCtx, LookCtx, Look, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
+import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
 import Pipeline from './screens/Pipeline'
@@ -68,6 +68,8 @@ function readTheme(): 'dark' | 'light' {
 }
 // 'settings' is a reserved hash on some hosts, so that view lives at #store-settings
 const toHash = (r: Route) => r === 'settings' ? 'store-settings' : r
+// The "Create" menu: what to make, its name, its mark and the screen that holds the form.
+const MAKE: [string, string, typeof Bell, Route][] = [['order', 'Order', ShoppingBag, 'orders'], ['deal', 'Deal', Kanban, 'pipeline'], ['task', 'Task', ListChecks, 'tasks'], ['product', 'Product', Package, 'products'], ['expense', 'Expense', Wallet, 'finance']]
 const initialRoute = (): Route => { const raw = location.hash.slice(1); const h = (raw === 'store-settings' ? 'settings' : raw) as Route; return h in TITLES ? h : 'home' }
 
 export default function App() {
@@ -79,10 +81,10 @@ export default function App() {
   const [tasks, setTasks] = useState(TASKS)
   const [extra, setExtra] = useState(() => splitStock(PRODUCTS)), [transfers, setTransfers] = useState(TRANSFERS), [stockCounts, setStockCounts] = useState(COUNTS), [promos, setPromos] = useState(PROMOS)
   // the bell: what was read lives while the app is open, the switches are kept in the browser
-  const [bell, setBell] = useState(false), [bellSetup, setBellSetup] = useState(false), [seen, setSeen] = useState<string[]>([])
+  const [bell, setBell] = useState(false), [bellSetup, setBellSetup] = useState(false), [make, setMake] = useState(false), [seen, setSeen] = useState<string[]>([])
   const [muted, setMuted] = useState<NoteKind[]>(() => { try { return JSON.parse(localStorage.getItem('mirta-notify-off') || '[]') } catch { return [] } })
   const [meOpen, setMeOpen] = useState(false)
-  useEsc(() => { setBell(false); setMeOpen(false) })
+  useEsc(() => { setBell(false); setMeOpen(false); setMake(false) })
   const [collapsed, setCollapsed] = useState(true)
   const [menu, setMenu] = useState(false)
   const [orders, setOrders] = useState(ORDERS)
@@ -317,6 +319,12 @@ export default function App() {
               <div className="grow" style={{ minWidth: 0 }}><h1 className="ellipsis">{isHome ? t(greeting, ME.name.split(' ')[0]) : t(TITLES[route])}</h1>
                 {isHome && <div className="top-sub ellipsis">{inClinic ? CLINIC : shopName} · {new Date(inClinic ? C_NOW : NOW).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>}</div>
               <button className="top-search only-d" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow">{t(inClinic ? 'Search patients, screens' : 'Search orders, customers')}</span><kbd>Ctrl K</kbd></button>
+              {!inClinic && <span className="bell">
+                <button className={'btn ghost icon' + (make ? ' on' : '')} onClick={() => { setMake(m => !m); setBell(false) }} aria-label={t('Create')} title={t('Create')} aria-expanded={make}><Plus size={18} /></button>
+                {make && <><div className="bell-back" onClick={() => setMake(false)} />
+                  <div className="make-menu" role="menu" aria-label={t('Create')} data-testid="make-menu">{MAKE.map(([kind, label, Icon, to]) =>
+                    <button key={kind} role="menuitem" onClick={() => { setMake(false); if (kind === 'order') return store.newOrder(); QUICK.open = kind; go(to); window.dispatchEvent(new Event('mirta-quick')) }}><Icon size={16} />{t(label)}</button>)}</div></>}
+              </span>}
               <span className="bell">
                 <button className={'btn ghost icon' + (bell ? ' on' : '')} onClick={() => { setBell(b => !b); setBellSetup(false) }} aria-label={t('Notifications')} aria-expanded={bell}><Bell size={17} />{unread > 0 && <span className="bell-n">{unread > 9 ? '9+' : unread}</span>}</button>
                 {bell && <><div className="bell-back" onClick={() => setBell(false)} />

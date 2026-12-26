@@ -1,9 +1,9 @@
 // Sections taken from the reference menu. Data and rules: src/work.ts. Demo only: nothing is sent, signed or charged.
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { Search, Star, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { t, tn, dateLocale } from '../i18n'
 import { NOW, DAY, TEAM, MANAGERS, customer, money, dayLabel, clock, ago } from '../data'
-import { useSort, Avatar, Badge, Seg, Mark, useStore } from '../ui'
+import { useSort, Avatar, Badge, Seg, Mark, useStore, useQuick } from '../ui'
 import { AUTO_LOG } from '../automations'
 import { TASK_KINDS, taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSALS, PROPOSAL_STATUS, CONTRACTS, CONTRACT_STATUS, endsSoon, SERVICES, INVOICE_STATUS, invoices, payments, forecast, stageLabel, activity,
   type Task, type TaskBucket, type Company, type Proposal, type Contract, type Service, type ForecastRow, type Act } from '../work'
@@ -42,10 +42,11 @@ export function Tasks() {
   const mine = tasks.filter(x => (!who || x.managerId === who) && has(t(x.title), q)), n = (b: TaskBucket) => mine.filter(x => taskBucket(x) === b).length
   const list = mine.filter(x => tab === 'open' ? !x.done : taskBucket(x) === tab).sort((a, b) => a.due - b.due)
   const add = () => { if (title.trim()) { addTask(title.trim()); setTitle(''); setTab('today') } }
+  const newTask = useRef<HTMLInputElement>(null); useQuick('task', () => newTask.current?.focus())
   return <Page>
     <Tabs value={tab} onChange={setTab} items={[['open', 'Open', mine.length - n('done')], ['today', 'Today', n('today')], ['overdue', 'Overdue', n('overdue')], ['upcoming', 'Upcoming', n('upcoming')], ['done', 'Done', n('done')]]} />
     <div className="toolbar"><Find q={q} set={setQ} hint="Search tasks" /><Owners v={who} set={setWho} /><span className="grow" />
-      <label className="field" style={{ minWidth: 220 }}><input value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} placeholder={t('New task for today')} aria-label={t('New task for today')} /></label>
+      <label className="field" style={{ minWidth: 220 }}><input ref={newTask} value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} placeholder={t('New task for today')} aria-label={t('New task for today')} /></label>
       <button className="btn primary" onClick={add} disabled={!title.trim()}><Plus size={15} />{t('Add task')}</button></div>
     <Body><Rows<Task> rows={list} id={x => x.id} none="No tasks here" cols={[
       { h: 'Task', c: x => <span className="row" style={{ gap: 10 }}><input type="checkbox" checked={!!x.done} onChange={() => toggleTask(x.id)} onClick={e => e.stopPropagation()} aria-label={t('Done')} /><span style={x.done ? { textDecoration: 'line-through', color: 'var(--text-3)' } : undefined}>{t(x.title)}</span></span>, s: x => t(x.title) },

@@ -263,3 +263,9 @@ export function TemplatePanel({ items, groups, fill, onPick, onDelete, onSave, c
     </div>
   )
 }
+
+// The "Create" menu in the top bar: it names a form, goes to its screen, and the screen opens the form when it mounts or, if it is already on, hears the event.
+export const QUICK = { open: '' }
+export function useQuick(kind: string, run: () => void) {
+  useEffect(() => { const go = () => { if (QUICK.open === kind) { QUICK.open = ''; run() } }; go(); window.addEventListener('mirta-quick', go); return () => window.removeEventListener('mirta-quick', go) }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+}

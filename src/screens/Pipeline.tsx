@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { priceNow } from '../stock'
 import { Kanban, List, Search, CalendarClock, MessageCircle, X, Plus } from 'lucide-react'
 import { STAGES, TEAM, MANAGERS, CUSTOMERS, CHANNELS, CHANNEL_IDS, ME, LOST_REASONS, customer, place, money, agoText, dayLabel, chatDeal, type Deal, type ChannelId } from '../data'
-import { useStore, useSort, Seg, Channel, Avatar, Badge, Drawer, Modal } from '../ui'
+import { useStore, useSort, useQuick, Seg, Channel, Avatar, Badge, Drawer, Modal } from '../ui'
 import { t, cur, toShown, fromShown } from '../i18n'
 
 // A chat card's title is an order number, product names ("Glass ornament × 2, …") or the buyer's own words: only the first two are translated.
@@ -16,6 +16,7 @@ export default function Pipeline() {
   const amount = (v: string) => { const n = fromShown(Number(v.replace(/\s/g, '').replace(',', '.'))); return n >= 0 ? n : NaN }   // typed in the shown currency, kept in dollars
   const blank = { title: '', customerId: CUSTOMERS.find(c => !c.mergedInto)!.id, channel: 'instagram' as ChannelId, value: '', managerId: ME.id, next: '' }
   const [form, setForm] = useState<typeof blank | null>(null)
+  useQuick('deal', () => setForm(blank))
   const saveNew = () => { if (!form) return; const v = form.value.trim() ? amount(form.value) : 0
     if (!form.title.trim()) return toast(t('Give the deal a name')); if (Number.isNaN(v)) return toast(t('Enter the amount as a number'))
     addDeal({ title: form.title.trim(), customerId: form.customerId, channel: form.channel, value: v, stage: 'new', managerId: form.managerId, next: form.next.trim() || 'Agree on the next step' }); setForm(null); toast(t('The deal is added to New request')) }

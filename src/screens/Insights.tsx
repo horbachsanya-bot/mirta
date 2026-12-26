@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
-import { useStore, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge } from '../ui'
+import { useStore, useQuick, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
 /** A whole phrase in the right form for a count: {0} is the count, extra arguments fill {1}, {2}… */
@@ -16,6 +16,7 @@ export function Finance() {
   const { txns, orders, openOrder, addTxn, go, toast } = useStore()
   const [kind, setKind] = useState<'all' | 'income' | 'expense'>('all'), [days, setDays] = useState<'7' | '30' | 'all'>('30'), [cat, setCat] = useState(''), [q, setQ] = useState('')
   const [form, setForm] = useState<null | { kind: 'income' | 'expense'; category: string; amount: string; ref: string; method: string }>(null)
+  useQuick('expense', () => setForm({ kind: 'expense', category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer' }))
   const led = ledger(txns, { kind, days: days === 'all' ? 0 : Number(days), category: cat, match: x => has(t(x.category) + t(x.ref) + x.ref + t(x.method), q) })
   const cats = [...new Set(txns.filter(x => kind === 'all' || x.kind === kind).map(x => x.category))]
   const orderOf = (x: Txn) => orders.find(o => '#' + o.num === x.ref)

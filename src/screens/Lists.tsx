@@ -4,7 +4,7 @@ import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRig
 import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
 import ImportData from './ImportData'
-import { useSort, useStore, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
+import { useSort, useStore, useQuick, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
 import { t, tn } from '../i18n'
 
 export function Customers() {
@@ -92,6 +92,7 @@ export function Products() {
   const { listings, promos } = useStore()
   const price = (p: Product) => { const now = priceNow(promos, p); return now < p.price ? <><s className="faint small">{money(p.price)}</s> <span style={{ color: 'var(--tone-red)' }} title={t('Promo price')}>{money(now, 2)}</span></> : money(p.price) }
   const [openId, setOpenId] = useState<string | null>(null); const [adding, setAdding] = useState(false); const [attn, setAttn] = useState(false)
+  useQuick('product', () => setAdding(true))
   const [buffers, setBuffers] = useState<Record<string, number>>({})
   const [buying, setBuying] = useState(false)
   const toBuy = restockList(PRODUCTS).length
