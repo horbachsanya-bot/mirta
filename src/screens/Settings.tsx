@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { GripVertical, Zap, Sparkles, FlaskConical } from 'lucide-react'
-import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
-import { useStore, Channel, Mark, Avatar, Badge, Modal } from '../ui'
-import { t, getLocale } from '../i18n'
+import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, MANAGERS, CUSTOMERS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
+import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg } from '../ui'
+import { t, tn, getLocale } from '../i18n'
 import { tp } from './Insights'
 import LiveTelegram from './LiveTelegram'
 import { sb, telegramBot } from '../live'
-import { RULES_ON, RUNS, AUTO_LOG, CUSTOM, type CustomRule } from '../automations'
+import { RULES_ON, RUNS, AUTO_LOG, CUSTOM, ROUTING, openChats, type CustomRule, type RouteMode } from '../automations'
 
 // parseRule answers in English; its pieces are translated one by one when shown
 const piece = (s: string) => { let m: RegExpMatchArray | null
@@ -63,6 +63,13 @@ export default function Settings() {
   const [bot, setBot] = useState<string | null>(null)
   useEffect(() => { void telegramBot().then(setBot) }, [])
   const on = sb ? { ...demoOn, telegram: !!bot } : demoOn
+  // chat distribution: the settings live in ROUTING, changed here in the handlers; the app hands out free chats right after
+  const { chats, addChat, routeNow } = useStore(), [, redraw] = useState(0)
+  const setRouting = (p: Partial<typeof ROUTING>) => { if (p.on) ROUTING.done.clear(); Object.assign(ROUTING, p); redraw(n => n + 1); routeNow() }
+  const testChat = () => { const c = CUSTOMERS.find(c => c.orders > 0 && !c.mergedInto && !chats.some(x => x.customerId === c.id)); if (!c) return toast(t('Every demo buyer already has a chat'))
+    const n = chats.filter(x => x.id.startsWith('rt')).length
+    addChat({ id: 'rt' + n, customerId: c.id, channel: (['instagram', 'telegram', 'viber'] as const)[n % 3], unread: 1, lang: 'en', stage: 'new', messages: [{ id: 'm0', from: 'them', text: 'Hi! Is this still in stock?', at: NOW }] })
+    if (!ROUTING.on) toast(t('Test request from {0} is in Chats without an owner: distribution is off', c.name)) }
   const [rules, setRulesState] = useState<boolean[]>(() => [...RULES_ON])   // a copy: the shared list is changed in place below
   const setRules = (f: (x: boolean[]) => boolean[]) => setRulesState(x => { const n = f(x); RULES_ON.splice(0, RULES_ON.length, ...n); return n })
   const [link, setLink] = useState<{ id: string; name: string; icon: ReactNode } | null>(null)
@@ -86,7 +93,22 @@ export default function Settings() {
         {tab === 'statuses' && <div style={{ maxWidth: 560 }}><h2>{t('Order statuses')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('Every order moves through these steps, top to bottom.')}</p>
           {STATUS_IDS.map(s => <div key={s} className="set-row"><GripVertical size={16} className="faint" /><Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge><span className="grow" /><button className="btn sm ghost" onClick={() => toast(t('Renaming opens in the full version'))}>{t('Rename')}</button></div>)}</div>}
         {tab === 'team' && <div style={{ maxWidth: 560 }}><div className="row between"><div><h2>{t('Team')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('One price for the whole team, no per-seat fee.')}</p></div><button className="btn" onClick={() => toast(t('Invite link copied'))}>{t('Invite a teammate')}</button></div>
-          {TEAM.map(m => <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="lg" /><div className="grow"><div style={{ fontWeight: 550 }}>{m.name}</div><div className="small muted">{m.name.split(' ')[0].toLowerCase()}@hearthloom.example</div></div><span className="tag">{t(m.role)}</span></div>)}</div>}
+          {TEAM.map(m => <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="lg" /><div className="grow"><div style={{ fontWeight: 550 }}>{m.name}</div><div className="small muted">{m.name.split(' ')[0].toLowerCase()}@hearthloom.example</div></div><span className="tag">{t(m.role)}</span></div>)}
+          <div style={{ marginTop: 26 }} data-testid="routing">
+            <div className="row between"><div><h3>{t('Chat distribution')}</h3><p className="small muted" style={{ marginTop: 4 }}>{t('A chat nobody owns goes to a manager on its own, so no request waits for someone to pick it up.')}</p></div>
+              <button className={'switch' + (ROUTING.on ? ' on' : '')} role="switch" aria-checked={ROUTING.on} aria-label={t('Chat distribution')} onClick={() => setRouting({ on: !ROUTING.on })} /></div>
+            {ROUTING.on && <div className="col" style={{ gap: 14, marginTop: 14 }}>
+              <div><Seg<RouteMode> value={ROUTING.mode} onChange={mode => setRouting({ mode })} options={[{ value: 'round', label: t('In turn') }, { value: 'load', label: t('To the least busy') }, { value: 'channel', label: t('By channel') }]} />
+                <p className="small muted" style={{ marginTop: 6 }}>{t(ROUTING.mode === 'round' ? 'Each new chat goes to the next manager in the list.' : ROUTING.mode === 'load' ? 'A new chat goes to the manager with the fewest open chats.' : 'A channel can have its own manager; the other channels are handed out in turn.')}</p></div>
+              <div><div className="small muted">{t('Who takes chats')}</div>
+                {MANAGERS.map(m => { const on = ROUTING.who.includes(m.id); return <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="sm" /><div className="grow"><span style={{ fontWeight: 550 }}>{m.name}</span> <span className="small muted">{openChats(m.id, chats)} {tn(openChats(m.id, chats), 'open chat', 'open chats')}</span></div>
+                  <button className={'switch' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label={m.name} onClick={() => on && ROUTING.who.length === 1 ? toast(t('At least one manager has to take chats')) : setRouting({ who: MANAGERS.map(x => x.id).filter(id => id === m.id ? !on : ROUTING.who.includes(id)) })} /></div> })}</div>
+              {ROUTING.mode === 'channel' && <div><div className="small muted">{t('Manager of a channel')}</div>
+                {CHANNEL_IDS.filter(c => kindOf(c) === 'social').map(c => <div key={c} className="set-row"><div className="grow"><Channel id={c} /></div>
+                  <select className="btn sm" style={{ paddingRight: 28 }} aria-label={CHANNELS[c].name} value={ROUTING.byChannel[c] ?? ''} onChange={e => setRouting({ byChannel: { ...ROUTING.byChannel, [c]: e.target.value || undefined } })}><option value="">{t('In turn')}</option>{MANAGERS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></div>)}</div>}
+            </div>}
+            <div className="row" style={{ marginTop: 14, flexWrap: 'wrap' }}><button className="btn" onClick={testChat}>{t('Send a test request')}</button><span className="small muted grow">{t('Demo: the test request is a made-up chat from a demo buyer. What was handed out is listed in Automations, “What ran”.')}</span></div>
+          </div></div>}
         {tab === 'rules' && <div style={{ maxWidth: 680 }}><h2>{t('Automations')}</h2><p className="muted" style={{ margin: '4px 0 12px' }}>{t('Describe a routine step in your own words. Mirta shows which past orders it would have touched before you switch it on.')}</p>
           <div className="rule-box" data-testid="rule-box">
             <textarea className="field" value={draft} onChange={e => { setDraft(e.target.value); setTested('') }} placeholder={examples[0]} aria-label={t('Describe a rule')} />

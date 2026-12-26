@@ -1,5 +1,5 @@
 // Automations that really run in the demo: a switched-on rule reacts to what happens to an order and leaves a line in the log. No React.
-import { AUTOMATIONS, NOW, STATUSES, STATUS_IDS, type Order, type OrderStatus } from './data.ts'
+import { AUTOMATIONS, NOW, STATUSES, STATUS_IDS, TEAM, customer, type Chat, type ChannelId, type Order, type OrderStatus } from './data.ts'
 
 /** The switches of the ready-made rules, in the order of AUTOMATIONS; kept while the app is open. */
 export const RULES_ON: boolean[] = AUTOMATIONS.map(r => r[3])
@@ -30,3 +30,23 @@ export function runCustom(o: Order): OrderStatus | undefined {
 }
 /** The buyer's third order (or a later one) earns the Repeat tag once. */
 export const earnsRepeat = (customerId: string, orders: Order[], tags: string[]) => !tags.includes('Repeat') && orders.filter(o => o.customerId === customerId).length >= 3
+
+// Chat distribution: a chat nobody owns goes to a manager on its own.
+export type RouteMode = 'round' | 'load' | 'channel'
+/** `who` takes chats, in this order; `byChannel` names one manager for a channel (mode 'channel'); `done` keeps chats already handed out, so a chat a person freed later stays free. */
+export const ROUTING = { on: false, mode: 'round' as RouteMode, who: ['m2', 'm3', 'm5'], byChannel: {} as Partial<Record<ChannelId, string>>, next: 0, done: new Set<string>() }
+/** Open chats of a manager: everything that is not won or lost. */
+export const openChats = (m: string, chats: Chat[]) => chats.filter(c => c.managerId === m && c.stage !== 'won' && c.stage !== 'lost').length
+/** Who gets each chat without an owner. In turn: the next in `who`. Least busy: fewest open chats, earlier in `who` on a tie. By channel: the manager of that channel, in turn when the channel has none. */
+export function routeChats(chats: Chat[], r = ROUTING): { id: string; to: string }[] {
+  const out: { id: string; to: string }[] = []
+  if (!r.on || !r.who.length) return out
+  const load = (m: string) => openChats(m, chats) + out.filter(x => x.to === m).length
+  for (const c of chats) { if (c.managerId || r.done.has(c.id)) continue
+    r.done.add(c.id)
+    const own = r.mode === 'channel' ? r.byChannel[c.channel] : undefined
+    const to = own ?? (r.mode === 'load' ? [...r.who].sort((a, b) => load(a) - load(b))[0] : r.who[r.next++ % r.who.length])
+    out.push({ id: c.id, to })
+    AUTO_LOG.unshift({ at: NOW, when: 'A chat without an owner', what: `Chat with ${customer(c.customerId).name} assigned to ${TEAM.find(m => m.id === to)?.name}` }) }
+  return out
+}

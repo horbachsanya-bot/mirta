@@ -50,6 +50,10 @@ export interface Store {
   sendMessage: (chatId: string, text: string, tr?: string) => void
   readChat: (chatId: string) => void
   patchChat: (chatId: string, patch: Partial<Chat>) => void
+  /** A new demo chat (the test request in Settings). */
+  addChat: (c: Chat) => void
+  /** Hand out chats without an owner now, by the rules in Settings. */
+  routeNow: () => void
   openChat: (chatId: string) => void
   openOrder: (id: string | null) => void
   newOrder: (customerId?: string, preset?: OrderPreset) => void

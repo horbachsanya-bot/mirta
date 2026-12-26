@@ -282,4 +282,20 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   for (const k of ['Order #{0} confirmed after payment', 'Automation: goods returned to stock', 'Automation: status changed to {0}', 'Runs in the demo']) ok(k in W, 'no Ukrainian for: ' + k)
 }
 
+// Chat distribution.
+{
+  const { routeChats, openChats } = await import('../src/automations.ts')
+  const { W } = await import('../src/i18n/uk-wave2.ts')
+  const mk = (id: string, managerId?: string, channel = 'instagram', stage = 'new') => ({ ...CHATS[0], id, managerId, channel, stage }) as typeof CHATS[0]
+  const cfg = (mode: 'round' | 'load' | 'channel', on = true) => ({ on, mode, who: ['m2', 'm3'], byChannel: { telegram: 'm5' } as Record<string, string>, next: 0, done: new Set<string>() })
+  const free = [mk('a'), mk('b'), mk('c'), mk('own', 'm1')]
+  ok(routeChats(free, cfg('round', false)).length === 0, 'distribution that is off hands out nothing')
+  const r = cfg('round'); ok(routeChats(free, r).map(x => x.to).join() === 'm2,m3,m2', 'in turn: managers alternate and an owned chat is left alone')
+  ok(routeChats(free, r).length === 0 && routeChats([...free, mk('d')], r)[0].to === 'm3', 'a chat is handed out once and the turn goes on')
+  const busy = [mk('x1', 'm2'), mk('x2', 'm2'), mk('x3', 'm2', 'instagram', 'won'), mk('y1', 'm3'), mk('n1'), mk('n2'), mk('n3')]
+  ok(openChats('m2', busy) === 2 && routeChats(busy, cfg('load')).map(x => x.to).join() === 'm3,m2,m3', 'least busy: closed chats do not count, new ones even the load out')
+  ok(routeChats([mk('t', undefined, 'telegram'), mk('i')], cfg('channel')).map(x => x.to).join() === 'm5,m2', 'by channel: the channel manager first, others in turn')
+  for (const k of ['Chat distribution', 'Chat with {0} assigned to {1}', 'A chat without an owner', 'To the least busy']) ok(k in W, 'no Ukrainian for: ' + k)
+}
+
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

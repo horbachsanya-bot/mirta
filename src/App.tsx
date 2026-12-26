@@ -17,7 +17,7 @@ import { ClinicToday, ClinicRequests, ClinicReminders, ClinicPatients } from './
 import ClinicSettings from './screens/ClinicSettings'
 import ClinicChats from './screens/ClinicChats'
 import { countImported } from './importer'
-import { fire, runCustom, earnsRepeat } from './automations'
+import { fire, runCustom, earnsRepeat, routeChats } from './automations'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
 type NavItem = { id: Route; label: string; icon: typeof LayoutGrid; group?: string }
@@ -64,6 +64,7 @@ export default function App() {
   // real chats from connected channels come first; they live in the database and are loaded again on every change
   const session = useSession()
   const [liveChats, setLiveChats] = useState<Chat[]>([])
+  const [routeTick, setRouteTick] = useState(0)
   useEffect(() => {
     if (!session) { setLiveChats([]); return }
     let on = true; const load = () => void loadLiveChats().then(l => { if (on) setLiveChats(l) })
@@ -99,6 +100,11 @@ export default function App() {
   }, [])
 
   const go = useCallback((r: Route) => { setRoute(r); setFocusChat(null); setMenu(false); try { history.replaceState(null, '', '#' + toHash(r)) } catch { /* sandboxed */ } }, [])
+
+  // chat distribution: runs when a chat appears and when the rules in Settings change
+  useEffect(() => { const a = routeChats(chats); a.forEach(x => store.patchChat(x.id, { managerId: x.to }))
+    if (a.length) setToast(a.length === 1 ? t('Chat with {0} assigned to {1}', customer(chats.find(c => c.id === a[0].id)!.customerId).name, TEAM.find(m => m.id === a[0].to)!.name) : t('Chats handed out: {0}', a.length))
+  }, [chats, routeTick])   // eslint-disable-line react-hooks/exhaustive-deps
 
   // sales chats sit in the pipeline next to the hand-made deals
   const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders) ?? []), ...deals], [chats, orders, deals])
@@ -202,6 +208,7 @@ export default function App() {
     readChat: id => { if (isLive(id)) { if (chats.find(c => c.id === id)?.unread) { setLive(id, c => ({ ...c, unread: 0 })); patchLiveChat(id, { unread: 0 }) } return }
       setChats(cs => cs.map(c => c.id === id && c.unread ? { ...c, unread: 0 } : c)) },
     // stage and owner of a live chat are saved; reminders, notes and lost reasons stay in memory for now
+    addChat: c => setChats(cs => [c, ...cs]), routeNow: () => setRouteTick(n => n + 1),
     patchChat: (id, patch) => { if (isLive(id)) { setLive(id, c => ({ ...c, ...patch })); if ('stage' in patch || 'managerId' in patch) patchLiveChat(id, { ...('stage' in patch ? { stage: patch.stage } : {}), ...('managerId' in patch ? { manager_id: patch.managerId ?? null } : {}) }); return }
       setChats(cs => cs.map(c => c.id === id ? { ...c, ...patch } : c)) },
     openChat: id => { go('chats'); setFocusChat(id) },
