@@ -378,6 +378,16 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(week.rows.length === 2 && week.exp === 30 && ads.rows.length === 1 && ads.inc === 0 && ads.exp === 30, 'the ledger narrows to a period, a kind and a category')
     ok([...d.EXPENSE_CATS, ...d.INCOME_CATS, 'Cash', 'Added by hand'].every((x: string) => L.t(x) !== x), 'ledger categories are translated')
   }
+  { // Promotions (src/stock.ts)
+    const k = await import('../src/stock.ts')
+    const now = 1000, pid = d.PRODUCTS[0].id, base = [{ id: 'x', productId: pid, pct: 20, from: 500, to: 1500 }]
+    ok(k.promoPrice(19.99, 15) === 16.99 && k.priceNow(base, { ...d.PRODUCTS[0], price: 50 }, now) === 40 && k.priceNow(base, { ...d.PRODUCTS[0], price: 50 }, 2000) === 50, 'a promo price holds only between its days')
+    ok(typeof k.addPromo(base, { productId: pid, pct: 10, from: 1400, to: 3000 }, now) === 'string' && typeof k.addPromo(base, { productId: pid, pct: 0, from: 2000, to: 3000 }, now) === 'string'
+      && typeof k.addPromo(base, { productId: pid, pct: 10, from: 3000, to: 2000 }, now) === 'string' && Array.isArray(k.addPromo(base, { productId: pid, pct: 10, from: 2000, to: 3000 }, now)), 'a promotion needs a sane discount, days in order and no overlap')
+    const ended = k.endPromo(base, 'x', now), soon = [{ ...base[0], from: 2000, to: 3000 }]
+    ok(k.promoState(ended[0], now) === 'over' && k.endPromo(soon, 'x', now).length === 0, 'ending a promotion stops it now, cancelling a planned one removes it')
+    ok(k.PROMOS.filter((x: never) => k.promoState(x) === 'on').length === 1 && k.PROMOS.every((x: { productId: string; pct: number }) => { const pr = d.PRODUCTS.find((y: { id: string }) => y.id === x.productId)!; return k.promoPrice(pr.price, x.pct) > pr.cost }), 'the demo has one running promotion and none sells below cost')
+  }
   const texts = [...w.TASKS.map((x: { title: string }) => x.title), ...w.SEQUENCES.flatMap((x: { name: string; goal: string; steps: [number, string][] }) => [x.name, x.goal, ...x.steps.map(y => y[1])]), ...w.CONTRACTS.map((x: { title: string }) => x.title), ...w.SERVICES.flatMap((x: { name: string; note: string; unit: string }) => [x.name, x.note, x.unit]), 'Tasks', 'Companies', 'Message sequences', 'Proposals', 'Contracts', 'Invoices', 'Forecast', 'Activity']
   ok(texts.every(x => L.t(x) !== x), 'texts of the new sections are translated: ' + texts.filter(x => L.t(x) === x).join('; '))
   L.setLocale('en')

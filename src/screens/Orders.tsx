@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { priceNow } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
@@ -157,10 +158,11 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
 }
 
 export function NewOrder({ customerId, preset, onClose }: { customerId?: string; preset?: OrderPreset; onClose: () => void }) {
-  const { addOrder, orders, openOrder, go, sendMessage, chats } = useStore()
+  const { addOrder, orders, openOrder, go, sendMessage, chats, promos } = useStore()
+  const priceOf = (id: string) => priceNow(promos, product(id))   // the promo price while a promotion is on
   const [cust, setCust] = useState(customerId ?? CUSTOMERS[0].id)
   const [chan, setChan] = useState<ChannelId>(chats.find(c => c.id === preset?.chatId)?.channel ?? (customerId ? customer(customerId).channel : 'instagram'))
-  const [items, setItems] = useState<OrderItem[]>(preset?.items ?? [{ productId: PRODUCTS[0].id, qty: 1, price: PRODUCTS[0].price }])
+  const [items, setItems] = useState<OrderItem[]>(preset?.items ?? [{ productId: PRODUCTS[0].id, qty: 1, price: priceOf(PRODUCTS[0].id) }])
   const [pay, setPay] = useState<PayStatus>('unpaid')
   const [note, setNote] = useState(preset?.note ?? '')
   const [recipient, setRecipient] = useState(customer(cust).name)
@@ -193,10 +195,10 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
         </div>
         <div><span className="label">{t('Items')}</span>
           <div className="col" style={{ gap: 8 }}>{items.map((it, n) => <div key={n} className="row">
-            <select className="btn grow" style={{ minWidth: 0 }} value={it.productId} aria-label={t('Product')} onChange={e => setItem(n, { productId: e.target.value, price: product(e.target.value).price })}>{PRODUCTS.map(p => <option key={p.id} value={p.id}>{t(p.name)} — {money(p.price)}</option>)}</select>
+            <select className="btn grow" style={{ minWidth: 0 }} value={it.productId} aria-label={t('Product')} onChange={e => setItem(n, { productId: e.target.value, price: priceOf(e.target.value) })}>{PRODUCTS.map(p => <option key={p.id} value={p.id}>{t(p.name)} — {money(priceOf(p.id))}{priceOf(p.id) < p.price ? ' (' + t('promo') + ')' : ''}</option>)}</select>
             <div className="seg"><button onClick={() => setItem(n, { qty: Math.max(1, it.qty - 1) })} aria-label={t('Less')}><Minus size={13} /></button><span className="num" style={{ width: 24, textAlign: 'center', lineHeight: '26px' }}>{it.qty}</span><button onClick={() => setItem(n, { qty: it.qty + 1 })} aria-label={t('More')}><Plus size={13} /></button></div>
             {items.length > 1 && <button className="btn ghost icon" onClick={() => setItems(l => l.filter((_, i) => i !== n))} aria-label={t('Remove item')}><Trash2 size={15} /></button>}</div>)}</div>
-          <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setItems(l => [...l, { productId: PRODUCTS[l.length % PRODUCTS.length].id, qty: 1, price: PRODUCTS[l.length % PRODUCTS.length].price }])}><Plus size={14} />{t('Add another item')}</button></div>
+          <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setItems(l => [...l, { productId: PRODUCTS[l.length % PRODUCTS.length].id, qty: 1, price: priceOf(PRODUCTS[l.length % PRODUCTS.length].id) }])}><Plus size={14} />{t('Add another item')}</button></div>
         <div><span className="label">{t('Delivery')}</span>
           <div className="col" style={{ gap: 8 }}>
             <div className="row"><label className="field grow"><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} placeholder={t('Recipient')} /></label><label className="field grow"><input value={phone} onChange={e => setPhone(e.target.value)} aria-label={t('Phone')} placeholder={t('Phone')} /></label></div>

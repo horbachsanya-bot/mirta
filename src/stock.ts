@@ -60,3 +60,29 @@ export const COUNTS: StockCount[] = [
   { id: 'sc2', num: 2, at: NOW - 6 * DAY, wh: 'shop', lines: [{ productId: P(0), was: 9, counted: 8 }, { productId: P(3), was: 2, counted: 2 }, { productId: P(6), was: 11, counted: 11 }], by: 'Aiko Tanaka' },
   { id: 'sc1', num: 1, at: NOW - 30 * DAY, wh: MAIN, lines: [{ productId: P(2), was: 64, counted: 66 }, { productId: P(4), was: 30, counted: 27 }, { productId: P(7), was: 18, counted: 18 }], by: 'Leon Fischer' },
 ]
+
+// Promotions: a discount on one product between two days. Demo only: the price goes into new orders made by hand; shops and marketplaces are not told.
+export interface Promo { id: string; productId: string; pct: number; from: number; to: number }
+export type PromoState = 'on' | 'soon' | 'over'
+export const promoState = (p: Promo, now = NOW): PromoState => now < p.from ? 'soon' : now > p.to ? 'over' : 'on'
+export const promoFor = (promos: Promo[], productId: string, now = NOW) => promos.find(p => p.productId === productId && promoState(p, now) === 'on')
+export const promoPrice = (price: number, pct: number) => Math.round(price * (100 - pct)) / 100
+/** The price to put into a new order: the promo price while a promotion is on. */
+export const priceNow = (promos: Promo[], p: Product, now = NOW) => { const pr = promoFor(promos, p.id, now); return pr ? promoPrice(p.price, pr.pct) : p.price }
+/** Returns the new list, or the reason as text when the promotion cannot be started. */
+export function addPromo(promos: Promo[], x: Omit<Promo, 'id'>, now = NOW): Promo[] | string {
+  if (!x.productId) return 'Pick a product'
+  if (!Number.isInteger(x.pct) || x.pct < 1 || x.pct > 90) return 'The discount is a whole number from 1 to 90'
+  if (!(x.to > x.from)) return 'The last day is before the first one'
+  if (x.to < now) return 'These days have already passed'
+  if (promos.some(p => p.productId === x.productId && promoState(p, now) !== 'over' && p.from <= x.to && x.from <= p.to)) return 'This product already has a promotion on these days'
+  return [{ ...x, id: 'pr' + (promos.length + 1) }, ...promos]
+}
+/** A running promotion ends now and stays in the list; one that has not started is removed. */
+export const endPromo = (promos: Promo[], id: string, now = NOW) => promos.flatMap(p => p.id !== id ? [p] : promoState(p, now) === 'on' ? [{ ...p, to: now - 1 }] : promoState(p, now) === 'soon' ? [] : [p])
+const day0 = (at: number) => new Date(at).setHours(0, 0, 0, 0)
+export const PROMOS: Promo[] = [
+  { id: 'pr3', productId: P(5), pct: 20, from: day0(NOW + 5 * DAY), to: day0(NOW + 12 * DAY) + DAY - 1 },
+  { id: 'pr2', productId: P(2), pct: 15, from: day0(NOW - 3 * DAY), to: day0(NOW + 4 * DAY) + DAY - 1 },
+  { id: 'pr1', productId: P(8), pct: 10, from: day0(NOW - 20 * DAY), to: day0(NOW - 13 * DAY) + DAY - 1 },
+]

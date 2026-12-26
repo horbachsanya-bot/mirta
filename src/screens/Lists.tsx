@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { priceNow } from '../stock'
 import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload } from 'lucide-react'
 import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
@@ -88,7 +89,8 @@ function DupCard({ g, onMerge, onSkip }: { g: DupGroup; onMerge: (keepId: string
 }
 
 export function Products() {
-  const { listings } = useStore()
+  const { listings, promos } = useStore()
+  const price = (p: Product) => { const now = priceNow(promos, p); return now < p.price ? <><s className="faint small">{money(p.price)}</s> <span style={{ color: 'var(--tone-red)' }} title={t('Promo price')}>{money(now, 2)}</span></> : money(p.price) }
   const [openId, setOpenId] = useState<string | null>(null); const [adding, setAdding] = useState(false); const [attn, setAttn] = useState(false)
   const [buffers, setBuffers] = useState<Record<string, number>>({})
   const [buying, setBuying] = useState(false)
@@ -119,11 +121,11 @@ export function Products() {
         {view === 'list' ? <>
           <table className="table"><thead><tr>{sort.th('name', t('Product'))}{sort.th('sku', t('SKU'))}{sort.th('cat', t('Category'))}{sort.th('price', t('Price'), true)}{sort.th('margin', t('Margin'), true)}{sort.th('stock', t('Stock'), false, { width: 200 })}{sort.th('reserved', t('Reserved'), true)}{sort.th('sold', t('Sold, 30 days'), true)}<th>{t('Stock and shops')}</th></tr></thead>
             <tbody>{list.map(p => <Fragment key={p.id}><tr onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><td><span className="row">{openId === p.id ? <ChevronDown size={15} className="faint" /> : <ChevronRight size={15} className="faint" />}<Thumb name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{t(p.name)}</b></span></td><td className="muted num">{p.sku}</td><td className="muted">{t(p.category)}</td>
-              <td className="num right">{money(p.price)}</td><td className="num right muted">{Math.round((1 - p.cost / p.price) * 100)}%</td>
+              <td className="num right" style={{ whiteSpace: 'nowrap' }}>{price(p)}</td><td className="num right muted">{Math.round((1 - p.cost / priceNow(promos, p)) * 100)}%</td>
               <td><span className="row"><span className="bar grow"><i style={{ width: Math.min(100, p.stock / 2.4) + '%', background: avail(p) < 8 ? 'var(--tone-amber)' : 'var(--accent)' }} /></span><span className="num" style={{ width: 30, textAlign: 'right' }}>{p.stock}</span></span></td>
               <td className="num right muted">{p.reserved}</td><td className="num right">{p.sold30}</td><td><span className="row gap6">{stockBadge(p)}{shops(p)}</span></td></tr>
               {openId === p.id && <tr className="expand"><td colSpan={9}><div className="col" style={{ gap: 18, width: 0, minWidth: '100%' }}><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></td></tr>}</Fragment>)}</tbody></table>
-          <div className="mlist">{list.map(p => <Fragment key={p.id}><button className="mrow" onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><Thumb name={p.name} hue={p.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{t(p.name)}</b><b className="num">{money(p.price)}</b></span><span className="row between small muted"><span className="num">{p.sku}, {p.stock} {t('pcs')}</span><span className="row gap6">{stockBadge(p)}{shops(p)}</span></span></span></button>
+          <div className="mlist">{list.map(p => <Fragment key={p.id}><button className="mrow" onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><Thumb name={p.name} hue={p.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{t(p.name)}</b><b className="num" style={{ whiteSpace: 'nowrap' }}>{price(p)}</b></span><span className="row between small muted"><span className="num">{p.sku}, {p.stock} {t('pcs')}</span><span className="row gap6">{stockBadge(p)}{shops(p)}</span></span></span></button>
             {openId === p.id && <div className="mrow expand"><div className="col" style={{ gap: 18, width: '100%' }}><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></div>}</Fragment>)}</div>
         </> : <div className="pgrid">{list.map(p => <article key={p.id} className="card" style={{ padding: 10 }}><Thumb name={p.name} hue={p.hue} size="lg" /><div style={{ padding: '10px 4px 4px' }}><b style={{ fontWeight: 550 }} className="ellipsis" title={t(p.name)}>{t(p.name)}</b><div className="row between" style={{ marginTop: 6 }}><span className="num" style={{ fontWeight: 600 }}>{money(p.price)}</span><span className="small muted num">{p.stock} {t('pcs')}</span></div><div style={{ marginTop: 8 }}>{stockBadge(p)}</div></div></article>)}</div>}
         {adding && <AddProducts onClose={() => setAdding(false)} />}

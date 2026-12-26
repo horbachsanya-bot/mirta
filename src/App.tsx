@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
-import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Boxes, Warehouse, ClipboardCheck, ArrowLeftRight, Activity as Pulse } from 'lucide-react'
+import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Boxes, Warehouse, ClipboardCheck, ArrowLeftRight, Percent, Activity as Pulse } from 'lucide-react'
 import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
@@ -19,8 +19,8 @@ import ClinicChats from './screens/ClinicChats'
 import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
-import { Stock, Warehouses, Stocktake, Transfers } from './screens/Catalog'
-import { splitStock, moveStock, applyCount, TRANSFERS, COUNTS } from './stock'
+import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
+import { splitStock, moveStock, applyCount, addPromo, endPromo, TRANSFERS, COUNTS, PROMOS } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -40,6 +40,7 @@ const SHOP_NAV: NavItem[] = [
   { id: 'warehouses', label: 'Warehouses', icon: Warehouse },
   { id: 'stocktake', label: 'Stock-taking', icon: ClipboardCheck },
   { id: 'transfers', label: 'Transfers', icon: ArrowLeftRight },
+  { id: 'promos', label: 'Promotions', icon: Percent },
   { id: 'proposals', label: 'Proposals', icon: FileText, group: 'Documents' },
   { id: 'contracts', label: 'Contracts', icon: FileSignature },
   { id: 'invoices', label: 'Invoices', icon: Receipt },
@@ -58,7 +59,7 @@ const CLINIC_NAV: NavItem[] = [
   { id: 'c-reminders', label: 'Reminders', icon: AlarmClock },
   { id: 'c-patients', label: 'Patients', icon: Users },
 ]
-const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products', stock: 'Stock levels', warehouses: 'Warehouses', stocktake: 'Stock-taking', transfers: 'Transfers', finance: 'Money', analytics: 'Analytics', settings: 'Settings', tasks: 'Tasks', calendar: 'Calendar', companies: 'Companies', sequences: 'Message sequences', proposals: 'Proposals', contracts: 'Contracts', invoices: 'Invoices', payments: 'Payments', services: 'Services', forecast: 'Forecast', activity: 'Activity', 'c-home': 'Today', 'c-chats': 'Messages', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
+const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products', stock: 'Stock levels', warehouses: 'Warehouses', stocktake: 'Stock-taking', transfers: 'Transfers', promos: 'Promotions', finance: 'Money', analytics: 'Analytics', settings: 'Settings', tasks: 'Tasks', calendar: 'Calendar', companies: 'Companies', sequences: 'Message sequences', proposals: 'Proposals', contracts: 'Contracts', invoices: 'Invoices', payments: 'Payments', services: 'Services', forecast: 'Forecast', activity: 'Activity', 'c-home': 'Today', 'c-chats': 'Messages', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
 
 function readTheme(): 'dark' | 'light' {
   // the key changed with the new look, so the light theme is what everyone sees first
@@ -76,7 +77,7 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = locale }, [locale])
   const [route, setRoute] = useState<Route>(initialRoute)
   const [tasks, setTasks] = useState(TASKS)
-  const [extra, setExtra] = useState(() => splitStock(PRODUCTS)), [transfers, setTransfers] = useState(TRANSFERS), [stockCounts, setStockCounts] = useState(COUNTS)
+  const [extra, setExtra] = useState(() => splitStock(PRODUCTS)), [transfers, setTransfers] = useState(TRANSFERS), [stockCounts, setStockCounts] = useState(COUNTS), [promos, setPromos] = useState(PROMOS)
   // the bell: what was read lives while the app is open, the switches are kept in the browser
   const [bell, setBell] = useState(false), [bellSetup, setBellSetup] = useState(false), [seen, setSeen] = useState<string[]>([])
   const [muted, setMuted] = useState<NoteKind[]>(() => { try { return JSON.parse(localStorage.getItem('mirta-notify-off') || '[]') } catch { return [] } })
@@ -243,14 +244,16 @@ export default function App() {
       setChats(cs => cs.map(c => c.id === id ? { ...c, ...patch } : c)) },
     openChat: id => { go('chats'); setFocusChat(id) },
     openOrder: setOpenId,
-    extra, transfers, stockCounts,
+    extra, transfers, stockCounts, promos,
+    addPromo: x => { const r = addPromo(promos, x); if (typeof r === 'string') return r; setPromos(r); return null },
+    endPromo: id => setPromos(l => endPromo(l, id)),
     moveStock: (from, to, lines) => { const r = moveStock(PRODUCTS, extra, from, to, lines); if (typeof r === 'string') return r
       setExtra(r); setTransfers(l => [{ id: 'tr' + (l.length + 1), num: l.length + 1, at: NOW, from, to, lines, by: ME.name }, ...l]); return null },
     countStock: (wh, lines) => { setExtra(applyCount(PRODUCTS, extra, wh, lines)); setStockCounts(l => [{ id: 'sc' + (l.length + 1), num: l.length + 1, at: NOW, wh, lines, by: ME.name }, ...l]) },
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
     }
     return store
-  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go, tasks, extra, transfers, stockCounts])
+  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go, tasks, extra, transfers, stockCounts, promos])
 
   const counts: Partial<Record<Route, number>> = {
     orders: orders.filter(o => o.status === 'new').length,
@@ -272,7 +275,7 @@ export default function App() {
   const mute = (k: NoteKind) => setMuted(m => { const next = m.includes(k) ? m.filter(x => x !== k) : [...m, k]; try { localStorage.setItem('mirta-notify-off', JSON.stringify(next)) } catch { /* storage may be blocked */ } return next })
   const visit = clinic.visits.find(v => v.id === clinic.openVisit)
   const open = openId ? orders.find(o => o.id === openId) : null
-  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, tasks: Tasks, calendar: Calendar, companies: Companies, sequences: Sequences, proposals: Proposals, contracts: Contracts, invoices: Invoices, payments: Payments, services: Services, forecast: Forecast, activity: Activity, stock: Stock, warehouses: Warehouses, stocktake: Stocktake, transfers: Transfers, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
+  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, tasks: Tasks, calendar: Calendar, companies: Companies, sequences: Sequences, proposals: Proposals, contracts: Contracts, invoices: Invoices, payments: Payments, services: Services, forecast: Forecast, activity: Activity, stock: Stock, warehouses: Warehouses, stocktake: Stocktake, transfers: Transfers, promos: Promos, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
 
   return (
     <LookCtx.Provider value={look}><StoreCtx.Provider value={store}><ClinicCtx.Provider value={clinic}>
