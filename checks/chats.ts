@@ -351,6 +351,26 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const g = w.notifications([], two as never, [], []).filter((n: { kind: string }) => n.kind === 'chat')
   ok(g.length === 1 && g[0].args[0] === '2' && g[0].since === NOW - 2 * 3600e3 && g[0].late && g[0].open.route === 'chats', 'several waiting buyers are one line with the longest wait')
   ok(d.sortBy([3, 1, 2], (x: number) => x).join() === '1,2,3' && d.sortBy([3, 1, 2], (x: number) => x, -1).join() === '3,2,1' && d.sortBy(['б', 'я', 'а'], (x: string) => x, 1, 'uk').join() === 'а,б,я', 'a column sorts numbers by value and text by the alphabet, both ways')
+  { // Catalog: warehouses (src/stock.ts)
+    const k = await import('../src/stock.ts')
+    const ps = [{ id: 'a', stock: 10, cost: 2 }, { id: 'b', stock: 5, cost: 1 }] as never[]
+    const sum = (e: never, id: string) => k.WAREHOUSES.reduce((n: number, x: { id: string }) => n + k.qtyAt((ps as { id: string }[]).find(p => p.id === id) as never, x.id, e), 0)
+    const ex = k.splitStock(d.PRODUCTS)
+    ok(d.PRODUCTS.every((p: never) => k.WAREHOUSES.reduce((n: number, x: { id: string }) => n + k.qtyAt(p, x.id, ex), 0) === (p as { stock: number }).stock && k.qtyAt(p, k.MAIN, ex) >= 0), 'stock of every product is split between warehouses without loss')
+    const m1 = k.moveStock(ps, {}, k.MAIN, 'shop', [{ productId: 'a', qty: 4 }]) as never
+    ok(typeof m1 !== 'string' && k.qtyAt(ps[0], k.MAIN, m1) === 6 && k.qtyAt(ps[0], 'shop', m1) === 4 && sum(m1, 'a') === 10, 'a transfer moves units and keeps the total')
+    const m2 = k.moveStock(ps, m1, 'shop', 'ff', [{ productId: 'a', qty: 1 }]) as never
+    ok(k.qtyAt(ps[0], 'shop', m2) === 3 && k.qtyAt(ps[0], 'ff', m2) === 1 && k.qtyAt(ps[0], k.MAIN, m2) === 6, 'a transfer between two side warehouses does not touch the main one')
+    ok(typeof k.moveStock(ps, m1, 'shop', k.MAIN, [{ productId: 'a', qty: 5 }]) === 'string' && typeof k.moveStock(ps, m1, 'shop', 'shop', [{ productId: 'a', qty: 1 }]) === 'string' && typeof k.moveStock(ps, m1, k.MAIN, 'shop', [{ productId: 'a', qty: 1.5 }]) === 'string', 'a transfer refuses more than there is, the same warehouse and a part of a unit')
+    const c1 = k.applyCount(ps, m1, 'shop', [{ productId: 'a', was: 4, counted: 3 }]) as never
+    ok(k.qtyAt(ps[0], 'shop', c1) === 3 && k.qtyAt(ps[0], k.MAIN, c1) === 6 && (ps[0] as { stock: number }).stock === 9, 'a count in a side warehouse changes it and the total, not the main one')
+    const c2 = k.applyCount(ps, c1, k.MAIN, [{ productId: 'b', was: 5, counted: 7 }]) as never
+    ok(k.qtyAt(ps[1], k.MAIN, c2) === 7 && (ps[1] as { stock: number }).stock === 7, 'a count in the main warehouse changes the total')
+    const st = k.whStats('shop', ps, c2)
+    ok(st.skus === 1 && st.units === 3 && st.value === 6 && k.countDiff([{ productId: 'a', was: 4, counted: 3 }, { productId: 'b', was: 5, counted: 7 }]).net === 1, 'a warehouse counts its products, units and value; a count shows the net difference')
+    const tx = [...k.WAREHOUSES.flatMap((x: { name: string; city: string; note: string }) => [x.name, x.city, x.note]), 'Stock levels', 'Warehouses', 'Stock-taking', 'Transfers', 'Not enough units in that warehouse']
+    ok(tx.every(x => L.t(x) !== x), 'catalog texts are translated: ' + tx.filter(x => L.t(x) === x).join('; '))
+  }
   const texts = [...w.TASKS.map((x: { title: string }) => x.title), ...w.SEQUENCES.flatMap((x: { name: string; goal: string; steps: [number, string][] }) => [x.name, x.goal, ...x.steps.map(y => y[1])]), ...w.CONTRACTS.map((x: { title: string }) => x.title), ...w.SERVICES.flatMap((x: { name: string; note: string; unit: string }) => [x.name, x.note, x.unit]), 'Tasks', 'Companies', 'Message sequences', 'Proposals', 'Contracts', 'Invoices', 'Forecast', 'Activity']
   ok(texts.every(x => L.t(x) !== x), 'texts of the new sections are translated: ' + texts.filter(x => L.t(x) === x).join('; '))
   L.setLocale('en')

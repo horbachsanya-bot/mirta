@@ -1,0 +1,62 @@
+// Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
+// Demo only: three fixed warehouses, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
+import { PRODUCTS, NOW, DAY, type Product } from './data.ts'
+
+export interface Warehouse { id: string; name: string; city: string; note: string }
+export const MAIN = 'main'
+export const WAREHOUSES: Warehouse[] = [
+  { id: MAIN, name: 'Main warehouse', city: 'Kyiv', note: 'Orders are packed and shipped from here' },
+  { id: 'shop', name: 'Showroom', city: 'Lviv', note: 'Goods on the shelves for walk-in buyers' },
+  { id: 'ff', name: 'Fulfilment partner', city: 'Warsaw', note: 'Stock for marketplace orders in the EU' },
+]
+
+/** Units outside the main warehouse: product id, warehouse id, units. The main warehouse holds the rest of `product.stock`, so the total cannot drift and a new product starts in the main one. */
+export type Extra = Record<string, Record<string, number>>
+export const splitStock = (products: Product[]): Extra => Object.fromEntries(products.map((p, i) => [p.id, { shop: i % 3 === 0 ? Math.floor(p.stock * 0.2) : 0, ff: i % 4 === 1 ? Math.floor(p.stock * 0.15) : 0 }]))
+export const qtyAt = (p: Product, wh: string, extra: Extra): number => { const e = extra[p.id] ?? {}; return wh === MAIN ? p.stock - Object.values(e).reduce((s, n) => s + n, 0) : e[wh] ?? 0 }
+export const whStats = (wh: string, products: Product[], extra: Extra) => products.reduce((s, p) => { const n = qtyAt(p, wh, extra); return n > 0 ? { skus: s.skus + 1, units: s.units + n, value: s.value + n * p.cost } : s }, { skus: 0, units: 0, value: 0 })
+
+export interface Line { productId: string; qty: number }
+/** Moves units between two warehouses: the new map, or the reason it cannot be done. A product's total does not change. */
+export function moveStock(products: Product[], extra: Extra, from: string, to: string, lines: Line[]): Extra | string {
+  if (from === to) return 'Pick two different warehouses'
+  const next = { ...extra }
+  for (const l of lines) {
+    const p = products.find(x => x.id === l.productId)
+    if (!p || !Number.isInteger(l.qty) || l.qty <= 0) return 'Enter a whole number of units'
+    if (l.qty > qtyAt(p, from, next)) return 'Not enough units in that warehouse'
+    const e = { ...next[p.id] }
+    if (from !== MAIN) e[from] = (e[from] ?? 0) - l.qty
+    if (to !== MAIN) e[to] = (e[to] ?? 0) + l.qty
+    next[p.id] = e
+  }
+  return next
+}
+
+export interface CountLine { productId: string; was: number; counted: number }
+/** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */
+export function applyCount(products: Product[], extra: Extra, wh: string, lines: CountLine[]): Extra {
+  const next = { ...extra }
+  for (const l of lines) {
+    const p = products.find(x => x.id === l.productId)
+    if (!p || !Number.isInteger(l.counted) || l.counted < 0) continue
+    p.stock += l.counted - qtyAt(p, wh, next)
+    if (wh !== MAIN) next[p.id] = { ...next[p.id], [wh]: l.counted }
+  }
+  return next
+}
+export const countDiff = (lines: CountLine[]) => ({ changed: lines.filter(l => l.counted !== l.was).length, net: lines.reduce((s, l) => s + l.counted - l.was, 0) })
+
+export interface Transfer { id: string; num: number; at: number; from: string; to: string; lines: Line[]; by: string }
+export interface StockCount { id: string; num: number; at: number; wh: string; lines: CountLine[]; by: string }
+const P = (i: number) => PRODUCTS[i].id
+// history before the demo starts: already inside the numbers above
+export const TRANSFERS: Transfer[] = [
+  { id: 'tr3', num: 3, at: NOW - 2 * DAY, from: MAIN, to: 'shop', lines: [{ productId: P(0), qty: 6 }, { productId: P(6), qty: 4 }], by: 'Leon Fischer' },
+  { id: 'tr2', num: 2, at: NOW - 9 * DAY, from: MAIN, to: 'ff', lines: [{ productId: P(1), qty: 20 }, { productId: P(5), qty: 12 }], by: 'Leon Fischer' },
+  { id: 'tr1', num: 1, at: NOW - 16 * DAY, from: 'shop', to: MAIN, lines: [{ productId: P(3), qty: 3 }], by: 'Dana Whitlock' },
+]
+export const COUNTS: StockCount[] = [
+  { id: 'sc2', num: 2, at: NOW - 6 * DAY, wh: 'shop', lines: [{ productId: P(0), was: 9, counted: 8 }, { productId: P(3), was: 2, counted: 2 }, { productId: P(6), was: 11, counted: 11 }], by: 'Aiko Tanaka' },
+  { id: 'sc1', num: 1, at: NOW - 30 * DAY, wh: MAIN, lines: [{ productId: P(2), was: 64, counted: 66 }, { productId: P(4), was: 30, counted: 27 }, { productId: P(7), was: 18, counted: 18 }], by: 'Leon Fischer' },
+]

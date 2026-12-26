@@ -1,0 +1,102 @@
+// Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
+import { useState } from 'react'
+import { ArrowRight, ArrowLeftRight, ClipboardCheck } from 'lucide-react'
+import { t } from '../i18n'
+import { PRODUCTS, money, dayLabel, clock, type Product } from '../data'
+import { useStore, Badge } from '../ui'
+import { WAREHOUSES, MAIN, qtyAt, whStats, countDiff, type Warehouse, type Transfer, type StockCount } from '../stock'
+import { Rows, Page, Body, Find, Demo, has } from './Work'
+
+const wh = (id: string) => WAREHOUSES.find(w => w.id === id)!
+const prod = (id: string) => PRODUCTS.find(p => p.id === id)
+const goods = (lines: { productId: string; qty?: number }[]) => lines.map(l => t(prod(l.productId)?.name ?? '') + (l.qty ? ' × ' + l.qty : '')).join(', ')
+const when = (at: number) => <span className="muted num">{dayLabel(at)}, {clock(at)}</span>
+const Name = ({ p }: { p: Product }) => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(p.name)}</span><span className="small muted num">{p.sku}</span></span>
+const WhSelect = ({ v, set, label, all }: { v: string; set: (s: string) => void; label: string; all?: boolean }) =>
+  <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t(label)}>{all && <option value="">{t('All warehouses')}</option>}{WAREHOUSES.map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
+
+export function Stock() {
+  const { extra } = useStore(), [q, setQ] = useState(''), [w, setW] = useState(''), [low, setLow] = useState(false)
+  const free = (p: Product) => p.stock - p.reserved
+  const shown = WAREHOUSES.filter(x => !w || x.id === w)
+  const list = PRODUCTS.filter(p => has(t(p.name) + p.name + p.sku, q) && (!low || free(p) < 8) && (!w || qtyAt(p, w, extra) > 0))
+  const units = list.reduce((s, p) => s + shown.reduce((a, x) => a + qtyAt(p, x.id, extra), 0), 0)
+  return <Page><div className="toolbar"><Find q={q} set={setQ} hint="Product name or SKU" /><WhSelect v={w} set={setW} label="Warehouse" all />
+    <button className="btn" onClick={() => setLow(v => !v)} aria-pressed={low}><span className={'switch' + (low ? ' on' : '')} style={{ transform: 'scale(.8)' }} />{t('Low stock only')}</button>
+    <span className="grow" /><span className="small muted num only-d">{t('{0} units, {1} products', units, list.length)}</span></div>
+    <Body><Rows<Product> rows={list} id={p => p.id} none="No product matches" cols={[
+      { h: 'Product', c: p => <Name p={p} />, s: p => t(p.name) },
+      ...shown.map(x => ({ h: x.name, right: true, lab: true, c: (p: Product) => qtyAt(p, x.id, extra) || <span className="faint">0</span>, s: (p: Product) => qtyAt(p, x.id, extra) })),
+      { h: 'In all warehouses', right: true, lab: true, c: p => <b style={{ fontWeight: 550 }}>{p.stock}</b>, s: p => p.stock },
+      { h: 'Reserved', right: true, lab: true, c: p => p.reserved, s: p => p.reserved },
+      { h: 'Free to sell', right: true, c: p => free(p) <= 0 ? <Badge tone="red" dot={false}>{free(p)}</Badge> : free(p) < 8 ? <Badge tone="amber" dot={false}>{free(p)}</Badge> : free(p), s: free },
+    ]} /></Body></Page>
+}
+
+export function Warehouses() {
+  const { extra, go } = useStore()
+  const rows = WAREHOUSES.map(w => ({ w, s: whStats(w.id, PRODUCTS, extra) }))
+  return <Page><div className="toolbar"><Demo>Demo: three fixed warehouses, a new one cannot be added yet.</Demo><span className="grow" />
+    <button className="btn" onClick={() => go('stocktake')}><ClipboardCheck size={15} />{t('Count the stock')}</button>
+    <button className="btn primary" onClick={() => go('transfers')}><ArrowLeftRight size={15} />{t('Move goods')}</button></div>
+    <Body><Rows<{ w: Warehouse; s: ReturnType<typeof whStats> }> rows={rows} id={r => r.w.id} none="No warehouses yet" cols={[
+      { h: 'Warehouse', c: r => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(r.w.name)}{r.w.id === MAIN && <span style={{ marginLeft: 8 }}><Badge tone="blue" dot={false}>{t('Ships orders')}</Badge></span>}</span><span className="small muted">{t(r.w.note)}</span></span>, s: r => t(r.w.name) },
+      { h: 'City', c: r => <span className="muted">{t(r.w.city)}</span>, s: r => t(r.w.city) },
+      { h: 'Products', right: true, lab: true, c: r => r.s.skus, s: r => r.s.skus },
+      { h: 'Units', right: true, lab: true, c: r => r.s.units, s: r => r.s.units },
+      { h: 'Value at cost', right: true, c: r => <b style={{ fontWeight: 550 }}>{money(r.s.value)}</b>, s: r => r.s.value },
+    ]} /></Body></Page>
+}
+
+export function Transfers() {
+  const { extra, transfers, moveStock, toast } = useStore()
+  const [from, setFrom] = useState(MAIN), [to, setTo] = useState('shop'), [pid, setPid] = useState(''), [qty, setQty] = useState('')
+  const p = prod(pid), there = PRODUCTS.filter(x => qtyAt(x, from, extra) > 0)
+  const move = () => { const err = moveStock(from, to, [{ productId: pid, qty: Number(qty) }]); if (err) return toast(t(err))
+    toast(t('Moved to {0}: {1}', t(wh(to).name), t(p!.name) + ' × ' + qty)); setPid(''); setQty('') }
+  return <Page><div className="toolbar"><WhSelect v={from} set={v => { setFrom(v); setPid('') }} label="From warehouse" /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
+    <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, from, extra)})</option>)}</select>
+    <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && pid && qty && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
+    <button className="btn primary" onClick={move} disabled={!pid || !qty}><ArrowLeftRight size={15} />{t('Move the goods')}</button>
+    <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>
+    <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[
+      { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },
+      { h: 'Date', c: x => when(x.at), s: x => x.at },
+      { h: 'Route', c: x => <span className="row gap6">{t(wh(x.from).name)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}</span>, s: x => t(wh(x.from).name) },
+      { h: 'Goods', c: x => <span className="muted">{goods(x.lines)}</span> },
+      { h: 'Moved by', c: x => <span className="muted">{x.by}</span>, s: x => x.by },
+      { h: 'Units', right: true, c: x => <b style={{ fontWeight: 550 }}>{x.lines.reduce((s, l) => s + l.qty, 0)}</b>, s: x => x.lines.reduce((s, l) => s + l.qty, 0) },
+    ]} /></Body></Page>
+}
+
+export function Stocktake() {
+  const { extra, stockCounts, countStock, toast } = useStore()
+  const [w, setW] = useState(MAIN), [draft, setDraft] = useState<Record<string, string> | null>(null), [q, setQ] = useState('')
+  // shortcut: only products the records show in this warehouse, upgrade when a count must find goods that are not on the books
+  const lines = PRODUCTS.filter(p => qtyAt(p, w, extra) > 0)
+  const was = (p: Product) => qtyAt(p, w, extra), val = (p: Product) => draft?.[p.id] ?? String(was(p))
+  const num = (p: Product) => { const n = Number(val(p)); return val(p).trim() !== '' && Number.isInteger(n) && n >= 0 ? n : null }
+  const differ = lines.filter(p => num(p) !== null && num(p) !== was(p)).length, bad = lines.some(p => num(p) === null)
+  const save = () => { countStock(w, lines.map(p => ({ productId: p.id, was: was(p), counted: num(p)! }))); toast(t('Count saved, lines changed: {0}', differ)); setDraft(null); setQ('') }
+  const diff = (n: number) => n === 0 ? <span className="faint">0</span> : <Badge tone={n > 0 ? 'green' : 'red'} dot={false}>{(n > 0 ? '+' : '−') + Math.abs(n)}</Badge>
+  if (draft) return <Page><div className="toolbar"><b style={{ fontWeight: 550 }}>{t('Counting: {0}', t(wh(w).name))}</b><Find q={q} set={setQ} hint="Product name or SKU" /><span className="grow" />
+    <span className="small muted num">{bad ? t('Enter whole numbers, zero or more') : t('Lines that differ: {0}', differ)}</span>
+    <button className="btn" onClick={() => { setDraft(null); setQ('') }}>{t('Cancel')}</button><button className="btn primary" onClick={save} disabled={bad}>{t('Save the count')}</button></div>
+    <Body><Rows<Product> rows={lines.filter(p => has(t(p.name) + p.name + p.sku, q))} id={p => p.id} none="No product matches" cols={[
+      { h: 'Product', c: p => <Name p={p} />, s: p => t(p.name) },
+      { h: 'By the records', right: true, lab: true, c: was, s: was },
+      { h: 'Counted now', right: true, c: p => <label className="field" style={{ width: 96, marginLeft: 'auto', borderColor: num(p) === null ? 'var(--tone-red)' : undefined }}><input type="number" min={0} value={val(p)} onChange={e => setDraft(d => ({ ...d, [p.id]: e.target.value }))} aria-label={t('Counted: {0}', t(p.name))} style={{ textAlign: 'right' }} /></label> },
+      { h: 'Difference', right: true, c: p => num(p) === null ? '' : diff(num(p)! - was(p)), s: p => (num(p) ?? was(p)) - was(p) },
+    ]} /></Body></Page>
+  return <Page><div className="toolbar"><WhSelect v={w} set={setW} label="Warehouse" /><button className="btn primary" onClick={() => setDraft({})} disabled={!lines.length}><ClipboardCheck size={15} />{t('Start a count')}</button>
+    <span className="grow" /><Demo>A saved count changes the stock of that warehouse at once.</Demo></div>
+    <Body><Rows<StockCount> rows={stockCounts} id={x => x.id} none="No counts yet" cols={[
+      { h: 'Count', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },
+      { h: 'Date', c: x => when(x.at), s: x => x.at },
+      { h: 'Warehouse', c: x => t(wh(x.wh).name), s: x => t(wh(x.wh).name) },
+      { h: 'Lines', right: true, lab: true, c: x => x.lines.length, s: x => x.lines.length },
+      { h: 'Lines that differ', right: true, lab: true, c: x => countDiff(x.lines).changed, s: x => countDiff(x.lines).changed },
+      { h: 'Counted by', c: x => <span className="muted">{x.by}</span>, s: x => x.by },
+      { h: 'Units, plus or minus', right: true, c: x => diff(countDiff(x.lines).net), s: x => countDiff(x.lines).net },
+    ]} /></Body></Page>
+}

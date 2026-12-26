@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
-import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, type PlanPeriod, customer, followUpDue, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
+import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check, ChevronDown, ChevronUp } from 'lucide-react'
+import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, type PlanPeriod, customer, product, place, followUpDue, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
 import { useStore, AreaChart, Avatar, Channel, StatusBadge, Seg, Thumb } from '../ui'
 import { t, tn } from '../i18n'
 import { kfmt, tp } from './Insights'
@@ -8,6 +8,7 @@ import { kfmt, tp } from './Insights'
 export default function Dashboard() {
   const { orders, chats, go, openChat, openOrder, setStatus, toast } = useStore()
   const [done, setDone] = useState<{ key: string; tone: string; text: string; note: string }[]>([])   // finished actions stay visible, crossed out
+  const [openQ, setOpenQ] = useState<string | null>(null)   // the action whose list is unfolded
   const [range, setRange] = useState<'7' | '30'>('30')
   const [chan, setChan] = useState<ChannelId | null>(null)
   // the same card shows revenue or the managers against their plans
@@ -41,14 +42,19 @@ export default function Dashboard() {
   const unread = chats.filter(c => c.unread).length, unowned = chats.filter(c => c.unread && !c.managerId).length
   const quiet = chats.filter(followUpDue)
   const low = PRODUCTS.filter(p => p.stock - p.reserved < 8).sort((x, y) => daysLeft(x) - daysLeft(y))
+  // what is behind each action: a line per order, chat or product, so nothing is confirmed blind
+  const orderRow = (o: typeof orders[0], sub: string) => ({ id: o.id, title: '#' + o.num + ' · ' + customer(o.customerId).name, sub, open: () => openOrder(o.id) })
+  const goods = (o: typeof orders[0]) => o.items.map(i => t(product(i.productId).name) + ' × ' + i.qty).join(', ')
+  const inStock = (o: typeof orders[0]) => o.items.every(i => product(i.productId).stock >= i.qty)
+  const chatRow = (c: typeof chats[0]) => ({ id: c.id, title: customer(c.customerId).name, sub: c.messages[c.messages.length - 1]?.text ?? '', open: () => openChat(c.id) })
   const queue = [
-    toConfirm.length > 0 && { key: 'confirm', icon: CheckCheck, tone: 'green', text: tp(toConfirm.length, 'Confirm {0} paid order', 'Confirm {0} paid orders'), sub: t('{0} already received, nothing to check by hand', money(sum(toConfirm))), btn: t('Confirm all'), done: t('Confirmed'), run: () => setStatus(toConfirm.map(o => o.id), 'confirmed') },
-    toShip.length > 0 && { key: 'ship', icon: Truck, tone: 'amber', text: tp(toShip.length, 'Print {0} label and hand the parcels to carriers', 'Print {0} labels and hand the parcels to carriers'), sub: t('Oldest has been packing since {0}', agoText(Math.min(...toShip.map(o => o.createdAt))).replace(/^on /, '')), btn: t('Print and mark shipped'), done: t('Shipped'), run: () => setStatus(toShip.map(o => o.id), 'shipped') },
-    unread > 0 && { key: 'chats', icon: MessageCircle, tone: 'violet', text: tp(unread, 'Reply to {0} buyer', 'Reply to {0} buyers'), sub: t('Replies are drafted in each buyer’s language') + (unowned ? ', ' + tp(unowned, '{0} chat has no owner yet', '{0} chats have no owner yet') : ''), btn: t('Open chats'), done: '', run: () => go('chats') },
-    quiet.length > 0 && { key: 'follow', icon: AlarmClock, tone: 'teal', text: tp(quiet.length, 'Write again to {0} buyer who went quiet', 'Write again to {0} buyers who went quiet'), sub: t('{0}. A message is drafted in each chat', quiet.slice(0, 3).map(c => customer(c.customerId).name).join(', ')), btn: t('Open the first'), done: '', run: () => openChat(quiet[0].id) },
-    unpaid.length > 0 && { key: 'remind', icon: CreditCard, tone: 'blue', text: tp(unpaid.length, 'Remind {0} buyer about payment', 'Remind {0} buyers about payment'), sub: t('{0} is still outstanding', money(sum(unpaid))), btn: t('Send reminders'), done: t('Reminders sent'), run: () => toast(tp(unpaid.length, 'Payment reminders sent to {0} buyer', 'Payment reminders sent to {0} buyers')) },
-    low.length > 0 && { key: 'restock', icon: PackageX, tone: 'red', text: t('Reorder {0}', t(low[0].name)), sub: (low[0].stock - low[0].reserved <= 0 ? t('Every unit in stock is already reserved') : tp(daysLeft(low[0]), 'About {0} day of stock left at the current pace', 'About {0} days of stock left at the current pace')) + (low.length > 1 ? tp(low.length - 1, ', and {0} more running low', ', and {0} more running low') : ''), btn: t('Create purchase request'), done: t('Request created'), run: () => toast(tp(low.length, 'Purchase request created for {0} product', 'Purchase request created for {0} products')) },
-  ].filter(Boolean) as { key: string; icon: typeof Truck; tone: string; text: string; sub: string; btn: string; done: string; run: () => void }[]
+    toConfirm.length > 0 && { key: 'confirm', icon: CheckCheck, tone: 'green', text: tp(toConfirm.length, 'Confirm {0} paid order', 'Confirm {0} paid orders'), sub: t('{0} already received', money(sum(toConfirm))), rows: toConfirm.map(o => orderRow(o, [place(customer(o.customerId)), goods(o), t(inStock(o) ? 'in stock' : 'not enough in stock')].filter(Boolean).join(' · '))), hint: t('The button moves all of them to “Confirmed”. Open a line to check an order first.'), btn: t('Confirm all'), done: t('Confirmed'), run: () => setStatus(toConfirm.map(o => o.id), 'confirmed') },
+    toShip.length > 0 && { key: 'ship', icon: Truck, tone: 'amber', text: tp(toShip.length, 'Print {0} label and hand the parcels to carriers', 'Print {0} labels and hand the parcels to carriers'), sub: t('Oldest has been packing since {0}', agoText(Math.min(...toShip.map(o => o.createdAt))).replace(/^on /, '')), rows: toShip.map(o => orderRow(o, [t(o.carrier), place(customer(o.customerId)), goods(o)].filter(Boolean).join(' · '))), hint: t('Demo: nothing is printed. The button moves all of them to “Shipped”.'), btn: t('Print and mark shipped'), done: t('Shipped'), run: () => setStatus(toShip.map(o => o.id), 'shipped') },
+    unread > 0 && { key: 'chats', icon: MessageCircle, tone: 'violet', text: tp(unread, 'Reply to {0} buyer', 'Reply to {0} buyers'), sub: t('Replies are drafted in each buyer’s language') + (unowned ? ', ' + tp(unowned, '{0} chat has no owner yet', '{0} chats have no owner yet') : ''), rows: chats.filter(c => c.unread).map(chatRow), hint: t('A line opens that chat.'), btn: t('Open chats'), done: '', run: () => go('chats') },
+    quiet.length > 0 && { key: 'follow', icon: AlarmClock, tone: 'teal', text: tp(quiet.length, 'Write again to {0} buyer who went quiet', 'Write again to {0} buyers who went quiet'), sub: t('{0}. A message is drafted in each chat', quiet.slice(0, 3).map(c => customer(c.customerId).name).join(', ')), rows: quiet.map(chatRow), hint: t('A line opens that chat, a message is already drafted there.'), btn: t('Open the first'), done: '', run: () => openChat(quiet[0].id) },
+    unpaid.length > 0 && { key: 'remind', icon: CreditCard, tone: 'blue', text: tp(unpaid.length, 'Remind {0} buyer about payment', 'Remind {0} buyers about payment'), sub: t('{0} is still outstanding', money(sum(unpaid))), rows: unpaid.map(o => orderRow(o, [money(o.total), place(customer(o.customerId)), goods(o)].filter(Boolean).join(' · '))), hint: t('Demo: nothing is sent to the buyers.'), btn: t('Send reminders'), done: t('Reminders sent'), run: () => toast(tp(unpaid.length, 'Payment reminders sent to {0} buyer', 'Payment reminders sent to {0} buyers')) },
+    low.length > 0 && { key: 'restock', icon: PackageX, tone: 'red', text: t('Reorder {0}', t(low[0].name)), sub: (low[0].stock - low[0].reserved <= 0 ? t('Every unit in stock is already reserved') : tp(daysLeft(low[0]), 'About {0} day of stock left at the current pace', 'About {0} days of stock left at the current pace')) + (low.length > 1 ? tp(low.length - 1, ', and {0} more running low', ', and {0} more running low') : ''), rows: low.map(x => ({ id: x.id, title: t(x.name), sub: x.stock - x.reserved > 0 ? t('{0} free of {1} in stock', x.stock - x.reserved, x.stock) : t('Nothing free: {0} in stock, {1} reserved', x.stock, x.reserved), open: () => go('products') })), hint: t('On the list: products with fewer than 8 free units, stock minus reserved. Demo: no request goes to a supplier.'), btn: t('Create purchase request'), done: t('Request created'), run: () => toast(tp(low.length, 'Purchase request created for {0} product', 'Purchase request created for {0} products')) },
+  ].filter(Boolean) as { key: string; icon: typeof Truck; tone: string; text: string; sub: string; rows: { id: string; title: string; sub: string; open: () => void }[]; hint: string; btn: string; done: string; run: () => void }[]
   const todo = queue.filter(a => !done.some(d => d.key === a.key))
   const top = [...PRODUCTS].sort((a, b) => b.sold30 * b.price - a.sold30 * a.price).slice(0, 5)
 
@@ -114,12 +120,16 @@ export default function Dashboard() {
 
       <div className="bento-rail">
         <section className="card queue" aria-label={t('What to do now')}>
-          <div className="row between" style={{ padding: '14px 16px 10px' }}><div><h2>{t('What to do now')}</h2><p className="small muted">{t('Each line is one click.')}</p></div><span className="pill">{todo.length} {t('left')}</span></div>
+          <div className="row between" style={{ padding: '14px 16px 10px' }}><div><h2>{t('What to do now')}</h2><p className="small muted">{t('Unfold a line to see what is inside.')}</p></div><span className="pill">{todo.length} {t('left')}</span></div>
           {todo.map(a => (
             <div key={a.key} className={'q-row t-' + a.tone}>
               <span className="attn-ic"><a.icon size={16} /></span>
-              <span className="grow"><span style={{ display: 'block', fontWeight: 550 }}>{a.text}</span><span className="small muted" style={{ display: 'block' }}>{a.sub}</span>
-                <button className="btn sm" style={{ marginTop: 8 }} onClick={() => { if (a.done) setDone(x => [...x, { key: a.key, tone: a.tone, text: a.text, note: a.done }]); a.run() }}>{a.btn}</button></span>
+              <span className="grow" style={{ minWidth: 0 }}><span style={{ display: 'block', fontWeight: 550 }}>{a.text}</span><span className="small muted" style={{ display: 'block' }}>{a.sub}</span>
+                <span className="row gap6 q-acts"><button className="btn sm" onClick={() => { if (a.done) setDone(x => [...x, { key: a.key, tone: a.tone, text: a.text, note: a.done }]); a.run() }}>{a.btn}</button>
+                  <button className="btn sm ghost" aria-expanded={openQ === a.key} onClick={() => setOpenQ(openQ === a.key ? null : a.key)}>{t(openQ === a.key ? 'Hide the list' : 'Show the list')}{openQ === a.key ? <ChevronUp size={13} /> : <ChevronDown size={13} />}</button></span>
+                {openQ === a.key && <span className="q-list">{a.rows.slice(0, 8).map(r => <button key={r.id} className="q-item" onClick={r.open}><span className="ellipsis" style={{ fontWeight: 550 }}>{r.title}</span><span className="small muted">{r.sub}</span></button>)}
+                  {a.rows.length > 8 && <span className="small muted" style={{ padding: '2px 8px' }}>{t('and {0} more', a.rows.length - 8)}</span>}
+                  <span className="small muted" style={{ padding: '4px 8px 0' }}>{a.hint}</span></span>}</span>
             </div>))}
           {done.map(d => (
             <div key={d.key} className={'q-row done t-' + d.tone}>

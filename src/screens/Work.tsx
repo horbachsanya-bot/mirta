@@ -8,9 +8,9 @@ import { AUTO_LOG } from '../automations'
 import { TASK_KINDS, taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSALS, PROPOSAL_STATUS, CONTRACTS, CONTRACT_STATUS, endsSoon, SERVICES, INVOICE_STATUS, invoices, payments, forecast, stageLabel, activity,
   type Task, type TaskBucket, type Company, type Proposal, type Contract, type Service, type ForecastRow, type Act } from '../work'
 
-type Col<T> = { h: string; c: (r: T) => ReactNode; right?: boolean; s?: (r: T) => number | string }   // s: the value the column sorts by
+type Col<T> = { h: string; c: (r: T) => ReactNode; right?: boolean; lab?: boolean; s?: (r: T) => number | string }   // s: the value the column sorts by; lab: a bare number that needs its column name on a phone
 /** One list, drawn as a table on a wide screen and as rows on a phone: first column is the title, the last one sits on the right. */
-function Rows<T>({ rows, cols, id, onOpen, none }: { rows: T[]; cols: Col<T>[]; id: (r: T) => string; onOpen?: (r: T) => void; none: string }) {
+export function Rows<T>({ rows, cols, id, onOpen, none }: { rows: T[]; cols: Col<T>[]; id: (r: T) => string; onOpen?: (r: T) => void; none: string }) {
   const sort = useSort<T>(Object.fromEntries(cols.flatMap((c, i) => c.s ? [[String(i), c.s]] : [])))
   if (!rows.length) return <div className="empty">{t(none)}</div>
   rows = sort.sorted(rows)
@@ -20,20 +20,20 @@ function Rows<T>({ rows, cols, id, onOpen, none }: { rows: T[]; cols: Col<T>[]; 
       <tbody>{rows.map(r => <tr key={id(r)} onClick={onOpen && (() => onOpen(r))} style={onOpen ? undefined : { cursor: 'default' }}>{cols.map((c, i) => <td key={i} className={c.right ? 'num right' : ''}>{c.c(r)}</td>)}</tr>)}</tbody></table>
     <div className="mlist">{rows.map(r => <div key={id(r)} className="mrow" onClick={onOpen && (() => onOpen(r))}><span className="grow col gap4" style={{ minWidth: 0 }}>
       <span className="row between" style={{ gap: 10 }}><span style={{ fontWeight: 550, minWidth: 0 }}>{cols[0].c(r)}</span><span className="num" style={{ flex: 'none' }}>{last.c(r)}</span></span>
-      <span className="row small muted" style={{ flexWrap: 'wrap', gap: '4px 12px' }}>{mid.map((c, i) => <span key={i}>{c.c(r)}</span>)}</span></span></div>)}</div>
+      <span className="row small muted" style={{ flexWrap: 'wrap', gap: '4px 12px' }}>{mid.map((c, i) => <span key={i}>{c.lab && t(c.h) + ': '}{c.c(r)}</span>)}</span></span></div>)}</div>
   </>
 }
 function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, string, number][] }) {
   return <div className="tabs" role="tablist">{items.map(([v, l, n]) => <button key={v} role="tab" aria-selected={value === v} className={'tab' + (value === v ? ' on' : '')} onClick={() => onChange(v)}>{t(l)}<span className="count">{n}</span></button>)}</div>
 }
-const Page = ({ children }: { children: ReactNode }) => <div className="col" style={{ height: '100%' }}>{children}</div>
-const Body = ({ children }: { children: ReactNode }) => <div className="grow" style={{ overflow: 'auto' }}>{children}</div>
-const Find = ({ q, set, hint }: { q: string; set: (s: string) => void; hint: string }) => <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => set(e.target.value)} placeholder={t(hint)} aria-label={t(hint)} /></label>
+export const Page = ({ children }: { children: ReactNode }) => <div className="col" style={{ height: '100%' }}>{children}</div>
+export const Body = ({ children }: { children: ReactNode }) => <div className="grow" style={{ overflow: 'auto' }}>{children}</div>
+export const Find = ({ q, set, hint }: { q: string; set: (s: string) => void; hint: string }) => <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => set(e.target.value)} placeholder={t(hint)} aria-label={t(hint)} /></label>
 const Owners = ({ v, set }: { v: string; set: (s: string) => void }) => <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t('Manager')}><option value="">{t('All owners')}</option>{MANAGERS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
 const Who = ({ id }: { id: string }) => { const m = TEAM.find(x => x.id === id); return m ? <span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" /><span className="ellipsis">{m.name}</span></span> : null }
 const whoName = (id: string) => TEAM.find(x => x.id === id)?.name ?? ''
-const has = (text: string, q: string) => !q || text.toLowerCase().includes(q.toLowerCase())
-const Demo = ({ children }: { children: string }) => <span className="small muted only-d">{t(children)}</span>
+export const has = (text: string, q: string) => !q || text.toLowerCase().includes(q.toLowerCase())
+export const Demo = ({ children }: { children: string }) => <span className="small muted only-d">{t(children)}</span>
 const Kpi = ({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: string }) => <div className="card kpi-card"><span className="small muted">{t(label)}</span><div className="big num" style={{ margin: '8px 0 2px', color: tone }}>{value}</div><span className="small muted">{sub}</span></div>
 
 export function Tasks() {
