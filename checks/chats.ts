@@ -371,6 +371,13 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     const tx = [...k.WAREHOUSES.flatMap((x: { name: string; city: string; note: string }) => [x.name, x.city, x.note]), 'Stock levels', 'Warehouses', 'Stock-taking', 'Transfers', 'Not enough units in that warehouse']
     ok(tx.every(x => L.t(x) !== x), 'catalog texts are translated: ' + tx.filter(x => L.t(x) === x).join('; '))
   }
+  { // Money: the ledger
+    const tx = [{ id: 'a', at: NOW - 2 * d.DAY, kind: 'income', category: 'Order payment', amount: 100, method: 'Card', ref: '#1' }, { id: 'b', at: NOW - d.DAY, kind: 'expense', category: 'Ads', amount: 30, method: 'Card', ref: 'Invoice' }, { id: 'c', at: NOW - 20 * d.DAY, kind: 'expense', category: 'Packaging', amount: 10, method: 'Card', ref: 'Receipt' }] as never
+    const all = d.ledger(tx, {}), week = d.ledger(tx, { days: 7 }), ads = d.ledger(tx, { kind: 'expense', category: 'Ads' })
+    ok(all.rows.map((x: { id: string }) => x.id).join() === 'b,a,c' && all.inc === 100 && all.exp === 40, 'the ledger lists every line newest first and adds up in and out')
+    ok(week.rows.length === 2 && week.exp === 30 && ads.rows.length === 1 && ads.inc === 0 && ads.exp === 30, 'the ledger narrows to a period, a kind and a category')
+    ok([...d.EXPENSE_CATS, ...d.INCOME_CATS, 'Cash', 'Added by hand'].every((x: string) => L.t(x) !== x), 'ledger categories are translated')
+  }
   const texts = [...w.TASKS.map((x: { title: string }) => x.title), ...w.SEQUENCES.flatMap((x: { name: string; goal: string; steps: [number, string][] }) => [x.name, x.goal, ...x.steps.map(y => y[1])]), ...w.CONTRACTS.map((x: { title: string }) => x.title), ...w.SERVICES.flatMap((x: { name: string; note: string; unit: string }) => [x.name, x.note, x.unit]), 'Tasks', 'Companies', 'Message sequences', 'Proposals', 'Contracts', 'Invoices', 'Forecast', 'Activity']
   ok(texts.every(x => L.t(x) !== x), 'texts of the new sections are translated: ' + texts.filter(x => L.t(x) === x).join('; '))
   L.setLocale('en')

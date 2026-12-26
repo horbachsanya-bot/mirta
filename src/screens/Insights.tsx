@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince, type ChannelId } from '../data'
+import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react'
+import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
 import { useStore, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge } from '../ui'
-import { t, tn, cur, toShown, getLocale } from '../i18n'
+import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
 /** A whole phrase in the right form for a count: {0} is the count, extra arguments fill {1}, {2}… */
 export const tp = (n: number, one: string, many: string, ...a: unknown[]) => t(tn(n, one, many), n, ...a)
@@ -11,48 +11,72 @@ export const kfmt = (usd: number) => { const n = toShown(usd), k = n / 1000
   if (getLocale() !== 'uk') return n >= 1000 ? '$' + k.toFixed(1) + 'k' : '$' + Math.round(n)
   return n >= 1000 ? `${k < 10 ? k.toFixed(1).replace('.', ',') : Math.round(k)} тис. ${cur()}` : `${Math.round(n)} ${cur()}` }
 
+/** Money is the ledger: every payment received and every expense, line by line. Charts and trends over the same lines are on Analytics. */
 export function Finance() {
-  const { txns: TXNS } = useStore()
-  const [kind, setKind] = useState<'all' | 'income' | 'expense'>('all')
-  const month = TXNS.filter(x => NOW - x.at < 30 * DAY)
-  const inc = month.filter(x => x.kind === 'income').reduce((s, x) => s + x.amount, 0)
-  const exp = month.filter(x => x.kind === 'expense').reduce((s, x) => s + x.amount, 0)
-  const weeks = Array.from({ length: 5 }, (_, i) => { const from = NOW - (5 - i) * 6 * DAY, to = from + 6 * DAY; const l = month.filter(x => x.at >= from && x.at < to)
-    return { label: dayLabel(from), a: l.filter(x => x.kind === 'income').reduce((s, x) => s + x.amount, 0), b: l.filter(x => x.kind === 'expense').reduce((s, x) => s + x.amount, 0) } })
-  const cats = Object.entries(month.filter(x => x.kind === 'expense').reduce<Record<string, number>>((m, x) => ({ ...m, [x.category]: (m[x.category] ?? 0) + x.amount }), {})).sort((a, b) => b[1] - a[1])
-  const list = TXNS.filter(x => kind === 'all' || x.kind === kind).slice(0, 40)
+  const { txns, orders, openOrder, addTxn, go, toast } = useStore()
+  const [kind, setKind] = useState<'all' | 'income' | 'expense'>('all'), [days, setDays] = useState<'7' | '30' | 'all'>('30'), [cat, setCat] = useState(''), [q, setQ] = useState('')
+  const [form, setForm] = useState<null | { kind: 'income' | 'expense'; category: string; amount: string; ref: string; method: string }>(null)
+  const led = ledger(txns, { kind, days: days === 'all' ? 0 : Number(days), category: cat, match: x => has(t(x.category) + t(x.ref) + x.ref + t(x.method), q) })
+  const cats = [...new Set(txns.filter(x => kind === 'all' || x.kind === kind).map(x => x.category))]
+  const orderOf = (x: Txn) => orders.find(o => '#' + o.num === x.ref)
+  const save = () => { if (!form) return; const a = fromShown(Number(form.amount.replace(',', '.')))
+    if (!(a > 0)) return toast(t('Enter an amount above zero'))
+    addTxn({ kind: form.kind, category: form.category, amount: a, method: form.method, ref: form.ref.trim() || 'Added by hand' })
+    toast(t(form.kind === 'income' ? 'Money in is written down' : 'The expense is written down')); setForm(null) }
+  const sign = (x: Txn) => x.kind === 'income' ? '+' : '−'
   return (
-    <div className="pad grid">
-      <div className="kpis k3">
-        <div className="kpi"><div className="small muted">{t('Money in, 30 days')}</div><div className="big num" style={{ margin: '6px 0 2px' }}>{money(inc)}</div><span className="small faint">{tp(month.filter(x => x.kind === 'income').length, '{0} payment', '{0} payments')}</span></div>
-        <div className="kpi"><div className="small muted">{t('Money out')}</div><div className="big num" style={{ margin: '6px 0 2px' }}>{money(exp)}</div><span className="small faint">{tp(month.filter(x => x.kind === 'expense').length, '{0} expense, most on {1}', '{0} expenses, most on {1}', t(cats[0]?.[0] ?? 'nothing').toLowerCase())}</span></div>
-        <div className="kpi" ><div className="row between"><span className="small muted">{t('Left after costs')}</span>{inc > 0 && <span className={'delta ' + (inc - exp >= 0 ? 'up' : 'down')}>{Math.round(((inc - exp) / inc) * 100)}%</span>}</div><div className="big num" style={{ margin: '6px 0 2px' }}>{money(inc - exp)}</div><span className="small faint">{t('Share of money in, before taxes')}</span></div>
-      </div>
-      <div className="grid d-2">
-        <section className="card"><div className="card-h between"><h2>{t('In and out by week')}</h2><span className="row small muted gap16"><span className="row gap6"><i style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--accent)' }} />{t('In')}</span><span className="row gap6"><i style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--line-strong)' }} />{t('Out')}</span></span></div>
-          <div className="card-b"><Bars a={weeks.map(w => w.a)} b={weeks.map(w => w.b)} labels={weeks.map(w => w.label)} fmt={kfmt} /></div></section>
-        <section className="card"><div className="card-h"><h2>{t('Where the money goes')}</h2></div>
-          <div className="card-b">{cats.map(([c, v]) => <div key={c} className="hbar" style={{ gridTemplateColumns: '120px 1fr 64px' }}><span className="ellipsis">{t(c)}</span><span className="bar"><i style={{ width: (v / cats[0][1]) * 100 + '%' }} /></span><span className="num right">{money(v)}</span></div>)}</div></section>
-      </div>
-      <section className="card">
-        <div className="card-h between"><h2>{t('Transactions')}</h2><Seg value={kind} onChange={setKind} options={[{ value: 'all', label: t('All') }, { value: 'income', label: t('In') }, { value: 'expense', label: t('Out') }]} /></div>
-        <div style={{ marginTop: 10 }}>
-          <table className="table"><thead><tr><th>{t('What')}</th><th>{t('Reference')}</th><th>{t('Method')}</th><th>{t('Date')}</th><th className="right">{t('Amount')}</th></tr></thead>
-            <tbody>{list.map(x => <tr key={x.id} style={{ cursor: 'default' }}><td><span className={'row t-' + (x.kind === 'income' ? 'green' : 'gray')}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}</span>{t(x.category)}</span></td>
-              <td className="muted num">{t(x.ref)}</td><td className="muted"><span className="row gap6"><Mark name={x.method} />{t(x.method)}</span></td><td className="muted">{dayLabel(x.at)}, {clock(x.at)}</td><td className="num right" style={{ fontWeight: 550, color: x.kind === 'income' ? 'var(--tone-green)' : undefined }}>{x.kind === 'income' ? '+' : '−'}{money(x.amount, 2)}</td></tr>)}</tbody></table>
-          <div className="mlist">{list.map(x => <div key={x.id} className={'mrow t-' + (x.kind === 'income' ? 'green' : 'gray')} style={{ alignItems: 'center' }}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}</span><span className="grow"><b style={{ fontWeight: 500 }}>{t(x.category)}</b><span className="small muted" style={{ display: 'block' }}>{t(x.ref)}, {dayLabel(x.at)}</span></span><b className="num" style={{ fontWeight: 550, color: x.kind === 'income' ? 'var(--tone-green)' : undefined }}>{x.kind === 'income' ? '+' : '−'}{money(x.amount, 2)}</b></div>)}</div>
+    <Page>
+      <div className="toolbar"><Find q={q} set={setQ} hint="Search by order, category or method" />
+        <Seg value={kind} onChange={k => { setKind(k); setCat('') }} options={[{ value: 'all', label: t('All') }, { value: 'income', label: t('In') }, { value: 'expense', label: t('Out') }]} />
+        <select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
+        <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }, { value: 'all', label: t('All time') }]} />
+        <span className="grow" /><button className="btn" onClick={() => go('analytics')}>{t('Charts are in Analytics')}</button>
+        <button className="btn primary" onClick={() => setForm(form ? null : { kind: 'expense', category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer' })} aria-expanded={!!form}><Plus size={15} />{t('Add a line')}</button></div>
+      {form && <div className="toolbar" data-testid="txn-form">
+        <Seg value={form.kind} onChange={k => setForm({ ...form, kind: k, category: (k === 'income' ? INCOME_CATS : EXPENSE_CATS)[0] })} options={[{ value: 'expense', label: t('Expense') }, { value: 'income', label: t('Money in') }]} />
+        <select className="btn" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} aria-label={t('Category')}>{(form.kind === 'income' ? INCOME_CATS : EXPENSE_CATS).map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
+        <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} onKeyDown={e => e.key === 'Enter' && save()} placeholder={t('Amount, {0}', cur())} aria-label={t('Amount, {0}', cur())} /></label>
+        <select className="btn" value={form.method} onChange={e => setForm({ ...form, method: e.target.value })} aria-label={t('Method')}>{['Bank transfer', 'Card', 'Cash'].map(m => <option key={m} value={m}>{t(m)}</option>)}</select>
+        <label className="field grow" style={{ maxWidth: 320, minWidth: 160 }}><input value={form.ref} onChange={e => setForm({ ...form, ref: e.target.value })} onKeyDown={e => e.key === 'Enter' && save()} placeholder={t('For what: invoice, receipt, note')} aria-label={t('For what: invoice, receipt, note')} /></label>
+        <button className="btn primary" onClick={save}>{t('Write down')}</button><button className="btn" onClick={() => setForm(null)}>{t('Cancel')}</button></div>}
+      <Body>
+        <div className="pad kpis k3" style={{ paddingBottom: 6 }}>
+          <div className="kpi"><div className="small muted">{t('Money in')}</div><div className="big num" style={{ margin: '6px 0 2px', color: 'var(--tone-green)' }}>{money(led.inc)}</div><span className="small faint">{tp(led.rows.filter(x => x.kind === 'income').length, '{0} payment', '{0} payments')}</span></div>
+          <div className="kpi"><div className="small muted">{t('Money out')}</div><div className="big num" style={{ margin: '6px 0 2px' }}>{money(led.exp)}</div><span className="small faint">{tp(led.rows.filter(x => x.kind === 'expense').length, '{0} expense', '{0} expenses')}</span></div>
+          <div className="kpi"><div className="small muted">{t('Difference')}</div><div className="big num" style={{ margin: '6px 0 2px', color: led.inc - led.exp < 0 ? 'var(--tone-red)' : undefined }}>{money(led.inc - led.exp)}</div><span className="small faint">{t('Over the lines below, before taxes')}</span></div>
         </div>
-      </section>
-    </div>
+        <Rows<Txn> rows={led.rows} id={x => x.id} onOpen={x => { const o = orderOf(x); if (o) openOrder(o.id) }} none="No lines match" cols={[
+          { h: 'What', c: x => <span className={'row t-' + (x.kind === 'income' ? 'green' : 'gray')}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}</span>{t(x.category)}</span>, s: x => t(x.category) },
+          { h: 'Reference', c: x => orderOf(x) ? <span className="num" style={{ color: 'var(--accent-strong)' }}>{t('Order {0}', x.ref)}</span> : <span className="muted">{t(x.ref)}</span>, s: x => x.ref },
+          { h: 'Method', c: x => <span className="row gap6 muted"><Mark name={x.method} />{t(x.method)}</span>, s: x => t(x.method) },
+          { h: 'Date', c: x => <span className="muted num">{dayLabel(x.at)}, {clock(x.at)}</span>, s: x => x.at },
+          { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550, color: x.kind === 'income' ? 'var(--tone-green)' : undefined }}>{sign(x)}{money(x.amount, 2)}</b>, s: x => x.kind === 'income' ? x.amount : -x.amount },
+        ]} /></Body>
+    </Page>
   )
 }
 
+/** In and out over time and where the money goes: the trend side of the ledger, shown on Analytics. */
+function MoneyCharts({ days }: { days: number }) {
+  const { txns } = useStore(), n = days <= 7 ? 7 : 5, step = days / n
+  const l = ledger(txns, { days }).rows, sum = (k: Txn['kind'], from: number) => l.filter(x => x.kind === k && x.at >= from && x.at < from + step * DAY).reduce((s, x) => s + x.amount, 0)
+  const buckets = Array.from({ length: n }, (_, i) => { const from = NOW - (n - i) * step * DAY; return { label: dayLabel(from), a: sum('income', from), b: sum('expense', from) } })
+  const cats = Object.entries(l.filter(x => x.kind === 'expense').reduce<Record<string, number>>((m, x) => ({ ...m, [x.category]: (m[x.category] ?? 0) + x.amount }), {})).sort((a, b) => b[1] - a[1])
+  return <div className="grid d-2">
+    <section className="card"><div className="card-h between"><h2>{t('Money in and out over time')}</h2><span className="row small muted gap16"><span className="row gap6"><i style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--accent)' }} />{t('In')}</span><span className="row gap6"><i style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--line-strong)' }} />{t('Out')}</span></span></div>
+      <div className="card-b"><Bars a={buckets.map(w => w.a)} b={buckets.map(w => w.b)} labels={buckets.map(w => w.label)} fmt={kfmt} /></div></section>
+    <section className="card"><div className="card-h"><h2>{t('Where the money goes')}</h2></div>
+      <div className="card-b">{cats.map(([c, v]) => <div key={c} className="hbar" style={{ gridTemplateColumns: '120px 1fr 84px' }}><span className="ellipsis">{t(c)}</span><span className="bar"><i style={{ width: (v / cats[0][1]) * 100 + '%' }} /></span><span className="num right">{money(v)}</span></div>)}
+        {cats.length === 0 && <p className="small muted">{t('No expenses in this period.')}</p>}</div></section>
+  </div>
+}
+
 import Dashboard from './Dashboard'
-import { Rows } from './Work'
+import { Rows, Page, Body, Find, has } from './Work'
 
 export function Analytics() {
   const { orders, deals, chats, go } = useStore()
-  const [days, setDays] = useState<'7' | '30'>('30'), [tab, setTab] = useState<'sales' | 'sources' | 'products' | 'chats'>('sales'), [chan, setChan] = useState<ChannelId | null>(null)
+  const [days, setDays] = useState<'7' | '30'>('30'), [tab, setTab] = useState<'sales' | 'sources' | 'products' | 'chats' | 'money'>('sales'), [chan, setChan] = useState<ChannelId | null>(null)
   const cs = chatStats(chats, orders, Number(days)), waiting = chats.filter(c => waitingSince(c) !== null)
   const pct = (a: number, b: number) => b ? Math.round((a / b) * 100) + '%' : '—'
   const inDays = orders.filter(o => NOW - o.createdAt < Number(days) * DAY), ok = (o: typeof orders[0]) => o.status !== 'cancelled' && o.status !== 'returned'
@@ -73,7 +97,7 @@ export function Analytics() {
   const top = byProfit.slice(0, 4), worst = byProfit[byProfit.length - 1]
   return (
     <div className="pad grid">
-      <div className="row between wrap" style={{ gap: 10 }}><Seg value={tab} onChange={setTab} options={[{ value: 'sales', label: t('Sales') }, { value: 'sources', label: t('Sources') }, { value: 'products', label: t('Products') }, { value: 'chats', label: t('Chats') }]} />
+      <div className="row between wrap" style={{ gap: 10 }}><Seg value={tab} onChange={setTab} options={[{ value: 'sales', label: t('Sales') }, { value: 'sources', label: t('Sources') }, { value: 'products', label: t('Products') }, { value: 'chats', label: t('Chats') }, { value: 'money', label: t('In and out') }]} />
         <span className="row gap6 wrap"><select className="btn" value={chan ?? ''} onChange={e => setChan((e.target.value || null) as ChannelId | null)} aria-label={t('Channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
           <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} /></span></div>
       <div className="kpis">
@@ -83,7 +107,8 @@ export function Analytics() {
         <div className="kpi"><div className="small muted">{t('Cancelled')}</div><div className="big num" style={{ marginTop: 6 }}>{((cancelled / Math.max(period.length, 1)) * 100).toFixed(1)}%</div><span className="small faint">{tp(period.length, '{1} of {0} order', '{1} of {0} orders', cancelled)}</span></div>
       </div>
       {(tab === 'sales' || tab === 'sources') && <Dashboard embed={{ show: tab === 'sales' ? 'chart' : 'sources', days, chan, setChan }} />}
-      {tab !== 'chats' && <div className="grid a-2">
+      {tab === 'money' && <MoneyCharts days={Number(days)} />}
+      {tab !== 'chats' && tab !== 'money' && <div className="grid a-2">
         {tab === 'sources' && <section className="card" data-testid="profit-by-channel"><div className="card-h between"><h2>{t('Profit by channel')}</h2><span className="row small muted gap16"><span className="row gap6"><i className="dot" style={{ background: 'var(--line-strong)' }} />{t('Revenue')}</span><span className="row gap6"><i className="dot" style={{ background: 'var(--tone-green)' }} />{t('What is left')}</span></span></div><div className="card-b">
           {chans.map(c => { const tone = c.margin < 0.1 ? 'var(--tone-red)' : c.margin < 0.2 ? 'var(--tone-amber)' : 'var(--tone-green)'; return (
             <div key={c.id} className="hbar" style={{ gridTemplateColumns: '112px 1fr 118px' }}><Channel id={c.id} />

@@ -141,7 +141,7 @@ export default function App() {
     const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => setTxns(l => [{ ...t, id: 'x' + l.length, at: NOW }, ...l])
     const store: Store = {
-    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns, listings,
+    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns, addTxn: book, listings,
     setListing: (pid, ch, l) => setListings(all => { const row = { ...all[pid] }; if (l) row[ch] = l; else delete row[ch]; return { ...all, [pid]: row } }),
     addProducts: (list, channels) => {
       const made = list.map((x, i) => makeProduct(x, PRODUCTS.length + i + 1))

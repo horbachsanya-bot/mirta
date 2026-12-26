@@ -950,3 +950,11 @@ export function managerResults(orders: Order[], period: PlanPeriod, plans: Recor
 export function sortBy<T>(rows: T[], val: (r: T) => number | string, dir: 1 | -1 = 1, locale = 'en'): T[] {
   return [...rows].sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), locale)) * dir })
 }
+
+/** The money ledger: lines of one kind, period and category, newest first, with what came in and went out over them. `days` 0 is the whole history. */
+export function ledger(txns: Txn[], f: { kind?: 'all' | 'income' | 'expense'; days?: number; category?: string; match?: (x: Txn) => boolean }, now = NOW) {
+  const rows = txns.filter(x => (!f.kind || f.kind === 'all' || x.kind === f.kind) && (!f.days || now - x.at < f.days * DAY) && (!f.category || x.category === f.category) && (!f.match || f.match(x))).sort((a, b) => b.at - a.at)
+  const sum = (k: Txn['kind']) => rows.filter(x => x.kind === k).reduce((n, x) => n + x.amount, 0)
+  return { rows, inc: sum('income'), exp: sum('expense') }
+}
+export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Other income']

@@ -38,7 +38,7 @@ export interface Store {
   /** Adds checked products to the catalogue as drafts on the given channels. */
   addProducts: (list: ProductInput[], channels: ChannelId[]) => void
   /** Money in and out: the seeded history plus what happens in the demo. */
-  txns: Txn[]
+  txns: Txn[]; /** Writes a line into the ledger by hand. */ addTxn: (x: Omit<Txn, 'id' | 'at'>) => void
   /** Sends the pay link to the buyer's chat, in the buyer's language. */
   sendPayLink: (orderId: string) => void
   /** The buyer opened the pay page. */
