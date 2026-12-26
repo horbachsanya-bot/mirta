@@ -83,8 +83,10 @@ export default function Orders() {
           <div className="mlist">{shown.map(o => { const c = customer(o.customerId); return (
             <button key={o.id} className="mrow" onClick={() => openOrder(o.id)}>
               <Channel id={o.channel} label={false} size="lg" />
-              <span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{c.name}</b><b className="num" style={{ fontWeight: 600 }}>{money(o.total, 2)}</b></span>
-                <span className="row between small muted"><span className="num">#{o.num}, {pcs(o)}</span><span>{ago(o.createdAt)}</span></span>
+              <span className="grow col gap4" style={{ minWidth: 0 }}><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{c.name}</b><b className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(o.total, 2)}</b></span>
+                <span className="row between small muted" style={{ gap: 8 }}><span className="ellipsis"><span className="num">#{o.num}</span>{place(c) ? ', ' + place(c) : ''}</span><span style={{ whiteSpace: 'nowrap' }}>{ago(o.createdAt)}</span></span>
+                <span className="small ellipsis">{t(product(o.items[0].productId).name)}<span className="muted">{o.items.length > 1 ? ', ' + t('and {0} more', o.items.length - 1) : ''}, {pcs(o)}</span></span>
+                <span className="small muted ellipsis">{t(o.carrier)}, <span className="num">{o.tracking || t('No tracking number yet')}</span></span>
                 <span className="row gap6" style={{ marginTop: 4 }}><StatusBadge s={o.status} /><PayBadge p={o.pay} /></span></span>
             </button>) })}</div>
           {rows.length > shown.length && <p className="small muted" style={{ padding: 16, textAlign: 'center' }}>{t('Shown {0} of {1}', shown.length, rows.length)} <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setMore(n => n + 60)}>{t('Show 60 more')}</button></p>}
