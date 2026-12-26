@@ -403,6 +403,13 @@ export const W: Record<string, string> = {
   'This product already has a promotion on these days': 'На ці дні в товару вже є акція',
   // the Create menu in the top bar
   'Create': 'Створити',
+  // a promotion on a whole category
+  'Whole category': 'Уся категорія',
+  'One product': 'Один товар',
+  'from {0}': 'від {0}',
+  'A product of this category already has a promotion on these days': 'На ці дні в товару з цієї категорії вже є акція',
+  '{0} get the discount': 'Знижку отримають: {0}',
+  '{0}, {1} of them below cost': '{0}, з них нижче собівартості: {1}',
   'Import': 'Імпорт',
   'Import from another system': 'Імпорт з іншої системи',
   'Buyers': 'Покупці',
