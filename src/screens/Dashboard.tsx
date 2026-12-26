@@ -58,7 +58,7 @@ export default function Dashboard() {
             <div className="row gap6 wrap" style={{ marginTop: 4, alignItems: 'baseline' }}><span className="huge num">{money(shown)}</span>{sum(prev) > 0 && <Delta v={pct(shown, sum(prev))} />}</div>
             <div className="small muted" style={{ marginTop: 2 }}>{tp(today.length, '{0} new order today · {1} in {2} days', '{0} new orders today · {1} in {2} days', period.length, days)}{sum(prev) > 0 ? ' · ' + t('change against the {0} days before', days) : ''}</div></div>
             <div className="row gap6">{chan && <button className="btn sm" onClick={() => setChan(null)}>{t('All channels')}</button>}<Seg value={range} onChange={setRange} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} /></div></div>
-          <div className="card-b" style={{ paddingTop: 8 }}><AreaChart data={series} labels={labels} height={210} fmt={kfmt} mark={series[best] > 0 ? { i: best, text: t('Best day {0}', kfmt(series[best])) } : undefined} /></div>
+          <div className="card-b" style={{ paddingTop: 8 }}><AreaChart data={series} labels={labels} height={176} fmt={kfmt} mark={series[best] > 0 ? { i: best, text: t('Best day {0}', kfmt(series[best])) } : undefined} /></div>
         </section>
 
         <div className="kpi-cards">

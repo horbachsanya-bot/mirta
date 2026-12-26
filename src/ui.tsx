@@ -120,7 +120,10 @@ export function useIsMobile() {
 /** `mark` pins a short note to one point, for example the best day. */
 export function AreaChart({ data, labels, height = 190, fmt, mark }: { data: number[]; labels: string[]; height?: number; fmt: (n: number) => string; mark?: { i: number; text: string } }) {
   const [hover, setHover] = useState<number | null>(null)
-  const W = 640, P = { l: getLocale() === 'uk' ? 66 : 44, r: 10, t: 12, b: 24 }   // «65 тис. ₴» is wider than $1.6k
+  // drawn at the real width of its box, so the height and the text stay the same size on a wide screen instead of growing with it
+  const [W, setW] = useState(640), [box, setBox] = useState<HTMLDivElement | null>(null)
+  useEffect(() => { if (!box) return; const ro = new ResizeObserver(e => setW(Math.max(Math.round(e[0].contentRect.width), 240))); ro.observe(box); return () => ro.disconnect() }, [box])
+  const P = { l: getLocale() === 'uk' ? 66 : 44, r: 10, t: 12, b: 24 }   // «65 тис. ₴» is wider than $1.6k
   const max = Math.max(...data) * 1.15 || 1
   const x = (i: number) => P.l + (i / (data.length - 1)) * (W - P.l - P.r)
   const y = (v: number) => P.t + (1 - v / max) * (height - P.t - P.b)
@@ -129,7 +132,7 @@ export function AreaChart({ data, labels, height = 190, fmt, mark }: { data: num
   const ticks = [0, .33, .66, 1].map(f => f * max)
   const step = Math.ceil(data.length / 7)
   return (
-    <svg viewBox={`0 0 ${W} ${height}`} width="100%" style={{ display: 'block' }} onMouseLeave={() => setHover(null)}
+    <div ref={setBox}><svg viewBox={`0 0 ${W} ${height}`} width="100%" height={height} style={{ display: 'block' }} onMouseLeave={() => setHover(null)}
       onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(data.length - 1, Math.round(((px - P.l) / (W - P.l - P.r)) * (data.length - 1))))) }}>
       <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".28" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" /></linearGradient></defs>
       {ticks.map((v, i) => <g key={i}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray={i ? '3 4' : undefined} /><text x={P.l - 8} y={y(v) + 4} fontSize="11" fill="var(--text-3)" textAnchor="end">{fmt(v)}</text></g>)}
@@ -146,7 +149,7 @@ export function AreaChart({ data, labels, height = 190, fmt, mark }: { data: num
           <rect width="92" height="38" rx="10" fill="var(--cta)" />
           <text x="10" y="15" fontSize="10.5" fill="var(--on-cta)" opacity=".65">{labels[hover]}</text><text x="10" y="30" fontSize="12.5" fontWeight="600" fill="var(--on-cta)">{fmt(data[hover])}</text>
         </g></g>}
-    </svg>
+    </svg></div>
   )
 }
 
