@@ -238,14 +238,13 @@ export default function App() {
           <div className="brand">
             <span className="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 14V5l6 6 6-6v9" /></svg></span>
             <div className="grow hide-c"><b>Mirta</b><span className="small faint">{inClinic ? CLINIC : shopName}</span></div>
-            <button className="btn ghost icon sm only-d hide-c" onClick={() => setCollapsed(true)} aria-label={t('Collapse sidebar')}><PanelLeft size={16} /></button>
           </div>
           <div className="ws hide-c"><Seg value={inClinic ? 'clinic' : 'shop'} onChange={w => { if ((w === 'clinic') !== inClinic) go(w === 'clinic' ? 'c-home' : 'home') }} options={[{ value: 'shop', label: t('Shop') }, { value: 'clinic', label: t('Clinic') }]} /></div>
           <button className="nav-item only-c" onClick={() => go(inClinic ? 'home' : 'c-home')} title={t(inClinic ? 'Switch to the shop' : 'Switch to the clinic')} aria-label={t(inClinic ? 'Switch to the shop' : 'Switch to the clinic')}>{inClinic ? <Shop size={17} strokeWidth={1.8} /> : <Stethoscope size={17} strokeWidth={1.8} />}</button>
-          <button className="side-search hide-c" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow hide-c">{t('Search')}</span><kbd className="hide-c">Ctrl K</kbd></button>
+          <button className="side-search" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow hide-c">{t('Search')}</span><kbd className="hide-c">Ctrl K</kbd></button>
           <nav className="nav">
             {NAV.map(n => <div key={n.id}>
-              {n.group && <div className="nav-label hide-c">{t(n.group)}</div>}
+              {n.group && <div className="nav-label">{t(n.group)}</div>}
               <button className={'nav-item' + (route === n.id ? ' on' : '')} onClick={() => go(n.id)} title={t(n.label)} aria-current={route === n.id ? 'page' : undefined}>
                 <n.icon size={17} strokeWidth={1.8} /><span className="hide-c">{t(n.label)}</span>
                 {counts[n.id] ? <span className={'count hide-c' + (n.id !== 'pipeline' && n.id !== 'c-reminders' ? ' hot' : '')}>{counts[n.id]}</span> : null}
@@ -258,12 +257,10 @@ export default function App() {
           <div className="side-foot">
             <Avatar name={ME.name} hue={ME.hue} />
             <div className="grow hide-c"><div className="ellipsis" style={{ fontWeight: 550 }}>{ME.name}</div><div className="small faint">{t(ME.role)}</div></div>
-            {collapsed
-              ? null
-              : <button className={'btn ghost icon sm' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} onClick={() => go(inClinic ? 'c-settings' : 'settings')} aria-label={t('Settings')}><Cog size={16} /></button>}
           </div>
-          {collapsed && <><button className={'nav-item only-d' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} style={{ marginTop: 6 }} onClick={() => go(inClinic ? 'c-settings' : 'settings')} title={t('Settings')} aria-label={t('Settings')}><Cog size={17} strokeWidth={1.8} /></button>
-            <button className="nav-item only-d" onClick={() => setCollapsed(false)} title={t('Expand sidebar')} aria-label={t('Expand sidebar')}><PanelLeft size={17} /></button></>}
+          {/* the same three marks in the same places whether the menu is wide or narrow */}
+          <button className={'nav-item foot-item' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} onClick={() => go(inClinic ? 'c-settings' : 'settings')} title={t('Settings')} aria-label={t('Settings')}><Cog size={17} strokeWidth={1.8} /><span className="hide-c">{t('Settings')}</span></button>
+          <button className="nav-item foot-item only-d" onClick={() => setCollapsed(c => !c)} title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} aria-label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')}><PanelLeft size={17} /><span className="hide-c">{t('Collapse menu')}</span></button>
         </aside>
 
         <div className="main">

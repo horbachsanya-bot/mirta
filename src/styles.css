@@ -445,3 +445,40 @@ button.kpi-card { display: block; width: 100%; text-align: left; font: inherit; 
 button.kpi-card:hover { border-color: color-mix(in srgb, var(--text) 28%, transparent); transform: translateY(-1px); }
 
 .ok-text { color: var(--green, #2f8f5b); }
+
+/* Sidebar: every mark keeps its place when the menu is folded or opened. Both states share one grid: rows of 40 + 4 px, a 36 px gap between groups, marks centred on the rail. */
+.nav-label { height: 36px; padding: 14px 10px 0; line-height: 16px; }
+.brand { height: 56px; }
+@media (min-width: 861px) {
+  .collapsed .brand { padding-top: 4px; }
+  .app:not(.collapsed) .brand { padding-left: 8.5px; }
+  .app:not(.collapsed) .ws { height: 40px; margin: 0 0 4px; padding: 0 2px; display: flex; align-items: center; } .app:not(.collapsed) .ws .seg { width: 100%; }
+  .app:not(.collapsed) .side-search { height: 40px; margin-bottom: 4px; padding-left: 13px; }
+  .app:not(.collapsed) .nav-item { height: 40px; margin-bottom: 4px; padding-left: 13px; }
+  /* in the rail a group title becomes a short line of the same height */
+  .collapsed .nav-label { font-size: 0; padding: 0; position: relative; }
+  .collapsed .nav-label::after { content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 1px; margin-left: -9px; background: var(--line-strong); }
+}
+
+/* Sidebar foot: avatar, settings and the collapse button keep their places when the menu is folded or opened. */
+.side-foot { height: 38px; margin-bottom: 6px; }
+@media (min-width: 861px) {
+  .app:not(.collapsed) .side { padding-bottom: 12px; }
+  .app:not(.collapsed) .side-foot { padding-left: 10.5px; }
+  .app:not(.collapsed) .foot-item { padding-left: 15px; }
+  .collapsed .side-foot { padding-top: 11px; }
+}
+
+/* Folding and opening the menu is one smooth move: the rail only changes its width, marks stay put (anchored to the left, not centred), labels fade in. */
+@media (min-width: 861px) {
+  .app { transition: grid-template-columns .28s var(--ease); }
+  .side { overflow: hidden; white-space: nowrap; }
+  .nav-item > svg, .side-search > svg { flex: none; }   /* a long label must not squeeze the mark while the rail is still narrow */
+  .collapsed .side { align-items: flex-start; }
+  .collapsed .nav { padding: 0; }
+  .collapsed .nav-item, .collapsed .side-search { margin-left: 13.5px; margin-right: 0; }
+  .collapsed .brand { padding-left: 18.5px; }
+  .collapsed .side-foot { justify-content: flex-start; padding-left: 20.5px; }
+  .app:not(.collapsed) .side .hide-c, .app:not(.collapsed) .side-search > * + * { animation: side-in .28s var(--ease) both; }
+}
+@keyframes side-in { from { opacity: 0; } }

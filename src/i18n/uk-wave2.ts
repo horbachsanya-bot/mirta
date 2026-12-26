@@ -38,6 +38,7 @@ export const W: Record<string, string> = {
   'Chat with {0} assigned to {1}': 'Чат із {0} отримав менеджер {1}',
   'Chats handed out: {0}': 'Розподілено чатів: {0}',
   'A chat without an owner': 'Чат без відповідального',
+  'Collapse menu': 'Згорнути меню',
   'Import': 'Імпорт',
   'Import from another system': 'Імпорт з іншої системи',
   'Buyers': 'Покупці',
