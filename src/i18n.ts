@@ -26,8 +26,10 @@ export const setLocale = (l: Locale) => { locale = l; cache.clear(); try { local
 export const dateLocale = () => locale === 'uk' ? 'uk-UA' : 'en-GB'
 
 const fill = (s: string, args: unknown[]) => s.replace(/\{(\d)\}/g, (_, i) => String(args[+i] ?? ''))
+// The pattern with more fixed text is tried first, so "Lost: out of stock" reads as "Lost: {0}" and not as "{0} of {1}".
+const fixed = (k: string) => k.replace(/\{\d\}/g, '').length
 // A key with {0} also works as a pattern, so text that was built earlier ("Order received from Etsy") is translated too.
-const patterns = Object.keys(UK).filter(k => /\{\d\}/.test(k)).sort((a, b) => b.length - a.length).map(k => {
+const patterns = Object.keys(UK).filter(k => /\{\d\}/.test(k)).sort((a, b) => fixed(b) - fixed(a) || b.length - a.length).map(k => {
   const order: number[] = []
   const re = new RegExp('^' + k.split(/(\{\d\})/).map(p => /^\{\d\}$/.test(p) ? (order.push(+p[1]), '(.+?)') : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('') + '$', 's')
   return { re, order, to: UK[k] }

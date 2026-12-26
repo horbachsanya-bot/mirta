@@ -394,6 +394,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(k.PROMOS.filter((x: never) => k.promoState(x) === 'on').length === 1 && k.PROMOS.every((x: { productId: string; pct: number }) => { const pr = d.PRODUCTS.find((y: { id: string }) => y.id === x.productId)!; return k.promoPrice(pr.price, x.pct) > pr.cost }), 'the demo has one running promotion and none sells below cost')
   }
   const texts = [...w.TASKS.map((x: { title: string }) => x.title), ...w.SEQUENCES.flatMap((x: { name: string; goal: string; steps: [number, string][] }) => [x.name, x.goal, ...x.steps.map(y => y[1])]), ...w.CONTRACTS.map((x: { title: string }) => x.title), ...w.SERVICES.flatMap((x: { name: string; note: string; unit: string }) => [x.name, x.note, x.unit]), 'Tasks', 'Companies', 'Message sequences', 'Proposals', 'Contracts', 'Invoices', 'Forecast', 'Activity']
+  ok(Object.values(d.LOST_REASONS).every(r => !/[a-z]{3}/.test(L.t('Lost: ' + r))), 'a lost reason is translated whole: ' + Object.values(d.LOST_REASONS).map(r => L.t('Lost: ' + r)).join('; '))
   ok(texts.every(x => L.t(x) !== x), 'texts of the new sections are translated: ' + texts.filter(x => L.t(x) === x).join('; '))
   L.setLocale('en')
 }
