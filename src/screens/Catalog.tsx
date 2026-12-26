@@ -104,7 +104,7 @@ export function Stocktake() {
 // A date field speaks in local days: the promotion runs from the start of the first day to the end of the last one.
 const iso = (at: number) => { const d = new Date(at), two = (n: number) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) }
 const dayStart = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime() }
-const PROMO_STATE = { on: ['Promo is on', 'green'], soon: ['Promo not started', 'blue'], over: ['Promo is over', 'gray'] } as const
+const PROMO_STATE = { on: ['On now', 'green'], soon: ['Planned', 'blue'], over: ['Over', 'gray'] } as const
 
 export function Promos() {
   const { promos, addPromo, endPromo, toast } = useStore()
