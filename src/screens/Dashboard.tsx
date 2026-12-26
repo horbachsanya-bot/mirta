@@ -1,16 +1,27 @@
 import { useMemo, useState } from 'react'
-import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check, ChevronDown, ChevronUp } from 'lucide-react'
+import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check, ChevronDown, ChevronUp, LayoutDashboard } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, type PlanPeriod, customer, product, place, followUpDue, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
 import { useStore, AreaChart, Avatar, Channel, StatusBadge, Seg, Thumb } from '../ui'
 import { t, tn } from '../i18n'
 import { kfmt, tp } from './Insights'
 
-export default function Dashboard() {
+// Today is built from widgets the user picks; the choice is kept in the browser. The chart and the sources live on Analytics and are off here at first.
+type Widget = 'kpi' | 'plans' | 'queue' | 'orders' | 'top' | 'chart' | 'sources'
+const WIDGETS: [Widget, string][] = [['kpi', 'Figures of the day'], ['plans', 'Managers against the plan'], ['queue', 'What to do now'], ['orders', 'Latest orders'], ['top', 'Best sellers, 30 days'], ['chart', 'Revenue chart'], ['sources', 'Where orders come from']]
+const DEFAULT: Widget[] = ['kpi', 'plans', 'queue', 'orders', 'top']
+const readWidgets = (): Widget[] => { try { const v = JSON.parse(localStorage.getItem('mirta-widgets') ?? 'null'); if (Array.isArray(v)) return v.filter(x => WIDGETS.some(w => w[0] === x)) } catch { /* storage may be blocked */ } return DEFAULT }
+
+/** `embed`: Analytics draws one card of this screen and owns the period and the channel. */
+export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'sources'; days: '7' | '30'; chan: ChannelId | null; setChan: (c: ChannelId | null) => void } }) {
   const { orders, chats, go, openChat, openOrder, setStatus, toast } = useStore()
   const [done, setDone] = useState<{ key: string; tone: string; text: string; note: string }[]>([])   // finished actions stay visible, crossed out
   const [openQ, setOpenQ] = useState<string | null>(null)   // the action whose list is unfolded
-  const [range, setRange] = useState<'7' | '30'>('30')
-  const [chan, setChan] = useState<ChannelId | null>(null)
+  const [range0, setRange] = useState<'7' | '30'>('30'), range = embed?.days ?? range0
+  const [chan0, setChan0] = useState<ChannelId | null>(null), chan = embed ? embed.chan : chan0, setChan = embed ? embed.setChan : setChan0
+  const [on, setOn] = useState(readWidgets), [setup, setSetup] = useState(false)
+  const has = (w: Widget) => embed ? embed.show === w : on.includes(w)
+  const flip = (w: Widget) => setOn(l => { const n = l.includes(w) ? l.filter(x => x !== w) : [...l, w]; try { localStorage.setItem('mirta-widgets', JSON.stringify(n)) } catch { /* ignore */ } return n })
+  const mainOn = embed || (['kpi', 'plans', 'orders', 'chart', 'sources'] as Widget[]).some(has), railOn = !embed && (has('queue') || has('top'))
   // the same card shows revenue or the managers against their plans
   const [view, setView] = useState<'revenue' | 'team'>('revenue'), [per, setPer] = useState<PlanPeriod>('month'), [who, setWho] = useState<string | null>(null)
 
@@ -61,10 +72,21 @@ export default function Dashboard() {
   const prev = live.filter(o => NOW - o.createdAt >= days * DAY && NOW - o.createdAt < 2 * days * DAY && (!chan || o.channel === chan))
   const shown = series.reduce((x, y) => x + y, 0), best = series.indexOf(Math.max(...series))
 
+  const planList = <div className="plan-list" data-testid="plan-list">{results.map(r => { const m = TEAM.find(x => x.id === r.id)!; return (
+              <button key={r.id} className={'plan-row' + (who === r.id ? ' on' : '')} onClick={() => setWho(who === r.id ? null : r.id)} aria-pressed={who === r.id} title={has('chart') ? t('Show on the chart') : undefined}>
+                <span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" /><b className="grow ellipsis" style={{ fontWeight: 550, textAlign: 'left' }}>{m.name}</b><span className={'small ' + (r.pct === null ? 'faint' : r.pct >= 100 ? 'ok-text' : 'muted')}>{r.pct === null ? t('no plan') : r.pct + '%'}</span></span>
+                <span className="bar"><i style={{ width: Math.min(r.pct ?? 0, 100) + '%', background: r.pct !== null && r.pct >= 100 ? 'var(--tone-green)' : undefined }} /></span>
+                <span className="row between small muted"><span className="num">{money(r.fact)}{r.plan > 0 && ' ' + t('of {0}', money(r.plan))}</span><span>{r.orders} {tn(r.orders, 'order', 'orders')}</span></span>
+              </button>) })}
+              {results.length === 0 && <span className="small muted">{t('No sales in this period.')}</span>}</div>
+
   return (
-    <div className="pad bento">
-      <div className="bento-main">
-        <section className="card hero">
+    <div className={embed ? 'grid' : 'pad bento' + (mainOn && railOn ? '' : ' one')}>
+      {!embed && <div className="bento-top"><button className="btn sm ghost" aria-expanded={setup} onClick={() => setSetup(v => !v)}><LayoutDashboard size={14} />{t('Widgets')}</button>
+        {setup && <div className="card widget-set" data-testid="widget-set"><span className="small muted">{t('What to show on this screen. Kept in this browser.')}</span>
+          {WIDGETS.map(([w, l]) => <label key={w} className="row gap6"><button className={'switch' + (on.includes(w) ? ' on' : '')} role="switch" aria-checked={on.includes(w)} aria-label={t(l)} onClick={() => flip(w)} />{t(l)}</label>)}</div>}</div>}
+      {mainOn && <div className="bento-main">
+        {has('chart') && <section className="card hero">
           <div className="card-h between wrap">{team
             ? <div data-testid="team-head"><div className="small muted">{who ? t('{0}: sales against the plan, {1}', TEAM.find(m => m.id === who)!.name, t(perText)) : t('Managers: sales against the plan, {0}', t(perText))}</div>
               <div className="row gap6 wrap" style={{ marginTop: 4, alignItems: 'baseline' }}><span className="huge num">{money(fact)}</span>{plan > 0 && <span className="muted">{t('of {0}', money(plan))}</span>}{plan > 0 && <span className={'delta ' + (fact >= plan ? 'up' : 'down')}>{Math.round(fact / plan * 100)}%</span>}</div>
@@ -75,26 +97,25 @@ export default function Dashboard() {
             <div className="row gap6 wrap"><Seg value={view} onChange={setView} options={[{ value: 'revenue', label: t('Revenue') }, { value: 'team', label: t('Managers') }]} />
               {!team && chan && <button className="btn sm" onClick={() => setChan(null)}>{t('All channels')}</button>}
               {team ? <Seg value={per} onChange={setPer} options={[{ value: 'day', label: t('Day') }, { value: 'week', label: t('Week') }, { value: 'month', label: t('Month') }]} />
-                : <Seg value={range} onChange={setRange} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} />}</div></div>
+                : !embed && <Seg value={range} onChange={setRange} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} />}</div></div>
           <div className="card-b hero-body" style={{ paddingTop: 8 }}><div className="grow" style={{ minWidth: 0 }}><AreaChart data={series} labels={labels} height={176} fmt={kfmt} mark={series[best] > 0 ? { i: best, text: t('Best day {0}', kfmt(series[best])) } : undefined} /></div>
-            {team && <div className="plan-list" data-testid="plan-list">{results.map(r => { const m = TEAM.find(x => x.id === r.id)!; return (
-              <button key={r.id} className={'plan-row' + (who === r.id ? ' on' : '')} onClick={() => setWho(who === r.id ? null : r.id)} aria-pressed={who === r.id} title={t('Show on the chart')}>
-                <span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" /><b className="grow ellipsis" style={{ fontWeight: 550, textAlign: 'left' }}>{m.name}</b><span className={'small ' + (r.pct === null ? 'faint' : r.pct >= 100 ? 'ok-text' : 'muted')}>{r.pct === null ? t('no plan') : r.pct + '%'}</span></span>
-                <span className="bar"><i style={{ width: Math.min(r.pct ?? 0, 100) + '%', background: r.pct !== null && r.pct >= 100 ? 'var(--tone-green)' : undefined }} /></span>
-                <span className="row between small muted"><span className="num">{money(r.fact)}{r.plan > 0 && ' ' + t('of {0}', money(r.plan))}</span><span>{r.orders} {tn(r.orders, 'order', 'orders')}</span></span>
-              </button>) })}
-              {results.length === 0 && <span className="small muted">{t('No sales in this period.')}</span>}</div>}</div>
-        </section>
+            {team && planList}</div>
+        </section>}
 
-        <div className="kpi-cards">
+        {has('kpi') && <div className="kpi-cards">
           <Kpi label={t('Revenue today')} value={money(sum(today))} delta={pct(sum(today), sum(yesterday))} onClick={() => go('finance')} />
           <Kpi label={t('Orders today')} value={String(today.length)} delta={pct(today.length, yesterday.length)} onClick={() => go('orders')} />
           <Kpi label={t('Waiting to ship')} value={String(waiting.length)} note={t('Confirmed and packing')} onClick={() => go('orders')} />
           <Kpi label={t('Average order')} value={money(sum(period) / total, 2)} note={t('Over the last {0} days', days)} onClick={() => go('analytics')} />
-        </div>
+        </div>}
 
-        <section className="card">
-          <div className="card-h between"><div><h2>{t('Where orders come from')}</h2><p className="small muted">{tp(period.length, '{0} order in the last {1} days.', '{0} orders in the last {1} days.', days)} {t('Select a channel to filter the revenue chart.')}</p></div></div>
+        {has('plans') && <section className="card" data-testid="plans-widget">
+          <div className="card-h between wrap"><div><h2>{t('Managers against the plan')}</h2><p className="small muted">{t('Sales for {0}', t(perText))}{plan > 0 ? ': ' + t('{0} of {1}', money(fact), money(plan)) : ''}</p></div>
+            <Seg value={per} onChange={setPer} options={[{ value: 'day', label: t('Day') }, { value: 'week', label: t('Week') }, { value: 'month', label: t('Month') }]} /></div>
+          <div className="card-b plans-grid">{planList}</div></section>}
+
+        {has('sources') && <section className="card">
+          <div className="card-h between"><div><h2>{t('Where orders come from')}</h2><p className="small muted">{tp(period.length, '{0} order in the last {1} days.', '{0} orders in the last {1} days.', days)} {embed ? t('Select a channel to filter the whole page.') : has('chart') ? t('Select a channel to filter the revenue chart.') : ''}</p></div></div>
           <div className="card-b">
             <div className={'flow' + (chan ? ' dim' : '')}>
               {byChan.filter(c => c.count).map(c => <button key={c.id} className={chan === c.id ? 'on' : ''} style={{ flexGrow: c.count, flexBasis: 0, ['--c' as string]: CHANNELS[c.id].color }} onClick={() => setChan(chan === c.id ? null : c.id)} title={`${t(CHANNELS[c.id].name)}: ${c.count} ${tn(c.count, 'order', 'orders')}`}>
@@ -105,9 +126,9 @@ export default function Dashboard() {
                 <Channel id={c.id} label={false} /><span className="grow ellipsis">{t(CHANNELS[c.id].name)}</span><span className="num muted small">{c.count}</span><span className="num small only-d" style={{ width: 62, textAlign: 'right' }}>{money(c.revenue)}</span></button>)}
             </div>
           </div>
-        </section>
+        </section>}
 
-        <section className="card">
+        {has('orders') && <section className="card">
           <div className="card-h between"><h2>{t('Latest orders')}</h2><button className="btn sm ghost" onClick={() => go('orders')}>{t('See all orders')}</button></div>
           <div style={{ marginTop: 8 }}>
             {orders.slice(0, 6).map(o => <button key={o.id} className="attn" onClick={() => openOrder(o.id)}>
@@ -115,11 +136,11 @@ export default function Dashboard() {
               <span className="grow"><span style={{ fontWeight: 500 }}>{customer(o.customerId).name}</span> <span className="faint num">#{o.num}</span><span className="small muted" style={{ display: 'block' }}>{ago(o.createdAt)}</span></span>
               <span className="only-d"><StatusBadge s={o.status} /></span><span className="num" style={{ width: 76, textAlign: 'right', fontWeight: 550 }}>{money(o.total, 2)}</span></button>)}
           </div>
-        </section>
-      </div>
+        </section>}
+      </div>}
 
-      <div className="bento-rail">
-        <section className="card queue" aria-label={t('What to do now')}>
+      {railOn && <div className="bento-rail">
+        {has('queue') && <section className="card queue" aria-label={t('What to do now')}>
           <div className="row between" style={{ padding: '14px 16px 10px' }}><div><h2>{t('What to do now')}</h2><p className="small muted">{t('Unfold a line to see what is inside.')}</p></div><span className="pill">{todo.length} {t('left')}</span></div>
           {todo.map(a => (
             <div key={a.key} className={'q-row t-' + a.tone}>
@@ -137,17 +158,17 @@ export default function Dashboard() {
               <span className="grow"><span style={{ display: 'block', fontWeight: 550, textDecoration: 'line-through' }}>{d.text}</span><span className="small muted" style={{ display: 'block' }}>{d.note}</span></span>
             </div>))}
           {todo.length === 0 && done.length === 0 && <div className="q-row muted">{t('Nothing is waiting for you. New orders and messages will show up here.')}</div>}
-        </section>
+        </section>}
 
-        <section className="card">
+        {has('top') && <section className="card">
           <div className="card-h"><h2>{t('Best sellers, 30 days')}</h2></div>
           <div className="card-b col" style={{ gap: 12 }}>
             {top.map(p => <div key={p.id} className="row"><Thumb name={p.name} hue={p.hue} />
               <div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{t(p.name)}</div><div className="bar" style={{ marginTop: 6 }}><i style={{ width: (p.sold30 * p.price) / (top[0].sold30 * top[0].price) * 100 + '%' }} /></div></div>
               <div className="right"><div className="num" style={{ fontWeight: 550 }}>{money(p.sold30 * p.price)}</div><div className="small muted num">{p.sold30} {t('sold')}</div></div></div>)}
           </div>
-        </section>
-      </div>
+        </section>}
+      </div>}
     </div>
   )
 }
