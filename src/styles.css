@@ -15,11 +15,11 @@
   --line-strong: #3A3D47;
   --text: #EDEDF0;
   --text-2: #A9ACB8;
-  --text-3: #747885;
+  --text-3: #8C909D;
   --accent: #8F8CF2;
-  --accent-strong: #6E6ADE;
+  --accent-strong: #6460D6;
   --accent-soft: rgba(143, 140, 242, .14);
-  --on-accent: #fff;
+  --on-accent: #15161A;
   --shadow: 0 18px 50px rgba(0, 0, 0, .5);
   --tone-blue: #6BA6F5; --tone-violet: #A796F7; --tone-amber: #E5AE55; --tone-teal: #4FC4B5; --tone-green: #6CC788; --tone-red: #EE7F7A; --tone-gray: #9498A6;
   --tone-alpha: .15;
@@ -36,14 +36,14 @@
   --line-strong: #DADDE4;
   --text: #111318;
   --text-2: #565B67;
-  --text-3: #8A8F9B;
+  --text-3: #6B707C;
   --accent: #5753D0;
   --accent-strong: #4541B8;
   --accent-soft: rgba(87, 83, 208, .08);
   --on-accent: #fff;
   --cta: #111318; --on-cta: #fff;
   --shadow: 0 24px 60px rgba(40, 44, 70, .14);
-  --tone-blue: #2D6FD0; --tone-violet: #6A52D6; --tone-amber: #A86A08; --tone-teal: #0E8576; --tone-green: #0F8A5F; --tone-red: #C9423C; --tone-gray: #666A76;
+  --tone-blue: #2A68C4; --tone-violet: #6A52D6; --tone-amber: #935C06; --tone-teal: #0B7567; --tone-green: #0B7A53; --tone-red: #C03A34; --tone-gray: #666A76;
   --tone-alpha: .11;
   --wall: radial-gradient(60% 70% at 8% 10%, #E4DDFB 0%, transparent 60%), radial-gradient(55% 60% at 92% 12%, #FBE3D6 0%, transparent 60%), radial-gradient(70% 70% at 78% 96%, #D6E9FB 0%, transparent 62%), radial-gradient(50% 55% at 12% 92%, #F6DFF0 0%, transparent 60%), #EEF0F6;
 }
@@ -70,7 +70,7 @@ h3 { font-size: 13px; font-weight: 600; }
 .app.collapsed { --side: 68px; }
 .side { display: flex; flex-direction: column; padding: 14px 10px 10px; min-height: 0; border-right: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; }
-.brand-mark { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; flex: none; color: var(--on-accent); }
+.brand-mark { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); display: grid; place-items: center; flex: none; color: #fff; }
 .brand b { font-size: 15px; font-weight: 650; letter-spacing: -.02em; display: block; line-height: 1.2; }
 .side-search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; margin: 0 2px 10px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); color: var(--text-3); width: calc(100% - 4px); }
 .side-search:hover { border-color: var(--line-strong); color: var(--text-2); }

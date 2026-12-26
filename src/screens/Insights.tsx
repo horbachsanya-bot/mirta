@@ -47,7 +47,7 @@ export function Finance() {
         </div>
         <Rows<Txn> rows={led.rows} id={x => x.id} onOpen={x => { const o = orderOf(x); if (o) openOrder(o.id) }} none="No lines match" cols={[
           { h: 'What', c: x => <span className={'row t-' + (x.kind === 'income' ? 'green' : 'gray')}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}</span>{t(x.category)}</span>, s: x => t(x.category) },
-          { h: 'Reference', c: x => orderOf(x) ? <span className="num" style={{ color: 'var(--accent-strong)' }}>{t('Order {0}', x.ref)}</span> : <span className="muted">{t(x.ref)}</span>, s: x => x.ref },
+          { h: 'Reference', c: x => orderOf(x) ? <span className="num" style={{ color: 'var(--accent)' }}>{t('Order {0}', x.ref)}</span> : <span className="muted">{t(x.ref)}</span>, s: x => x.ref },
           { h: 'Method', c: x => <span className="row gap6 muted"><Mark name={x.method} />{t(x.method)}</span>, s: x => t(x.method) },
           { h: 'Date', c: x => <span className="muted num">{dayLabel(x.at)}, {clock(x.at)}</span>, s: x => x.at },
           { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550, color: x.kind === 'income' ? 'var(--tone-green)' : undefined }}>{sign(x)}{money(x.amount, 2)}</b>, s: x => x.kind === 'income' ? x.amount : -x.amount },
