@@ -70,6 +70,8 @@ function readTheme(): 'dark' | 'light' {
 const toHash = (r: Route) => r === 'settings' ? 'store-settings' : r
 // The "Create" menu: what to make, its name, its mark and the screen that holds the form.
 const MAKE: [string, string, typeof Bell, Route][] = [['order', 'Order', ShoppingBag, 'orders'], ['deal', 'Deal', Kanban, 'pipeline'], ['task', 'Task', ListChecks, 'tasks'], ['product', 'Product', Package, 'products'], ['expense', 'Expense', Wallet, 'finance']]
+// the same five in the Ctrl K palette, said as actions
+const MAKE_SAY: Record<string, string> = { deal: 'New deal', task: 'New task', product: 'New product', expense: 'New expense' }
 const initialRoute = (): Route => { const raw = location.hash.slice(1); const h = (raw === 'store-settings' ? 'settings' : raw) as Route; return h in TITLES ? h : 'home' }
 
 export default function App() {
@@ -119,6 +121,8 @@ export default function App() {
   const isHome = route === 'home' || route === 'c-home', hour = new Date(inClinic ? C_NOW : NOW).getHours(), greeting = hour < 12 ? 'Good morning, {0}' : hour < 18 ? 'Good afternoon, {0}' : 'Good evening, {0}'
   const canCreate = inClinic || route === 'orders'   // the shop's "New order" lives on Orders only
   const create = () => inClinic ? clinic.setBooking({}) : setCreating({})
+  // the screen opens its own form: see useQuick in ui.tsx
+  const quick = (kind: string, to: Route) => { if (kind === 'order') return create(); QUICK.open = kind; go(to); window.dispatchEvent(new Event('mirta-quick')) }
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('mirta-theme-2', theme) } catch { /* ignore */ } }, [theme])
   useEffect(() => { const f = () => setRoute(initialRoute()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
@@ -323,7 +327,7 @@ export default function App() {
                 <button className={'btn ghost icon' + (make ? ' on' : '')} onClick={() => { setMake(m => !m); setBell(false) }} aria-label={t('Create')} title={t('Create')} aria-expanded={make}><Plus size={18} /></button>
                 {make && <><div className="bell-back" onClick={() => setMake(false)} />
                   <div className="make-menu" role="menu" aria-label={t('Create')} data-testid="make-menu">{MAKE.map(([kind, label, Icon, to]) =>
-                    <button key={kind} role="menuitem" onClick={() => { setMake(false); if (kind === 'order') return store.newOrder(); QUICK.open = kind; go(to); window.dispatchEvent(new Event('mirta-quick')) }}><Icon size={16} />{t(label)}</button>)}</div></>}
+                    <button key={kind} role="menuitem" onClick={() => { setMake(false); quick(kind, to) }}><Icon size={16} />{t(label)}</button>)}</div></>}
               </span>}
               <span className="bell">
                 <button className={'btn ghost icon' + (bell ? ' on' : '')} onClick={() => { setBell(b => !b); setBellSetup(false) }} aria-label={t('Notifications')} aria-expanded={bell}><Bell size={17} />{unread > 0 && <span className="bell-n">{unread > 9 ? '9+' : unread}</span>}</button>
@@ -377,6 +381,7 @@ export default function App() {
       ...(s && !inClinic ? CUSTOMERS.filter(c => c.name.toLowerCase().includes(s)).slice(0, 4).map(c => ({ key: c.id, group: 'Customers', label: c.name, hint: t('Customer'), icon: Users, run: () => go('customers') })) : []),
       ...(s && !inClinic ? PRODUCTS.filter(p => p.name.toLowerCase().includes(s) || t(p.name).toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)).slice(0, 4).map(p => ({ key: p.id, group: 'Products', label: t(p.name), hint: p.sku, icon: Package, run: () => go('products') })) : []),
       ...(!s || createLabel.toLowerCase().includes(s) ? [{ key: 'new', group: 'Actions', label: t(inClinic ? 'Book a new visit' : 'Create a new order'), hint: '', icon: Plus, run: create }] : []),
+      ...(inClinic ? [] : MAKE.filter(m => MAKE_SAY[m[0]] && (!s || t(MAKE_SAY[m[0]]).toLowerCase().includes(s))).map(([kind, , icon, to]) => ({ key: 'make-' + kind, group: 'Actions', label: t(MAKE_SAY[kind]), hint: '', icon, run: () => quick(kind, to) }))),
       ...(!s || themeLabel.toLowerCase().includes(s) ? [{ key: 'theme', group: 'Actions', label: themeLabel, hint: '', icon: theme === 'dark' ? Sun : Moon, run: () => setTheme(theme === 'dark' ? 'light' : 'dark') }] : []),
     ]
     const groups = [...new Set(all.map(x => x.group))]
