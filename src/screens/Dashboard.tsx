@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check, ChevronDown, ChevronUp, LayoutDashboard } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, type PlanPeriod, customer, product, place, followUpDue, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
+import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, type PlanPeriod, customer, product, place, followUpDue, chatQueue, waitingSince, isLate, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
 import { useStore, AreaChart, Avatar, Channel, StatusBadge, Seg, Thumb } from '../ui'
 import { t, tn } from '../i18n'
 import { kfmt, tp } from './Insights'
 
 // Today is built from widgets the user picks; the choice is kept in the browser. The chart and the sources live on Analytics and are off here at first.
-type Widget = 'kpi' | 'plans' | 'queue' | 'orders' | 'top' | 'chart' | 'sources'
-const WIDGETS: [Widget, string][] = [['kpi', 'Figures of the day'], ['plans', 'Managers against the plan'], ['queue', 'What to do now'], ['orders', 'Latest orders'], ['top', 'Best sellers, 30 days'], ['chart', 'Revenue chart'], ['sources', 'Where orders come from']]
+type Widget = 'kpi' | 'plans' | 'queue' | 'orders' | 'top' | 'chart' | 'sources' | 'chats'
+const WIDGETS: [Widget, string][] = [['kpi', 'Figures of the day'], ['plans', 'Managers against the plan'], ['queue', 'What to do now'], ['orders', 'Latest orders'], ['top', 'Best sellers, 30 days'], ['chart', 'Revenue chart'], ['sources', 'Where orders come from'], ['chats', 'Chats']]
 const DEFAULT: Widget[] = ['kpi', 'plans', 'queue', 'orders', 'top']
 const readWidgets = (): Widget[] => { try { const v = JSON.parse(localStorage.getItem('mirta-widgets') ?? 'null'); if (Array.isArray(v)) return v.filter(x => WIDGETS.some(w => w[0] === x)) } catch { /* storage may be blocked */ } return DEFAULT }
 
@@ -21,7 +21,7 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
   const [on, setOn] = useState(readWidgets), [setup, setSetup] = useState(false)
   const has = (w: Widget) => embed ? embed.show === w : on.includes(w)
   const flip = (w: Widget) => setOn(l => { const n = l.includes(w) ? l.filter(x => x !== w) : [...l, w]; try { localStorage.setItem('mirta-widgets', JSON.stringify(n)) } catch { /* ignore */ } return n })
-  const mainOn = embed || (['kpi', 'plans', 'orders', 'chart', 'sources'] as Widget[]).some(has), railOn = !embed && (has('queue') || has('top'))
+  const mainOn = embed || (['kpi', 'plans', 'orders', 'chart', 'sources'] as Widget[]).some(has), railOn = !embed && (has('queue') || has('top')), chatsOn = !embed && has('chats')
   // the same card shows revenue or the managers against their plans
   const [view, setView] = useState<'revenue' | 'team'>('revenue'), [per, setPer] = useState<PlanPeriod>('month'), [who, setWho] = useState<string | null>(null)
 
@@ -81,7 +81,7 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
               {results.length === 0 && <span className="small muted">{t('No sales in this period.')}</span>}</div>
 
   return (
-    <div className={embed ? 'grid' : 'pad bento' + (mainOn && railOn ? '' : ' one')}>
+    <div className={embed ? 'grid' : 'pad bento' + ([mainOn, chatsOn, railOn].filter(Boolean).length < 2 ? ' one' : mainOn && chatsOn && railOn ? ' three' : !mainOn ? ' pair' : '')}>
       {!embed && <div className="bento-top"><button className="btn sm ghost" aria-expanded={setup} onClick={() => setSetup(v => !v)}><LayoutDashboard size={14} />{t('Widgets')}</button>
         {setup && <div className="card widget-set" data-testid="widget-set"><span className="small muted">{t('What to show on this screen. Kept in this browser.')}</span>
           {WIDGETS.map(([w, l]) => <label key={w} className="row gap6"><button className={'switch' + (on.includes(w) ? ' on' : '')} role="switch" aria-checked={on.includes(w)} aria-label={t(l)} onClick={() => flip(w)} />{t(l)}</label>)}</div>}</div>}
@@ -138,6 +138,14 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
           </div>
         </section>}
       </div>}
+
+      {chatsOn && <section className="card bento-chats" data-testid="chats-widget">
+        <div className="card-h between"><div><h2>{t('Chats')}</h2><p className="small muted">{t('Buyers waiting for a reply: {0}', chats.filter(c => waitingSince(c) !== null).length)}</p></div><button className="btn sm ghost" onClick={() => go('chats')}>{t('All chats')}</button></div>
+        {chatQueue(chats).slice(0, 9).map(c => { const cu = customer(c.customerId), w = waitingSince(c), m = c.messages[c.messages.length - 1]
+          return <button key={c.id} className="chat-mini" onClick={() => openChat(c.id)}><Avatar name={cu.name} hue={cu.hue} size="sm" />
+            <span className="grow" style={{ minWidth: 0 }}><span className="row gap6"><b className="ellipsis">{cu.name}</b><Channel id={c.channel} label={false} size="xs" /></span><span className="small muted ellipsis" style={{ display: 'block' }}>{m?.text ?? ''}</span></span>
+            {w !== null && <span className="small num" style={{ flex: 'none', color: isLate(c) ? 'var(--tone-red)' : 'var(--text-3)' }}>{ago(w)}</span>}</button> })}
+      </section>}
 
       {railOn && <div className="bento-rail">
         {has('queue') && <section className="card queue" aria-label={t('What to do now')}>
