@@ -14,8 +14,8 @@ export const VISIT: Record<VisitStatus, { label: string; tone: string }> = {
   noshow: { label: 'No-show', tone: 'red' },
   cancelled: { label: 'Cancelled', tone: 'gray' },
 }
-export type Via = 'sms' | 'telegram'
-export const VIA: Record<Via, string> = { sms: 'SMS', telegram: 'Telegram' }
+export type Via = 'sms' | 'telegram' | 'viber'
+export const VIA: Record<Via, string> = { sms: 'SMS', telegram: 'Telegram', viber: 'Viber' }
 export type Part = 'any' | 'morning' | 'afternoon'
 export const PART: Record<Part, string> = { any: 'any time', morning: 'morning', afternoon: 'afternoon' }
 
@@ -123,7 +123,7 @@ const pick = <T,>(a: readonly T[]) => a[Math.floor(rnd() * a.length)]
 const NAMES = ['Anna Keller', 'Tom Barker', 'Lucia Romano', 'Peter Lindqvist', 'Maya Shah', 'Oliver Grant', 'Elena Petrova', 'Noah Fischer', 'Clara Dubois', 'Ivan Horvat', 'Sofia Mendes', 'James Whelan', 'Nora Jansen', 'Adam Kowal', 'Isla Murray', 'Hugo Martin', 'Leila Haddad', 'Erik Dahl', 'Rosa Vidal', 'Ben Carter', 'Julia Weiss', 'Omar Aziz', 'Freya Olsen', 'Daniel Price']
 // every first name meets four last names: 96 people, so nobody visits several times a day
 export const PATIENTS: Patient[] = [0, 5, 11, 17].flatMap(k => NAMES.map((x, i) => `${x.split(' ')[0]} ${NAMES[(i + k) % NAMES.length].split(' ')[1]}`)).map((name, i) => ({
-  id: 'pt' + i, name, phone: `+44 7700 900${String(100 + i * 4)}`, hue: (i * 47) % 360, consent: i % 8 !== 5, via: i % 3 === 1 ? 'telegram' : 'sms',
+  id: 'pt' + i, name, phone: `+44 7700 900${String(100 + i * 4)}`, hue: (i * 47) % 360, consent: i % 8 !== 5, via: i % 3 === 1 ? 'telegram' : i % 6 === 2 ? 'viber' : 'sms',
 }))
 export const VISITS: Visit[] = []
 for (let i = -7; i <= 7; i++) {
@@ -157,9 +157,9 @@ export const WAITING: Waiting[] = [
 ]
 
 // ---------------------------------------------------------------------------
-// Messages from Instagram and Telegram. The "reading" of a message is a rule over its words, not a model.
-export type ChatVia = 'instagram' | 'telegram'
-export const CHAT_VIA: Record<ChatVia, string> = { instagram: 'Instagram', telegram: 'Telegram' }
+// Messages from social networks and messengers. The "reading" of a message is a rule over its words, not a model.
+export type ChatVia = 'instagram' | 'telegram' | 'viber' | 'whatsapp' | 'facebook'
+export const CHAT_VIA: Record<ChatVia, string> = { instagram: 'Instagram', telegram: 'Telegram', viber: 'Viber', whatsapp: 'WhatsApp', facebook: 'Facebook' }
 /** `patientId` is missing while the person is not in the patient list yet. */
 export interface CChat { id: string; via: ChatVia; name: string; patientId?: string; unread: number; msgs: Msg[] }
 /** When the person started waiting for an answer, or null when the last word is ours. */
@@ -204,8 +204,8 @@ const booked = VISITS.find(v => isUpcoming(v) && v.status === 'confirmed')!
 export const C_CHATS: CChat[] = [
   { id: 'cc1', via: 'telegram', name: idle[2].name, patientId: idle[2].id, unread: 1, msgs: [them(6, 'Hi! Can I come for a cleaning tomorrow morning?')] },
   { id: 'cc2', via: 'instagram', name: 'Mila Sorensen', unread: 2, msgs: [them(38, 'Hello! I saw your whitening offer.'), them(37, 'Could I come on Monday afternoon?')] },
-  { id: 'cc3', via: 'instagram', name: idle[3].name, patientId: idle[3].id, unread: 1, msgs: [them(52, 'Good morning. Do you have anything for a check-up today?')] },
-  { id: 'cc4', via: 'telegram', name: 'Jon Albrecht', unread: 1, msgs: [them(125, 'Is there parking near the clinic?')] },
+  { id: 'cc3', via: 'viber', name: idle[3].name, patientId: idle[3].id, unread: 1, msgs: [them(52, 'Good morning. Do you have anything for a check-up today?')] },
+  { id: 'cc4', via: 'whatsapp', name: 'Jon Albrecht', unread: 1, msgs: [them(125, 'Is there parking near the clinic?')] },
   { id: 'cc5', via: 'telegram', name: PATIENTS.find(p => p.id === booked.patientId)!.name, patientId: booked.patientId, unread: 0, msgs: [them(190, 'Do I need to bring anything with me?'), us(180, 'Only your ID. See you soon!'), them(178, 'Thanks!'), us(177, 'You are welcome.')] },
 ]
 

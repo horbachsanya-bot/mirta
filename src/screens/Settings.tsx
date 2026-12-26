@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { GripVertical, Zap, Sparkles, FlaskConical } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, TEAM, NOW, DAY, customer, money, parseRule, type ChannelId } from '../data'
+import { CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, NOW, DAY, customer, money, parseRule, type ChannelId } from '../data'
 import { useStore, Channel, Avatar, Badge } from '../ui'
 
 const EXTRA = [['DHL', 'Create labels and track parcels'], ['Stripe', 'Card payments and payouts'], ['PayPal', 'Payments from buyers'], ['Nova Post', 'Labels and tracking']] as const
@@ -28,7 +28,7 @@ export default function Settings() {
   const hits = parsed ? recent.filter(parsed.test) : []
   const cap = (t: string) => t[0].toUpperCase() + t.slice(1)
   const [tab, setTab] = useState<Tab>('channels')
-  const [on, setOn] = useState<Record<string, boolean>>({ instagram: true, amazon: true, etsy: true, shopify: true, ebay: true, prom: false, rozetka: false, site: true, DHL: true, Stripe: true })
+  const [on, setOn] = useState<Record<string, boolean>>({ instagram: true, amazon: true, etsy: true, shopify: true, ebay: true, prom: false, rozetka: false, site: true, facebook: true, telegram: true, viber: true, whatsapp: true, tiktok: true, olx: true, epicentr: true, kasta: true, allo: true, horoshop: true, DHL: true, Stripe: true })
   const [rules, setRules] = useState<boolean[]>(RULES.map(r => r[2]))
   const flip = (k: string, name: string) => { setOn(o => ({ ...o, [k]: !o[k] })); toast(on[k] ? `${name} disconnected` : `${name} connected`) }
   return (
@@ -37,8 +37,10 @@ export default function Settings() {
       <div className="grow pad" style={{ overflow: 'auto' }}>
         {tab === 'channels' && <div className="grid" style={{ gap: 24 }}>
           <div><h2>Where you sell</h2><p className="muted" style={{ margin: '4px 0 14px' }}>Orders and messages from connected channels land in one list.</p>
-            <div className="igrid">{CHANNEL_IDS.map((id: ChannelId) => <div key={id} className="card row" style={{ padding: 14 }}><Channel id={id} label={false} size="lg" /><div className="grow"><div style={{ fontWeight: 600 }}>{CHANNELS[id].name}</div><div className="small muted">{on[id] ? 'Connected' : 'Not connected'}</div></div>
-              <button className={'switch' + (on[id] ? ' on' : '')} role="switch" aria-checked={!!on[id]} aria-label={CHANNELS[id].name} onClick={() => flip(id, CHANNELS[id].name)} /></div>)}</div></div>
+            {(Object.keys(CHANNEL_KINDS) as ChannelKind[]).map(k => <div key={k} style={{ marginBottom: 18 }}><div className="small muted" style={{ marginBottom: 8 }}>{CHANNEL_KINDS[k]}</div>
+            <div className="igrid">{CHANNEL_IDS.filter(id => kindOf(id) === k).map((id: ChannelId) => <div key={id} className="card row" style={{ padding: 14 }}><Channel id={id} label={false} size="lg" /><div className="grow"><div style={{ fontWeight: 600 }}>{CHANNELS[id].name}</div><div className="small muted">{on[id] ? 'Connected' : 'Not connected'}</div></div>
+              <button className={'switch' + (on[id] ? ' on' : '')} role="switch" aria-checked={!!on[id]} aria-label={CHANNELS[id].name} onClick={() => flip(id, CHANNELS[id].name)} /></div>)}</div></div>)}
+            <p className="small muted">Demo: the switches connect nothing. Channel marks are letters, not the services’ logos.</p></div>
           <div><h2>Delivery and payments</h2><p className="muted" style={{ margin: '4px 0 14px' }}>Print labels and collect money without leaving the order.</p>
             <div className="igrid">{EXTRA.map(([n, d]) => <div key={n} className="card row" style={{ padding: 14 }}><span className="chan-dot lg" style={{ ['--c' as string]: 'var(--line-strong)', color: 'var(--text)' }}>{n.slice(0, 2)}</span><div className="grow"><div style={{ fontWeight: 600 }}>{n}</div><div className="small muted">{d}</div></div>
               <button className={'switch' + (on[n] ? ' on' : '')} role="switch" aria-checked={!!on[n]} aria-label={n} onClick={() => flip(n, n)} /></div>)}</div></div>

@@ -1,6 +1,6 @@
 # Mirta
 
-Front-end prototype of a multichannel order-management CRM: orders from Instagram, Amazon, Etsy, eBay, Shopify, Prom, Rozetka and your own website in one list.
+Front-end prototype of a multichannel order-management CRM: orders from social networks and messengers (Instagram, Facebook, Telegram, Viber, WhatsApp, TikTok), marketplaces (Amazon, Etsy, eBay, Prom, Rozetka, OLX, Epicentr, Kasta, Allo) and your own stores (Shopify, Horoshop, website) in one list.
 
 "Mirta" and the "Hearth & Loom" store are placeholder names. All data is generated locally in `src/data.ts`; there is no backend yet.
 

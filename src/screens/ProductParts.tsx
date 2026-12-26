@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Store, ImagePlus, Check } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, listingStatus, money, parseProductRows, productErrors, productGaps, publishListing, suggestSku,
+import { CHANNELS, CHANNEL_IDS, SHOP_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, listingStatus, money, parseProductRows, productErrors, productGaps, publishListing, suggestSku,
   type ChannelId, type Product, type ProductInput } from '../data'
 import { useStore, Badge, Channel, Modal, Seg } from '../ui'
 
@@ -19,7 +19,7 @@ export function Listings({ p, buffer }: { p: Product; buffer: number }) {
         <span className="muted">Each shop has its own status. Marketplaces review a listing before it goes on sale.</span></div>
       {gaps.length > 0 && <div className="hint t-amber"><ImagePlus size={15} /><span className="grow">Before publishing, add: {gaps.join(', ')}.</span>
         {gaps.includes('photo') && <button className="btn sm" onClick={() => { p.noPhoto = false; redraw(n => n + 1); toast('Photo added') }}>Add a photo</button>}</div>}
-      <div className="lst">{CHANNEL_IDS.map(ch => { const l = listings[p.id]?.[ch], st = listingStatus(p, ch, listings, buffer), byGuard = st === 'paused' && l?.state === 'active'
+      <div className="lst">{SHOP_IDS.map(ch => { const l = listings[p.id]?.[ch], st = listingStatus(p, ch, listings, buffer), byGuard = st === 'paused' && l?.state === 'active'
         return <div key={ch} className="lst-r">
           <span className="row gap6" style={{ minWidth: 0 }}><Channel id={ch} label={false} /><span className="ellipsis">{CHANNELS[ch].name}</span></span>
           <span className="row wrap gap6"><Badge tone={LISTING[st].tone}>{LISTING[st].label}</Badge>
@@ -71,7 +71,7 @@ export function AddProducts({ onClose }: { onClose: () => void }) {
             {field('sku', 'SKU', { placeholder: suggestSku(f.category, taken) })}</div>
           <div className="row wrap">{field('price', 'Price, $', { inputMode: 'decimal' })}{field('cost', 'Cost, $', { inputMode: 'decimal' })}{field('stock', 'In stock, pcs', { inputMode: 'numeric' })}</div>
           <label className="row gap6"><button type="button" className={'check' + (photo ? ' on' : '')} onClick={() => setPhoto(v => !v)} aria-pressed={photo} aria-label="Photo added"><Check size={12} /></button>Photo added <span className="small muted">(demo: no file is uploaded; without a photo the product stays a draft)</span></label>
-          <div><span className="label">Create drafts in these shops</span><div className="row wrap gap6">{CHANNEL_IDS.map(c => <button key={c} type="button" className={'btn sm' + (channels.includes(c) ? ' primary' : '')} aria-pressed={channels.includes(c)} onClick={() => setChannels(l => l.includes(c) ? l.filter(x => x !== c) : [...l, c])}>{CHANNELS[c].name}</button>)}</div></div>
+          <div><span className="label">Create drafts in these shops</span><div className="row wrap gap6">{SHOP_IDS.map(c => <button key={c} type="button" className={'btn sm' + (channels.includes(c) ? ' primary' : '')} aria-pressed={channels.includes(c)} onClick={() => setChannels(l => l.includes(c) ? l.filter(x => x !== c) : [...l, c])}>{CHANNELS[c].name}</button>)}</div></div>
           {tried && oneErr.length > 0 && <p className="small" role="alert" style={{ color: 'var(--tone-red)' }}>Check: {oneErr.join(', ')}.</p>}
         </>}
         {way === 'list' && <>

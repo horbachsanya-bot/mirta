@@ -1,6 +1,10 @@
 // Demo data. Everything here is generated locally — swap for your API.
 
 export type ChannelId = 'instagram' | 'amazon' | 'etsy' | 'ebay' | 'shopify' | 'prom' | 'rozetka' | 'site'
+  | 'facebook' | 'telegram' | 'viber' | 'whatsapp' | 'tiktok' | 'olx' | 'epicentr' | 'kasta' | 'allo' | 'horoshop'
+/** `kind`: social networks and messengers sell in chat, marketplaces and own stores also hold product listings. */
+export type ChannelKind = 'social' | 'market' | 'store'
+export const CHANNEL_KINDS: Record<ChannelKind, string> = { social: 'Social networks and messengers', market: 'Marketplaces', store: 'Your own stores' }
 export const CHANNELS: Record<ChannelId, { name: string; short: string; color: string }> = {
   instagram: { name: 'Instagram', short: 'Ig', color: '#D9538F' },
   amazon: { name: 'Amazon', short: 'Am', color: '#E0962B' },
@@ -10,8 +14,22 @@ export const CHANNELS: Record<ChannelId, { name: string; short: string; color: s
   prom: { name: 'Prom', short: 'Pr', color: '#8C6BE8' },
   rozetka: { name: 'Rozetka', short: 'Rz', color: '#2FB58C' },
   site: { name: 'Own website', short: 'Ws', color: '#7C8798' },
+  facebook: { name: 'Facebook', short: 'Fb', color: '#4267E0' },
+  telegram: { name: 'Telegram', short: 'Tg', color: '#2E9FDB' },
+  viber: { name: 'Viber', short: 'Vb', color: '#9B4FD0' },
+  whatsapp: { name: 'WhatsApp', short: 'Wa', color: '#1FAF60' },
+  tiktok: { name: 'TikTok', short: 'Tt', color: '#14B8C4' },
+  olx: { name: 'OLX', short: 'Ol', color: '#0E7C7B' },
+  epicentr: { name: 'Epicentr', short: 'Ep', color: '#2D6FD6' },
+  kasta: { name: 'Kasta', short: 'Ka', color: '#C9A227' },
+  allo: { name: 'Allo', short: 'Al', color: '#E5484D' },
+  horoshop: { name: 'Horoshop', short: 'Hs', color: '#5B6CF0' },
 }
 export const CHANNEL_IDS = Object.keys(CHANNELS) as ChannelId[]
+const SOCIAL: ChannelId[] = ['instagram', 'facebook', 'telegram', 'viber', 'whatsapp', 'tiktok'], STORES: ChannelId[] = ['shopify', 'site', 'horoshop']
+export const kindOf = (c: ChannelId): ChannelKind => SOCIAL.includes(c) ? 'social' : STORES.includes(c) ? 'store' : 'market'
+/** Where a product can be listed. Messengers take orders in chat but hold no listing; Instagram keeps its catalogue. */
+export const SHOP_IDS = CHANNEL_IDS.filter(c => kindOf(c) !== 'social' || c === 'instagram')
 
 export type OrderStatus = 'new' | 'confirmed' | 'packing' | 'shipped' | 'delivered' | 'returned' | 'cancelled'
 export const STATUSES: Record<OrderStatus, { label: string; tone: string }> = {
@@ -160,6 +178,9 @@ export const ORDERS: Order[] = Array.from({ length: 250 }, (_, i) => {
   }
 }).sort((a, b) => b.createdAt - a.createdAt)
 ORDERS.forEach((o, i) => { o.num = 48210 - i })
+// Channels added after the generator was written: some finished orders are moved to them here, so the seed stays as it was.
+const NEW_MIX = Object.entries({ telegram: 9, olx: 8, horoshop: 8, viber: 7, tiktok: 5, epicentr: 5, facebook: 4, kasta: 4, whatsapp: 3, allo: 3 }).flatMap(([c, n]) => Array<ChannelId>(n).fill(c as ChannelId))
+ORDERS.filter((_, i) => i >= 10 && i % 4 === 2).slice(0, NEW_MIX.length).forEach((o, k) => { o.channel = NEW_MIX[(k * 11) % NEW_MIX.length]; o.events[0].text = `Order received from ${CHANNELS[o.channel].name}` })
 for (const o of ORDERS) {
   const c = CUSTOMERS.find(c => c.id === o.customerId)!
   c.orders++; if (o.status !== 'cancelled' && o.status !== 'returned') c.spent += o.total; c.lastOrder = Math.max(c.lastOrder, o.createdAt)
@@ -210,6 +231,8 @@ export const CHATS: Chat[] = scripts.map((s, i) => {
   return { id: 'ch' + (i + 1), customerId: cust.id, channel: pick(['instagram', 'instagram', 'etsy', 'shopify', 'ebay', 'site'] as ChannelId[]), unread: lastThem ? (i < 4 ? int(1, 3) : 1) : 0, messages, orderId: ord?.id, lang: s.lang, ...chatSeed[i] }
 })
 
+// Same idea as with orders: a few generated chats are moved to the newer channels.
+;([['ch1', 'olx'], ['ch3', 'viber'], ['ch4', 'telegram'], ['ch5', 'whatsapp'], ['ch6', 'tiktok'], ['ch9', 'facebook']] as [string, ChannelId][]).forEach(([id, ch]) => { CHATS.find(c => c.id === id)!.channel = ch })
 CHATS.unshift({ id: 'ch0', customerId: CUSTOMERS[0].id, channel: 'instagram', unread: 1, lang: 'en', managerId: 'm1', stage: 'talk', messages: [
   { id: 'c0a', from: 'them', at: NOW - 9 * 60e3, text: 'Hi! Do you still have the glass reindeer ornament? Will it arrive before New Year?' },
   { id: 'c0b', from: 'us', at: NOW - 6 * 60e3, text: 'Hi! Yes, 38 in stock. With InPost it arrives by 27 Dec, well before New Year.' },
@@ -256,6 +279,17 @@ export const FEES: Record<ChannelId, { pct: number; fixed: number; ads: number }
   prom: { pct: 0.08, fixed: 0, ads: 0.02 },
   rozetka: { pct: 0.12, fixed: 0, ads: 0 },
   site: { pct: 0.029, fixed: 0.3, ads: 0.05 },
+  // demo figures, not the real price lists of these services
+  facebook: { pct: 0.029, fixed: 0.3, ads: 0.09 },
+  telegram: { pct: 0.015, fixed: 0, ads: 0.02 },
+  viber: { pct: 0.015, fixed: 0, ads: 0.01 },
+  whatsapp: { pct: 0.015, fixed: 0, ads: 0.01 },
+  tiktok: { pct: 0.029, fixed: 0.3, ads: 0.12 },
+  olx: { pct: 0.02, fixed: 0, ads: 0.03 },
+  epicentr: { pct: 0.15, fixed: 0, ads: 0 },
+  kasta: { pct: 0.2, fixed: 0, ads: 0 },
+  allo: { pct: 0.12, fixed: 0, ads: 0 },
+  horoshop: { pct: 0.02, fixed: 0, ads: 0.06 },
 }
 export interface Profit { revenue: number; goods: number; fee: number; delivery: number; ads: number; discount: number; profit: number; margin: number }
 /** What is left from an order after goods, channel fee, delivery and ads. */
@@ -341,7 +375,7 @@ export function suggestReply(chat: Chat, orders: Order[]): Suggestion | null {
 }
 
 // Unified stock: which channels a product is listed on and how many each one may sell.
-const AUTO: ChannelId[] = ['amazon', 'etsy', 'ebay', 'shopify', 'prom', 'rozetka', 'site']
+const AUTO: ChannelId[] = ['amazon', 'etsy', 'ebay', 'shopify', 'prom', 'rozetka', 'site', 'olx', 'epicentr', 'kasta', 'allo', 'horoshop']
 export function listedOn(p: Product): ChannelId[] {
   const i = PRODUCTS.indexOf(p)
   return ['instagram', 'shopify', ...(i % 2 === 0 ? ['amazon'] : []), ...(i % 3 !== 0 ? ['etsy'] : []), ...(i % 4 === 0 ? ['ebay'] : []), ...(i % 5 === 0 ? ['prom'] : []), ...(i % 5 === 1 ? ['rozetka'] : []), 'site'] as ChannelId[]
@@ -485,7 +519,8 @@ export const followUpDue = (c: Chat) => followUpSet(c) && c.followUpAt! <= NOW
 const morning = (days: number) => { const d = new Date(NOW); d.setDate(d.getDate() + days); return d.setHours(10, 0, 0, 0) }
 export const FOLLOW_UPS: [string, number][] = [['In an hour', NOW + H], ['Tomorrow, 10:00', morning(1)], ['In 3 days, 10:00', morning(3)]]
 /** Meta lets a business answer for 24 hours after the buyer's last message. Re-check the rule before a real integration. */
-export const igWindowEnd = (c: Chat) => { const t = [...c.messages].reverse().find(m => m.from === 'them'); return c.channel === 'instagram' && t ? t.at + D : null }
+/** Meta channels let a business answer freely only for 24 hours after the buyer's last message. */
+export const igWindowEnd = (c: Chat) => { const t = [...c.messages].reverse().find(m => m.from === 'them'); return ['instagram', 'facebook', 'whatsapp'].includes(c.channel) && t ? t.at + D : null }
 const NUDGE: Record<Lang, (name: string) => string> = {
   en: n => `Hi ${n}! Just checking in. Can I help with anything else before you decide?`,
   de: n => `Hallo ${n}! Ich wollte kurz nachfragen: Kann ich Ihnen bei der Entscheidung noch helfen?`,
@@ -626,7 +661,7 @@ export const LISTING: Record<ListingStatus, { label: string; tone: string; hint:
   archived: { label: 'Archived', tone: 'gray', hint: 'Removed from this channel for good.' },
 }
 /** Marketplaces check a listing before it goes live; own channels publish at once. */
-export const MODERATED: ChannelId[] = ['amazon', 'etsy', 'ebay', 'prom', 'rozetka']
+export const MODERATED: ChannelId[] = ['amazon', 'etsy', 'ebay', 'prom', 'rozetka', 'olx', 'epicentr', 'kasta', 'allo']
 export const LISTINGS: Listings = Object.fromEntries(PRODUCTS.map(p => [p.id, Object.fromEntries(listedOn(p).map(c => [c, { state: 'active' }]))]))
 LISTINGS.p2.amazon = { state: 'review' }
 LISTINGS.p5.etsy = { state: 'rejected', reason: 'The main photo has text on it' }

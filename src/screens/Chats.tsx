@@ -82,7 +82,7 @@ export default function Chats() {
               {chat.followUpAt && <option value="off">Remove reminder</option>}
             </select>
             {igEnd !== null && <span className={'small ' + (igEnd <= NOW || tooLate ? 'warn' : 'muted')} style={{ flexBasis: '100%' }}>
-              {igEnd <= NOW ? 'The Instagram reply window is closed. A real reply may be blocked.' : `Instagram reply window: ${span(igEnd - NOW)} left.` + (tooLate ? ' The reminder is set for after it closes.' : '')}</span>}
+              {igEnd <= NOW ? `The ${CHANNELS[chat.channel].name} reply window is closed. A real reply may be blocked.` : `${CHANNELS[chat.channel].name} reply window: ${span(igEnd - NOW)} left.` + (tooLate ? ' The reminder is set for after it closes.' : '')}</span>}
           </div>
           <div className="thread">
             {notesAfter(0)}

@@ -75,7 +75,7 @@ export default function Dashboard() {
                 {c.count / total > 0.07 && Math.round((c.count / total) * 100) + '%'}</button>)}
             </div>
             <div className="flow-legend">
-              {byChan.map(c => <button key={c.id} className={chan === c.id ? 'on' : ''} onClick={() => setChan(chan === c.id ? null : c.id)}>
+              {byChan.filter(c => c.count).map(c => <button key={c.id} className={chan === c.id ? 'on' : ''} onClick={() => setChan(chan === c.id ? null : c.id)}>
                 <Channel id={c.id} label={false} /><span className="grow ellipsis">{CHANNELS[c.id].name}</span><span className="num muted small">{c.count}</span><span className="num small only-d" style={{ width: 62, textAlign: 'right' }}>{money(c.revenue)}</span></button>)}
             </div>
           </div>

@@ -17,7 +17,7 @@ export default function ClinicChats() {
   const end = useRef<HTMLDivElement>(null)
   const chat = chats.find(c => c.id === id)
   useEffect(() => { setChatFocus(null) }, [])
-  useEffect(() => { if (id) readChat(id); setText(''); setPhone(''); setConsent(false); setVia(chat?.via === 'telegram' ? 'telegram' : 'sms') }, [id])
+  useEffect(() => { if (id) readChat(id); setText(''); setPhone(''); setConsent(false); setVia(chat?.via === 'telegram' || chat?.via === 'viber' ? chat.via : 'sms') }, [id])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [id, chat?.msgs.length])
   const list = cChatQueue(chats).filter(c => !q || c.name.toLowerCase().includes(q.toLowerCase()))
   const p = patients.find(x => x.id === chat?.patientId)

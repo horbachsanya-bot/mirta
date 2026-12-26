@@ -1,5 +1,5 @@
 // Run with `npm run check`. Rules of the Direct manager's day in src/data.ts.
-import { CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, parseProductRows, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, chatRecord, chatStats, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
+import { CHANNELS, FEES, SHOP_IDS, kindOf, CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, parseProductRows, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, chatRecord, chatStats, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const MIN = 60e3
@@ -116,5 +116,11 @@ ok(CHATS.filter(followUpDue).length === 2, 'the demo has two reminders due')
   ok(TEMPLATES.length >= 30 && new Set(TEMPLATES.map(t => t.id)).size === TEMPLATES.length && TEMPLATES.every(t => TEMPLATE_GROUPS.includes(t.group!)) && TEMPLATE_GROUPS.every(g => TEMPLATES.some(t => t.group === g)), 'templates have unique ids and every group is used')
   ok(TEMPLATES.every(t => (t.text.match(/\{(\w+)\}/g) ?? []).every(f => ['{name}', '{order}', '{total}', '{tracking}', '{product}'].includes(f))), 'templates use only known fields')
   ok(new Set(TAG_PRESETS.map(t => t.name.toLowerCase())).size === TAG_PRESETS.length && TAG_PRESETS.length >= 12, 'ready labels are unique')
+}
+{ // channels: social networks and messengers, marketplaces, own stores
+  ok(CHANNEL_IDS.every(c => FEES[c] && CHANNELS[c].name && ['social', 'market', 'store'].includes(kindOf(c))) && new Set(CHANNEL_IDS.map(c => CHANNELS[c].short)).size === CHANNEL_IDS.length, 'every channel has a kind, fees and its own mark')
+  ok((['telegram', 'viber', 'whatsapp', 'facebook', 'tiktok'] as const).every(c => !SHOP_IDS.includes(c)) && SHOP_IDS.includes('instagram') && SHOP_IDS.includes('olx'), 'messengers hold no product listings')
+  ok((['telegram', 'viber', 'olx', 'horoshop', 'epicentr', 'kasta', 'allo', 'tiktok', 'facebook', 'whatsapp'] as const).every(c => ORDERS.some(o => o.channel === c && o.events[0].text.includes(CHANNELS[c].name))) && ORDERS.length === 250, 'the demo has orders from every new channel and the same number of orders')
+  ok(igWindowEnd({ ...CHATS[0], channel: 'whatsapp' }) !== null && igWindowEnd({ ...CHATS[0], channel: 'telegram' }) === null, 'the 24-hour window is for Meta channels only')
 }
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)
