@@ -46,13 +46,13 @@ export default function Chats() {
         <div className="grow" style={{ overflowY: 'auto', borderTop: '1px solid var(--line)' }}>
           {list.map(c => { const u = customer(c.customerId), last = c.messages[c.messages.length - 1], since = waitingSince(c), s = stageOf(c), m = MANAGERS.find(x => x.id === c.managerId); return (
             <button key={c.id} className={'chat-row' + (c.id === id ? ' on' : '')} onClick={() => setId(c.id)}>
-              <span style={{ position: 'relative' }}><Avatar name={u.name} hue={u.hue} size="lg" /><span style={{ position: 'absolute', right: -5, bottom: -5, borderRadius: 6, boxShadow: '0 0 0 2px var(--surface)' }}><Channel id={c.channel} label={false} size="xs" /></span></span>
+              <span style={{ position: 'relative', alignSelf: 'flex-start', flex: 'none' }}><Avatar name={u.name} hue={u.hue} size="lg" /><span style={{ position: 'absolute', right: -5, bottom: -5, borderRadius: 6, boxShadow: '0 0 0 2px var(--surface)' }}><Channel id={c.channel} label={false} size="xs" /></span></span>
               <span className="grow"><span className="row between"><b style={{ fontWeight: c.unread ? 650 : 500 }} className="ellipsis">{u.name}</b>{c.live && <span className="small ok-text" style={{ flex: 'none', marginRight: 'auto', paddingLeft: 6 }}>{t('live')}</span>}<span className={'small ' + (isLate(c) ? 'late' : 'faint')} style={{ flex: 'none' }}>{since !== null ? t('Waits {0}', span(NOW - since)) : ago(last.at)}</span></span>
                 <span className="row between"><span className={'small ellipsis ' + (c.unread ? '' : 'muted')}>{last.from === 'us' ? t('You: ') : ''}{last.text}</span>{c.unread > 0 && <span className="count hot">{c.unread}</span>}</span>
-                <span className="row gap6 small muted" style={{ marginTop: 3 }}><i className="dot" style={{ background: `var(--tone-${s.tone})` }} /><span className="grow ellipsis">{t(s.label)}</span>
+                <span className="row gap6 small muted" style={{ marginTop: 3 }}><i className="dot" style={{ background: `var(--tone-${s.tone})` }} /><span className="ellipsis" style={{ minWidth: 0 }}>{t(s.label)}</span><span className="grow" />
                   {!!c.notes?.length && <StickyNote size={13} aria-label={t('Has notes for the team')} />}
                   {followUpDue(c) ? <span className="warn">{t('Write again')}</span> : followUpSet(c) && <AlarmClock size={13} aria-label={t('Reminder to write again is set')} />}
-                  {m ? <Avatar name={m.name} hue={m.hue} size="sm" /> : <span className="tag">{t('Unassigned')}</span>}</span></span>
+                  {m ? <Avatar name={m.name} hue={m.hue} size="sm" /> : <span className="ava sm" style={{ background: 'none', border: '1px dashed var(--line-strong)', color: 'var(--text-3)' }} title={t('Unassigned')} aria-label={t('Unassigned')}>?</span>}</span></span>
             </button>) })}
           {list.length === 0 && <div className="empty">{owner === 'all' && filter === 'all' && !q ? t('Every chat is answered.') : t('No chats match these filters.')}</div>}
         </div>
