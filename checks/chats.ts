@@ -124,3 +124,7 @@ ok(CHATS.filter(followUpDue).length === 2, 'the demo has two reminders due')
   ok(igWindowEnd({ ...CHATS[0], channel: 'whatsapp' }) !== null && igWindowEnd({ ...CHATS[0], channel: 'telegram' }) === null, 'the 24-hour window is for Meta channels only')
 }
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)
+{ // logos: only known channels, each a plain SVG path
+  const { LOGOS } = await import('../src/logos.ts')
+  ok(Object.keys(LOGOS).length === 9 && Object.entries(LOGOS).every(([c, d]) => CHANNEL_IDS.includes(c as never) && /^[Mm][0-9A-Za-z .,-]+$/.test(d as string)), 'every logo belongs to a channel and is a plain path')
+}

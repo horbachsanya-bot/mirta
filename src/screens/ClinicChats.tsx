@@ -3,7 +3,7 @@ import { ArrowLeft, CalendarPlus, Hourglass, Search, Send, Sparkles, UserPlus, Z
 import { C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, CHAT_VIA, PART, VIA, bookedText, cChatQueue, chatLate, dayName, isUpcoming, validPhone, waitText, waitsSince, when, wishFromChat, wishSlots, type Via } from '../clinic'
 import { clock, span } from '../data'
 import { useClinic } from '../clinicStore'
-import { useStore, Avatar, Badge, Tag, TemplatePanel } from '../ui'
+import { useStore, Avatar, Badge, Channel, Tag, TemplatePanel } from '../ui'
 import { ConsentField } from './ClinicCalendar'
 
 /** Messages from Instagram and Telegram. A request to book turns into free times right under the conversation. */
@@ -40,7 +40,7 @@ export default function ClinicChats() {
               <Avatar name={c.name} hue={patients.find(x => x.id === c.patientId)?.hue ?? 210} size="lg" />
               <span className="grow"><span className="row between"><b style={{ fontWeight: c.unread ? 650 : 500 }} className="ellipsis">{c.name}</b><span className={'small ' + (chatLate(c) ? 'late' : 'faint')} style={{ flex: 'none' }}>{since !== null ? `Waits ${span(C_NOW - since)}` : clock(last.at)}</span></span>
                 <span className="row between"><span className={'small ellipsis ' + (c.unread ? '' : 'muted')}>{last.from === 'us' ? 'You: ' : ''}{last.text}</span>{c.unread > 0 && <span className="count hot">{c.unread}</span>}</span>
-                <span className="row gap6 small muted" style={{ marginTop: 3 }}><span className="grow">{CHAT_VIA[c.via]}</span>{!c.patientId && <span className="tag">New person</span>}{wishFromChat(cfg, c) && <span className="tag">Wants to book</span>}</span></span>
+                <span className="row gap6 small muted" style={{ marginTop: 3 }}><Channel id={c.via} label={false} size="xs" /><span className="grow">{CHAT_VIA[c.via]}</span>{!c.patientId && <span className="tag">New person</span>}{wishFromChat(cfg, c) && <span className="tag">Wants to book</span>}</span></span>
             </button>) })}
           {list.length === 0 && <div className="empty">No messages match “{q}”.</div>}
         </div>
