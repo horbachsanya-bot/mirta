@@ -33,15 +33,15 @@ export default function Pipeline() {
         <div className="grow" style={{ minHeight: 0 }}><div className="board">
           {STAGES.map(st => { const ds = list.filter(d => d.stage === st.id); return (
             <section key={st.id} className={'stage' + (over === st.id ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(st.id) }} onDragLeave={() => setOver(o => o === st.id ? null : o)} onDrop={() => drop(st.id)}>
-              <div className="stage-h"><Badge tone={st.tone}>{t(st.label)}</Badge><span className="small muted num">{ds.length}</span><span className="grow" /><span className="small num" style={{ fontWeight: 550 }}>{money(ds.reduce((s, d) => s + d.value, 0))}</span></div>
+              <div className="stage-h"><span className="ellipsis" style={{ minWidth: 0 }}><Badge tone={st.tone}>{t(st.label)}</Badge></span><span className="small muted num">{ds.length}</span><span className="grow" /><span className="small num" style={{ fontWeight: 550, whiteSpace: 'nowrap' }}>{money(ds.reduce((s, d) => s + d.value, 0))}</span></div>
               <div className="stage-b">
                 {ds.map(d => { const c = customer(d.customerId), m = member(d.managerId); return (
                   <article key={d.id} className={'deal' + (drag === d.id ? ' drag' : '')} draggable onDragStart={e => { setDrag(d.id); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDrag(null); setOver(null) }}>
                     <div className="row between" style={{ alignItems: 'flex-start' }}><b style={{ fontWeight: 550 }}>{dealTitle(d)}</b><Channel id={d.channel} label={false} /></div>
                     <div className="small muted">{c.name}, {agoText(d.createdAt)}</div>
                     <div className="row small muted gap6"><CalendarClock size={13} /><span className="ellipsis">{t(d.next)}</span></div>
-                    <div className="row between"><span className="num" style={{ fontWeight: 600 }}>{money(d.value)}</span>
-                      <span className="row gap6"><select className="btn sm only-m" value={d.stage} onChange={e => moveDeal(d.id, e.target.value)} aria-label={t('Stage')}>{STAGES.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select>{d.chatId && <button className="btn sm ghost" onClick={() => openChat(d.chatId!)}><MessageCircle size={13} />{t('Chat')}</button>}{m ? <Avatar name={m.name} hue={m.hue} size="sm" /> : <span className="tag">{t('Unassigned')}</span>}</span></div>
+                    <div className="row between deal-foot">{d.value ? <span className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(d.value)}</span> : <span className="small faint">{t('No amount yet')}</span>}
+                      <span className="row gap6"><select className="btn sm only-m" value={d.stage} onChange={e => moveDeal(d.id, e.target.value)} aria-label={t('Stage')}>{STAGES.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select>{d.chatId && <button className="btn sm ghost" onClick={() => openChat(d.chatId!)}><MessageCircle size={13} />{t('Chat')}</button>}{m ? <span title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></span> : <span className="no-owner" title={t('Unassigned')} aria-label={t('Unassigned')}>?</span>}</span></div>
                   </article>) })}
                 {ds.length === 0 && <p className="small faint" style={{ padding: '18px 8px', textAlign: 'center' }}>{t('Drag a request here')}</p>}
               </div>

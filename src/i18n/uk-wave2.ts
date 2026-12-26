@@ -351,7 +351,7 @@ export const W: Record<string, string> = {
   'Show 60 more': 'Показати ще 60',
   // chat: the buyer's deals and other chats
   'In the pipeline': 'У воронці',
-  'No amount yet': 'Суми ще немає',
+  'No amount yet': 'Без суми',
   'This buyer has no deals.': 'У покупця немає угод.',
   'Earlier requests': 'Інші звернення',
   'This is the buyer’s only chat.': 'Це єдиний чат покупця.',
