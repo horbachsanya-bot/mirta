@@ -107,6 +107,7 @@ export default function App() {
   const online = inClinic ? clinic.cfg.doctors.slice(0, 4) : TEAM.slice(0, 4)
   const createLabel = t(inClinic ? 'New visit' : 'New order'), shopName = t('Hearth & Loom store')
   const isHome = route === 'home' || route === 'c-home', hour = new Date(inClinic ? C_NOW : NOW).getHours(), greeting = hour < 12 ? 'Good morning, {0}' : hour < 18 ? 'Good afternoon, {0}' : 'Good evening, {0}'
+  const canCreate = inClinic || route === 'orders'   // the shop's "New order" lives on Orders only
   const create = () => inClinic ? clinic.setBooking({}) : setCreating({})
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('mirta-theme-2', theme) } catch { /* ignore */ } }, [theme])
@@ -318,7 +319,7 @@ export default function App() {
                       : <div className="empty">{t('No new notifications')}</div>}
                   </div></>}
               </span>
-              <button className="btn primary only-d" onClick={create}><Plus size={16} />{createLabel}</button>
+              {canCreate && <button className="btn primary only-d" onClick={create}><Plus size={16} />{createLabel}</button>}
             </header>
             <div className="body"><Screen key={locale} /></div>
             <nav className="tabbar" aria-label={t('Main')}>
@@ -328,7 +329,7 @@ export default function App() {
             </nav>
           </div>
         </div>
-        {route !== 'chats' && route !== 'c-chats' && route !== 'settings' && route !== 'c-settings' && <button className="fab" onClick={create} aria-label={createLabel}><Plus size={24} /></button>}
+        {canCreate && route !== 'c-chats' && route !== 'c-settings' && <button className="fab" onClick={create} aria-label={createLabel}><Plus size={24} /></button>}
 
         {open && <OrderDrawer order={open} onClose={() => setOpenId(null)} />}
         {creating && <NewOrder customerId={creating.customerId} preset={creating.preset} onClose={() => setCreating(null)} />}
