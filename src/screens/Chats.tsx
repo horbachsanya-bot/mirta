@@ -66,7 +66,7 @@ export default function Chats() {
           <div className="row" style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
             <button className="btn ghost icon only-m" onClick={() => setId(null)} aria-label={t('Back to chats')}><ArrowLeft size={18} /></button>
             <Avatar name={cu.name} hue={cu.hue} /><div className="grow"><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{foreign ? t('via {0}, writes in {1}', t(CHANNELS[chat.channel].name), LANGS[chat.lang]) : t('via {0}', t(CHANNELS[chat.channel].name))}</div></div>
-            <button className={'btn icon only-narrow' + (info ? ' on' : '')} onClick={() => setInfo(v => !v)} aria-pressed={info} aria-label={t('About the buyer')} title={t('About the buyer')}><UserRound size={16} /></button>
+            <button className="btn icon only-narrow" onClick={() => setInfo(v => !v)} aria-pressed={info} aria-label={t('About the buyer')} title={t('About the buyer')}><UserRound size={16} /></button>
             <button className="btn" onClick={() => newOrder(cu.id)}><Plus size={15} /><span className="only-d">{t('Create order')}</span></button>
           </div>
           <div className="row wrap gap6" style={{ padding: '8px 16px', borderBottom: '1px solid var(--line)' }}>

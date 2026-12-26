@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, CalendarPlus, Hourglass, Search, Send, Sparkles, UserPlus, Zap } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, Hourglass, Search, Send, Sparkles, UserPlus, UserRound, X, Zap } from 'lucide-react'
 import { C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, CHAT_VIA, PART, VIA, bookedText, cChatQueue, chatLate, dayName, isUpcoming, validPhone, waitText, waitsSince, when, wishFromChat, wishSlots, type Via } from '../clinic'
 import { clock, span } from '../data'
 import { useClinic } from '../clinicStore'
@@ -13,6 +13,7 @@ export default function ClinicChats() {
   const { toast } = useStore()
   const [id, setId] = useState<string | null>(() => chatFocus ?? (window.matchMedia('(max-width: 860px)').matches ? null : cChatQueue(chats)[0]?.id ?? null))
   const [q, setQ] = useState('')
+  const [info, setInfo] = useState(false)   // the patient panel on a screen too narrow for the third column
   const [text, setText] = useState(''); const [showTpl, setShowTpl] = useState(false)
   const [phone, setPhone] = useState(''); const [consent, setConsent] = useState(false); const [via, setVia] = useState<Via>('sms')
   const end = useRef<HTMLDivElement>(null)
@@ -32,7 +33,7 @@ export default function ClinicChats() {
     if (err) toast(t(err)); else sayInChat(chat.id, bookedText(s.start)) }
 
   return (
-    <div className={'chats' + (chat ? ' has-open' : '')}>
+    <div className={'chats' + (chat ? ' has-open' : '') + (info ? ' info-open' : '')}>
       <div className="c-list">
         <div className="toolbar"><label className="field grow"><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search by name')} aria-label={t('Search messages')} /></label></div>
         <div className="grow" style={{ overflowY: 'auto', borderTop: '1px solid var(--line)' }}>
@@ -52,6 +53,7 @@ export default function ClinicChats() {
           <div className="row" style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
             <button className="btn ghost icon only-m" onClick={() => setId(null)} aria-label={t('Back to messages')}><ArrowLeft size={18} /></button>
             <Avatar name={chat.name} hue={p?.hue ?? 210} /><div className="grow"><div style={{ fontWeight: 600 }}>{chat.name}</div><div className="small muted">{t('via {0}', CHAT_VIA[chat.via])}, {p ? p.phone : t('not a patient yet')}</div></div>
+            <button className="btn icon only-narrow" onClick={() => setInfo(v => !v)} aria-pressed={info} aria-label={t('About the patient')} title={t('About the patient')}><UserRound size={16} /></button>
             {p && <button className="btn" onClick={() => setBooking({ patientId: p.id })}><CalendarPlus size={15} /><span className="only-d">{t('Book a visit')}</span></button>}
           </div>
           <div className="thread">
@@ -90,6 +92,7 @@ export default function ClinicChats() {
 
       <div className="c-info">
         {chat && <div className="grow" style={{ overflowY: 'auto' }}>
+          <div className="row between only-narrow" style={{ padding: '10px 12px 0 16px' }}><b>{t('About the patient')}</b><button className="btn ghost icon sm" onClick={() => setInfo(false)} aria-label={t('Close')}><X size={16} /></button></div>
           <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={chat.name} hue={p?.hue ?? 210} size="lg" /><div><div style={{ fontWeight: 600 }}>{chat.name}</div><div className="small muted">{p ? p.phone : t('Not a patient yet')}</div></div>
             {p && <div className="row wrap gap6" style={{ justifyContent: 'center' }}><Badge tone="green" dot={false}>{mine.filter(v => v.status === 'came').length} {tn(mine.filter(v => v.status === 'came').length, 'visit', 'visits')}</Badge>{mine.some(v => v.status === 'noshow') && <Badge tone="red" dot={false}>{mine.filter(v => v.status === 'noshow').length} {tn(mine.filter(v => v.status === 'noshow').length, 'no-show', 'no-shows')}</Badge>}
               <Badge tone={p.consent ? 'violet' : 'gray'} dot={false}>{p.consent ? t('Reminders by {0}', VIA[p.via]) : t('No consent for reminders')}</Badge>{p.tags?.map(x => <Tag key={x} t={x} presets={P_TAG_PRESETS} />)}</div>}</div>

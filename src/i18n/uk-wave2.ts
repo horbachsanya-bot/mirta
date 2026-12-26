@@ -372,6 +372,7 @@ export const W: Record<string, string> = {
   'Add the deal': 'Додати угоду',
   'Agree on the next step': 'Узгодити наступний крок',
   'About the buyer': 'Про покупця',
+  'About the patient': 'Про пацієнта',
   'Import': 'Імпорт',
   'Import from another system': 'Імпорт з іншої системи',
   'Buyers': 'Покупці',
