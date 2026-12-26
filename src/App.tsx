@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Activity as Pulse } from 'lucide-react'
 import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
-import { StoreCtx, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
+import { StoreCtx, LookCtx, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
 import Pipeline from './screens/Pipeline'
@@ -18,7 +18,7 @@ import ClinicSettings from './screens/ClinicSettings'
 import ClinicChats from './screens/ClinicChats'
 import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
-import { TASKS, taskBucket, notifications, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
+import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -66,7 +66,7 @@ const initialRoute = (): Route => { const raw = location.hash.slice(1); const h 
 export default function App() {
   const [theme, setTheme] = useState(readTheme)
   const [locale, setLoc] = useState(getLocale)
-  const switchLocale = () => { const l = locale === 'uk' ? 'en' : 'uk'; setLocale(l); setLoc(l) }
+  const look = useMemo(() => ({ theme, setTheme, locale, setLocale: (l: 'uk' | 'en') => { setLocale(l); setLoc(l) } }), [theme, locale])
   useEffect(() => { document.documentElement.lang = locale }, [locale])
   const [route, setRoute] = useState<Route>(initialRoute)
   const [tasks, setTasks] = useState(TASKS)
@@ -251,7 +251,7 @@ export default function App() {
   const noteKinds = inClinic ? CLINIC_NOTES : SHOP_NOTES, clock0 = inClinic ? C_NOW : NOW
   const notes = (inClinic ? [
     ...clinic.requests.filter(r => r.status === 'new').map((r): Note => ({ id: 'req:' + r.id, kind: 'request', at: r.at, text: 'New request from {0}', args: [r.name], open: { route: 'c-requests' } })),
-    ...clinic.chats.filter(c => waitsSince(c) !== null).map((c): Note => ({ id: 'cchat:' + c.id + ':' + c.msgs.length, kind: 'chat', at: waitsSince(c)!, text: 'Message from {0}', args: [c.name], open: { route: 'c-chats' } })),
+    ...groupChats(clinic.chats.filter(c => waitsSince(c) !== null).map((c): Note => ({ id: 'cchat:' + c.id + ':' + c.msgs.length, kind: 'chat', at: waitsSince(c)!, text: 'Message from {0}', args: [c.name], open: { route: 'c-chats' } })), 'Patients waiting for a reply: {0}', 'c-chats'),
   ].sort((a, b) => b.at - a.at) : notifications(orders, chats, tasks, AUTO_LOG)).filter(n => !muted.includes(n.kind))
   const unread = notes.filter(n => !seen.includes(n.id)).length
   const openNote = (n: Note) => { setSeen(s => [...s, n.id]); setBell(false); if (n.open.order) setOpenId(n.open.order); else if (n.open.chat) store.openChat(n.open.chat); else go(n.open.route as Route) }
@@ -261,7 +261,7 @@ export default function App() {
   const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, tasks: Tasks, calendar: Calendar, companies: Companies, sequences: Sequences, proposals: Proposals, contracts: Contracts, invoices: Invoices, payments: Payments, services: Services, forecast: Forecast, activity: Activity, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
 
   return (
-    <StoreCtx.Provider value={store}><ClinicCtx.Provider value={clinic}>
+    <LookCtx.Provider value={look}><StoreCtx.Provider value={store}><ClinicCtx.Provider value={clinic}>
       <div className={'app' + (collapsed ? ' collapsed' : '')}>
         {menu && <div className="scrim" onClick={() => setMenu(false)} />}
         <aside className={'side' + (menu ? ' open' : '')}>
@@ -300,8 +300,6 @@ export default function App() {
               <div className="grow" style={{ minWidth: 0 }}><h1 className="ellipsis">{isHome ? t(greeting, ME.name.split(' ')[0]) : t(TITLES[route])}</h1>
                 {isHome && <div className="top-sub ellipsis">{inClinic ? CLINIC : shopName} · {new Date(inClinic ? C_NOW : NOW).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>}</div>
               <button className="top-search only-d" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow">{t(inClinic ? 'Search patients, screens' : 'Search orders, customers')}</span><kbd>Ctrl K</kbd></button>
-              <Seg value={locale} onChange={l => { if (l !== locale) switchLocale() }} options={[{ value: 'uk', label: 'UA', title: 'Українська, ₴' }, { value: 'en', label: 'EN', title: 'English, $' }]} />
-              <button className="btn ghost icon" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} aria-label={t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
               <span className="bell">
                 <button className={'btn ghost icon' + (bell ? ' on' : '')} onClick={() => { setBell(b => !b); setBellSetup(false) }} aria-label={t('Notifications')} aria-expanded={bell}><Bell size={17} />{unread > 0 && <span className="bell-n">{unread > 9 ? '9+' : unread}</span>}</button>
                 {bell && <><div className="bell-back" onClick={() => setBell(false)} />
@@ -315,7 +313,7 @@ export default function App() {
                       : notes.length ? <div className="notif-list">{notes.map(n => { const Icon = NOTE_ICON[n.kind], fresh = !seen.includes(n.id)
                         return <button key={n.id} className={'notif-row' + (fresh ? ' new' : '')} onClick={() => openNote(n)}><span className={'attn-ic t-' + NOTE_KINDS[n.kind][1]}><Icon size={15} /></span>
                           <span className="grow" style={{ minWidth: 0 }}><span className="notif-t">{t(n.text, ...n.args.map(a => t(a)))}</span>
-                            <span className="small muted">{n.kind === 'stock' ? t('Order more now') : n.kind === 'chat' ? t('Waiting for {0}', span(clock0 - n.at)) + (n.late ? ', ' + t('past the reply time') : '') : agoText(n.at)}</span></span>
+                            <span className="small muted">{n.kind === 'stock' ? t('Order more now') : n.kind === 'chat' ? (n.since ? t('Longest wait: {0}', span(clock0 - n.since)) : t('Waiting for {0}', span(clock0 - n.at))) + (n.late ? ', ' + t('past the reply time') : '') : agoText(n.at)}</span></span>
                           {fresh && <i className="notif-dot" />}</button> })}</div>
                       : <div className="empty">{t('No new notifications')}</div>}
                   </div></>}
@@ -339,7 +337,7 @@ export default function App() {
         {palette && <Palette onClose={() => setPalette(false)} />}
         {toast && <div className="toast" role="status">{toast}</div>}
       </div>
-    </ClinicCtx.Provider></StoreCtx.Provider>
+    </ClinicCtx.Provider></StoreCtx.Provider></LookCtx.Provider>
   )
 
   function Palette({ onClose }: { onClose: () => void }) {

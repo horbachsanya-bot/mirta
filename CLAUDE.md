@@ -1,6 +1,6 @@
 # Mirta — handoff for Claude Code
 
-Reply to the user in Ukrainian only. Interface copy is written in English in the code and shown in Ukrainian by default (UA | EN segment in the top bar; the highlighted half is the current language).
+Reply to the user in Ukrainian only. Interface copy is written in English in the code and shown in Ukrainian by default (language and theme are switched in Settings, tab "Language and theme", in the shop and in the clinic: `Look` in `ui.tsx` over `LookCtx`; the theme is also an action in the Ctrl K palette).
 
 ## What this is
 

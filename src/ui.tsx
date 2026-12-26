@@ -65,6 +65,8 @@ export interface Store {
   toast: (t: string) => void
 }
 export const StoreCtx = createContext<Store>(null as unknown as Store)
+/** Language and theme: set in App, changed on the Settings screens. */
+export const LookCtx = createContext({ theme: 'light', setTheme: (_: 'light' | 'dark') => {}, locale: 'uk', setLocale: (_: 'uk' | 'en') => {} })
 export const useStore = () => useContext(StoreCtx)
 
 const h = (hue: number) => ({ '--h': hue } as CSSProperties)
@@ -94,6 +96,16 @@ export function StatusSelect({ value, onChange }: { value: OrderStatus; onChange
       {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
     </select>
   )
+}
+
+export function Look() {
+  const { theme, setTheme, locale, setLocale } = useContext(LookCtx)
+  return <div className="grid" style={{ maxWidth: 560, gap: 22 }} data-testid="look"><div><h2>{t('Language and theme')}</h2><p className="muted" style={{ marginTop: 4 }}>{t('Kept in this browser.')}</p></div>
+    <div className="row between"><div><h3>{t('Language and currency')}</h3><p className="small muted" style={{ marginTop: 4 }}>{t('Ukrainian shows hryvnias, English shows dollars.')}</p></div>
+      <Seg value={locale} onChange={l => setLocale(l as 'uk' | 'en')} options={[{ value: 'uk', label: 'Українська, ₴' }, { value: 'en', label: 'English, $' }]} /></div>
+    <div className="row between"><div><h3>{t('Theme')}</h3><p className="small muted" style={{ marginTop: 4 }}>{t('Also in the Ctrl K search: type “theme”.')}</p></div>
+      <Seg value={theme} onChange={v => setTheme(v as 'light' | 'dark')} options={[{ value: 'light', label: t('Light') }, { value: 'dark', label: t('Dark') }]} /></div>
+  </div>
 }
 
 export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; title?: string }[] }) {

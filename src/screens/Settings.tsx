@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { GripVertical, Zap, Sparkles, FlaskConical } from 'lucide-react'
 import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, MANAGERS, CUSTOMERS, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
-import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg } from '../ui'
+import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg, Look } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 import { tp } from './Insights'
 import LiveTelegram from './LiveTelegram'
@@ -21,7 +21,8 @@ const EXAMPLES = {
   en: ['When an Etsy order is paid, move it to Packing and message the customer', 'When an Instagram order over $150 is paid, tag the buyer as VIP and notify the owner', 'When an order is not paid, remind the customer'],
   uk: ['Коли замовлення з Etsy оплачено, перевести в «Пакування» і написати покупцеві', 'Коли замовлення з Instagram понад 6000 ₴ оплачено, додати мітку VIP і сповістити власника', 'Коли замовлення не оплачено, нагадати покупцеві'],
 }
-type Tab = 'channels' | 'statuses' | 'team' | 'rules'
+type Tab = 'channels' | 'statuses' | 'team' | 'rules' | 'look'
+let lastTab: Tab = 'channels'   // the screen is rebuilt on a language switch: come back to the same tab
 // What is connected is kept while the app is open, so it survives leaving the screen. Demo: nothing is really linked.
 let LINKED: Record<string, boolean> = { instagram: true, amazon: true, etsy: true, shopify: true, ebay: true, site: true, facebook: true, telegram: true, viber: true, whatsapp: true, tiktok: true, olx: true, epicentr: true, kasta: true, allo: true, horoshop: true, DHL: true, Stripe: true, 'Nova Poshta': true, Ukrposhta: true, monobank: true, LiqPay: true }
 
@@ -57,7 +58,7 @@ export default function Settings() {
   const recent = orders.filter(o => NOW - o.createdAt < 30 * DAY)
   const hits = parsed ? recent.filter(parsed.test) : []
   const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
-  const [tab, setTab] = useState<Tab>('channels')
+  const [tab, setTabState] = useState<Tab>(lastTab), setTab = (x: Tab) => { lastTab = x; setTabState(x) }
   const [demoOn, setOn] = useState<Record<string, boolean>>(LINKED)
   // with Supabase set up, Telegram shows its real state; every other service is still a demo flag
   const [bot, setBot] = useState<string | null>(null)
@@ -79,7 +80,7 @@ export default function Settings() {
   const examples = EXAMPLES[getLocale()]
   return (
     <div className="col" style={{ height: '100%' }}>
-      <div className="tabs" role="tablist">{([['channels', 'Sales channels'], ['statuses', 'Order statuses'], ['team', 'Team'], ['rules', 'Automations']] as [Tab, string][]).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
+      <div className="tabs" role="tablist">{([['channels', 'Sales channels'], ['statuses', 'Order statuses'], ['team', 'Team'], ['rules', 'Automations'], ['look', 'Language and theme']] as [Tab, string][]).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
       <div className="grow pad" style={{ overflow: 'auto' }}>
         {tab === 'channels' && <div className="grid" style={{ gap: 24 }}>
           <div><h2>{t('Where you sell')}</h2><p className="muted" style={{ margin: '4px 0 14px' }}>{t('Orders and messages from connected channels land in one list.')}</p>
@@ -113,6 +114,7 @@ export default function Settings() {
             </div>}
             <div className="row" style={{ marginTop: 14, flexWrap: 'wrap' }}><button className="btn" onClick={testChat}>{t('Send a test request')}</button><span className="small muted grow">{t('Demo: the test request is a made-up chat from a demo buyer. What was handed out is listed in Automations, “What ran”.')}</span></div>
           </div></div>}
+        {tab === 'look' && <Look />}
         {tab === 'rules' && <div style={{ maxWidth: 680 }}><h2>{t('Automations')}</h2><p className="muted" style={{ margin: '4px 0 12px' }}>{t('Describe a routine step in your own words. Mirta shows which past orders it would have touched before you switch it on.')}</p>
           <div className="rule-box" data-testid="rule-box">
             <textarea className="field" value={draft} onChange={e => { setDraft(e.target.value); setTested('') }} placeholder={examples[0]} aria-label={t('Describe a rule')} />

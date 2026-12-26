@@ -2,7 +2,10 @@ import { useState } from 'react'
 import { AlarmClock, Plus } from 'lucide-react'
 import { misfits, type Doctor, type Service } from '../clinic'
 import { useClinic } from '../clinicStore'
-import { Avatar } from '../ui'
+import { Avatar, Look } from '../ui'
+
+type Tab = 'doctors' | 'services' | 'reminders' | 'look'
+let lastTab: Tab = 'doctors'   // the screen is rebuilt on a language switch: come back to the same tab
 import { t } from '../i18n'
 
 const WEEK = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']] as const
@@ -22,7 +25,7 @@ const Hour = ({ label, value, options, onChange }: { label: string; value: numbe
 
 export default function ClinicSettings() {
   const { cfg, setCfg, visits, setOpenVisit } = useClinic()
-  const [tab, setTab] = useState<'doctors' | 'services' | 'reminders'>('doctors')
+  const [tab, setTabState] = useState<Tab>(lastTab), setTab = (x: Tab) => { lastTab = x; setTabState(x) }
   const bad = misfits(cfg, visits)
   const setDoctor = (id: string, patch: Partial<Doctor>) => setCfg(c => ({ ...c, doctors: c.doctors.map(d => {
     if (d.id !== id) return d
@@ -32,7 +35,7 @@ export default function ClinicSettings() {
   const setService = (id: string, patch: Partial<Service>) => setCfg(c => ({ ...c, services: c.services.map(s => s.id === id ? { ...s, ...patch } : s) }))
   return (
     <div className="col" style={{ height: '100%' }}>
-      <div className="tabs" role="tablist">{([['doctors', 'Doctors and hours'], ['services', 'Services'], ['reminders', 'Reminders']] as const).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
+      <div className="tabs" role="tablist">{([['doctors', 'Doctors and hours'], ['services', 'Services'], ['reminders', 'Reminders'], ['look', 'Language and theme']] as const).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
       <div className="grow pad" style={{ overflow: 'auto' }}><div className="grid" style={{ maxWidth: 760 }}>
         {bad.length > 0 && <div className="hint t-amber" role="status"><AlarmClock size={15} /><span className="grow">{t(bad.length === 1 ? '{0} upcoming visit no longer fits the schedule. Nothing was cancelled: move them or change the hours back.' : '{0} upcoming visits no longer fit the schedule. Nothing was cancelled: move them or change the hours back.', bad.length)}</span><button className="btn sm" onClick={() => setOpenVisit(bad[0].id)}>{t('Open the first')}</button></div>}
         {tab === 'doctors' && <>
@@ -54,6 +57,7 @@ export default function ClinicSettings() {
             <select className="btn" aria-label={t('Length of {0}', t(s.name))} value={s.mins} onChange={e => setService(s.id, { mins: Number(e.target.value) })}>{[30, 60, 90, 120, 150, 180].map(m => <option key={m} value={m}>{t('{0} min', m)}</option>)}</select>
             <span className="small muted" style={{ width: 210 }}>{who.length ? who.map(d => d.name).join(', ') : t('No doctor does it, so it is not offered')}</span></div> })}</section>
           <div><button className="btn" onClick={() => setCfg(c => ({ ...c, services: [...c.services, { id: 's' + Date.now(), name: 'New service', mins: 30 }] }))}><Plus size={15} />{t('Add a service')}</button></div></>}
+        {tab === 'look' && <Look />}
         {tab === 'reminders' && <>
           <p className="muted">{t('When to remind patients who agreed to messages. Hours before the visit.')}</p>
           <div className="row wrap gap6">{REMIND.map(h => <Chip key={h} on={cfg.remindBefore.includes(h)} onClick={() => setCfg(c => ({ ...c, remindBefore: toggle(c.remindBefore, h).sort((a, b) => b - a) }))}>{t('{0} h', h)}</Chip>)}</div>

@@ -152,13 +152,20 @@ export const NOTE_KINDS: Record<NoteKind, [label: string, tone: string]> = {
 }
 export const SHOP_NOTES: NoteKind[] = ['order', 'chat', 'follow', 'paid', 'task', 'stock', 'auto'], CLINIC_NOTES: NoteKind[] = ['request', 'chat']
 /** `text` is a pattern for t() with `args`; `open` says where a click leads; `late` marks a buyer who waits past the reply time. */
-export interface Note { id: string; kind: NoteKind; at: number; text: string; args: string[]; open: { order?: string; chat?: string; route?: string }; late?: boolean }
+export interface Note { id: string; kind: NoteKind; at: number; text: string; args: string[]; open: { order?: string; chat?: string; route?: string }; late?: boolean; since?: number }
+// several waiting chats are one line: placed by the newest message, `since` is the longest wait
+export function groupChats(ns: Note[], text: string, route: string): Note[] {
+  if (ns.length < 2) return ns
+  const at = ns.map(n => n.at)
+  return [{ id: 'chats:' + ns.map(n => n.id).sort().join(), kind: 'chat', at: Math.max(...at), since: Math.min(...at), text, args: [String(ns.length)], open: { route }, late: ns.some(n => n.late) }]
+}
+
 export function notifications(orders: Order[], chats: Chat[], tasks: Task[], auto: { at: number; what: string; ref?: string }[], now = NOW): Note[] {
   const name = (id: string) => customer(id).name
   return [
     ...orders.filter(o => o.status === 'new').map((o): Note => ({ id: 'order:' + o.id, kind: 'order', at: o.createdAt, text: 'New order #{0} from {1}', args: [String(o.num), name(o.customerId)], open: { order: o.id } })),
     ...orders.filter(o => o.payLink?.paidAt).map((o): Note => ({ id: 'paid:' + o.id, kind: 'paid', at: o.payLink!.paidAt!, text: 'Order #{0} is paid by the link', args: [String(o.num)], open: { order: o.id } })),
-    ...chats.filter(c => waitingSince(c) !== null).map((c): Note => ({ id: 'chat:' + c.id + ':' + c.messages.length, kind: 'chat', at: waitingSince(c)!, text: 'Message from {0}', args: [name(c.customerId)], open: { chat: c.id }, late: isLate(c) })),
+    ...groupChats(chats.filter(c => waitingSince(c) !== null).map((c): Note => ({ id: 'chat:' + c.id + ':' + c.messages.length, kind: 'chat', at: waitingSince(c)!, text: 'Message from {0}', args: [name(c.customerId)], open: { chat: c.id }, late: isLate(c) })), 'Buyers waiting for a reply: {0}', 'chats'),
     ...chats.filter(followUpDue).map((c): Note => ({ id: 'follow:' + c.id, kind: 'follow', at: c.followUpAt!, text: 'Time to write again to {0}', args: [name(c.customerId)], open: { chat: c.id } })),
     ...tasks.filter(x => taskBucket(x, now) === 'overdue').map((x): Note => ({ id: 'task:' + x.id, kind: 'task', at: x.due, text: 'Task is overdue: {0}', args: [x.title], open: { route: 'tasks' } })),
     ...restockList(PRODUCTS).filter(x => x.r.level !== 'soon').slice(0, 3).map((x): Note => ({ id: 'stock:' + x.p.id, kind: 'stock', at: now, text: x.r.level === 'out' ? 'Out of stock: {0}' : 'Running out: {0}', args: [x.p.name], open: { route: 'products' } })),
