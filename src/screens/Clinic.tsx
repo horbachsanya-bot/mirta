@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, Phone, Search, Send, UserCheck, X } from 'lucide-react'
+import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, Phone, Search, Send, UserCheck, UserPlus, X } from 'lucide-react'
 import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
 import { ME, clock } from '../data'
 import { useClinic } from '../clinicStore'
-import { useSort, useStore, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
+import { useQuick, useSort, useStore, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
 import { ConsentField, IfBookable, VisitBadge } from './ClinicCalendar'
 import { t, tn } from '../i18n'
 
@@ -164,7 +164,26 @@ function PatientPhone({ v }: { v: Visit }) {
   )
 }
 
+function NewPatientForm({ onClose }: { onClose: () => void }) {
+  const { addPatient } = useClinic()
+  const [name, setName] = useState(''), [phone, setPhone] = useState(''), [consent, setConsent] = useState(false), [via, setVia] = useState<Via>('sms'), [err, setErr] = useState('')
+  const save = () => { const e = !name.trim() ? t('Enter the name') : !validPhone(phone) ? t('This does not look like a phone number') : addPatient({ name: name.trim(), phone: phone.trim(), consent, via }); if (e) setErr(e); else onClose() }
+  return <Modal onClose={onClose} title={t('New patient')}>
+    <form noValidate onSubmit={e => { e.preventDefault(); save() }} data-testid="patient-form">
+      <div className="sec col gap16">
+        <label><span className="label">{t('Full name')}</span><span className="field"><input autoFocus value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></span></label>
+        <label><span className="label">{t('Phone')}</span><span className="field"><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="off" /></span></label>
+        <ConsentField {...{ consent, setConsent, via, setVia }} label={t('Patient agreed to visit reminders')} />
+        {err && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{err}</span>}
+      </div>
+      <div className="sec row gap6" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn ghost" onClick={onClose}>{t('Cancel')}</button><button className="btn primary">{t('Save the patient')}</button></div>
+    </form>
+  </Modal>
+}
+
 export function ClinicPatients() {
+  const [adding, setAdding] = useState(false)
+  useQuick('patient', () => setAdding(true))
   const { cfg, patients, visits, waiting, chats, doctor, service, setBooking, setOpenVisit, setChatFocus, patchPatient } = useClinic()
   const { go, toast } = useStore()
   const [q, setQ] = useState('')
@@ -186,7 +205,9 @@ export function ClinicPatients() {
   return (
     <div>
       <div className="toolbar"><label className="field grow" style={{ maxWidth: 360 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search by name or phone')} aria-label={t('Search patients')} /></label>
-        <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select></div>
+        <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select>
+        <span className="grow" /><button className="btn" onClick={() => setAdding(true)}><UserPlus size={15} />{t('New patient')}</button></div>
+      {adding && <NewPatientForm onClose={() => setAdding(false)} />}
       <table className="table"><thead><tr>{sort.th('name', t('Patient'))}<th>{t('Phone')}</th><th>{t('Reminders')}</th>{sort.th('came', t('Came'))}{sort.th('missed', t('No-shows'))}{sort.th('next', t('Next visit'))}</tr></thead>
         <tbody>{list.map(p => { const i = info(p); return <tr key={p.id} onClick={() => setOpen(p)}><td><button className="row"><Avatar name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{p.name}</b>{p.tags?.map(x => <Tag key={x} t={x} presets={P_TAG_PRESETS} />)}</button></td><td>{p.phone}</td><td>{p.consent ? VIA[p.via] : <span className="faint">{t('No consent')}</span>}</td><td>{i.came}</td><td>{missed(i.missed) ?? '0'}</td><td>{i.next ? when(i.next.start) : <span className="faint">{t('None')}</span>}</td></tr> })}</tbody></table>
       <div className="mlist">{list.map(p => { const i = info(p); return <button key={p.id} className="mrow" onClick={() => setOpen(p)}><Avatar name={p.name} hue={p.hue} size="lg" /><span className="grow"><b style={{ fontWeight: 550 }}>{p.name}</b><span className="small muted" style={{ display: 'block' }}>{i.next ? t('Next: {0}', when(i.next.start)) : t('No upcoming visits')}</span></span>{missed(i.missed)}</button> })}</div>

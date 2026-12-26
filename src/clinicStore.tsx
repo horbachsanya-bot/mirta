@@ -50,6 +50,12 @@ export function useClinicState(toast: (text: string) => void) {
       setChats(cs => cs.map(c => c.id === id ? { ...c, patientId: p.id, name: p.name } : c))
       toast(t('{0} is in the patient list', p.name))
     },
+    /** A patient without a visit yet. Returns the reason as text when the phone is already on another card. */
+    addPatient: (who: NewPatient): string | null => {
+      const known = patients.find(p => samePhone(p.phone, who.phone))
+      if (known) return t('This number belongs to {0}', known.name)
+      savePatient(resolve(who)); toast(t('{0} is in the patient list', who.name)); return null
+    },
     patchPatient: (id: string, patch: Partial<Patient>) => setPatients(ps => ps.map(p => p.id === id ? { ...p, ...patch } : p)),
     patients, visits, requests, patient, booking, setBooking, openVisit, setOpenVisit,
     /** Returns an error text, or null when the visit is booked. */

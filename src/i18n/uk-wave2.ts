@@ -403,6 +403,8 @@ export const W: Record<string, string> = {
   'This product already has a promotion on these days': 'На ці дні в товару вже є акція',
   // the Create menu in the top bar
   'Create': 'Створити',
+  'Save the patient': 'Зберегти пацієнта',
+  'Enter the name': 'Вкажіть ім’я',
   'New task': 'Нове завдання',
   'New product': 'Новий товар',
   'New expense': 'Нова витрата',
