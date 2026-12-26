@@ -1,4 +1,5 @@
 // Demo data and scheduling rules for the clinic workspace. No React here, so checks/clinic.ts can run it in Node.
+import { dateLocale, t as tr } from './i18n.ts'
 import { DAY, clock } from './data.ts'
 
 export const CLINIC = 'Brightside Dental'
@@ -56,7 +57,7 @@ export const atHour = (day: number, h: number) => new Date(day).setHours(h, 0, 0
 export const worksOn = (d: Doctor, t: number) => d.days.includes(new Date(t).getDay())
 export const isOpenDay = (c: Config, t: number) => c.doctors.some(d => worksOn(d, t))
 export const weekStart = (t: number) => addDays(dayStart(t), -((new Date(t).getDay() + 6) % 7))
-export const dayName = (t: number) => new Date(t).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+export const dayName = (t: number) => new Date(t).toLocaleDateString(dateLocale(), { weekday: 'short', day: 'numeric', month: 'short' })
 export const when = (t: number) => `${dayName(t)}, ${clock(t)}`
 export const endOf = (v: Visit) => v.start + v.mins * MIN
 export const isLive = (v: Visit) => v.status === 'booked' || v.status === 'confirmed'
@@ -70,16 +71,16 @@ const clash = (visits: Visit[], s: Slot) => visits.some(v => v.id !== s.ignoreId
 /** Why the doctor cannot take this visit whatever else is booked, or null. */
 export function scheduleError(c: Config, s: Slot): string | null {
   const d = c.doctors.find(x => x.id === s.doctorId)!, end = s.start + s.mins * MIN
-  if (s.serviceId && !d.services.includes(s.serviceId)) return `${d.name} does not do this service.`
-  if (!worksOn(d, s.start)) return `${d.name} does not work on this day.`
-  if (s.start < atHour(s.start, d.from) || end > atHour(s.start, d.to)) return `This is outside the working hours of ${d.name}.`
-  if (d.breakAt !== null && s.start < atHour(s.start, d.breakAt + 1) && end > atHour(s.start, d.breakAt)) return `${d.name} has a break at this time.`
+  if (s.serviceId && !d.services.includes(s.serviceId)) return tr('{0} does not do this service.', d.name)
+  if (!worksOn(d, s.start)) return tr('{0} does not work on this day.', d.name)
+  if (s.start < atHour(s.start, d.from) || end > atHour(s.start, d.to)) return tr('This is outside the working hours of {0}.', d.name)
+  if (d.breakAt !== null && s.start < atHour(s.start, d.breakAt + 1) && end > atHour(s.start, d.breakAt)) return tr('{0} has a break at this time.', d.name)
   return null
 }
 /** Why this time cannot be booked, or null when it can. */
 export function bookingError(c: Config, visits: Visit[], s: Slot): string | null {
-  if (s.start <= C_NOW) return 'This time has already passed.'
-  return scheduleError(c, s) ?? (clash(visits, s) ? 'This time is already taken.' : null)
+  if (s.start <= C_NOW) return tr('This time has already passed.')
+  return scheduleError(c, s) ?? (clash(visits, s) ? tr('This time is already taken.') : null)
 }
 export function freeSlots(c: Config, visits: Visit[], day: number, s: Omit<Slot, 'start'>): number[] {
   const d = c.doctors.find(x => x.id === s.doctorId)!, out: number[] = []
@@ -108,10 +109,12 @@ export function slotsFor(c: Config, visits: Visit[], w: { serviceId: string; day
 // ---- reminders. Texts carry only the clinic, date and time: never the service or anything medical
 export const scheduled = (c: Config, v: Visit, p: Patient) => p.consent && isUpcoming(v)
   ? c.remindBefore.map(h => ({ at: v.start - h * HOUR, hours: h })).filter(r => r.at > C_NOW) : []
-export const reminderText = (v: Visit, p: Patient) => `${CLINIC}: your visit is on ${when(v.start)}. ` + (p.via === 'sms' ? 'Reply 1 to confirm, 2 to move, 3 to cancel.' : 'Will you come?')
-export const offerText = (v: Visit, p: Patient) => `${CLINIC}: a time has opened up on ${when(v.start)}. We are holding it for you. ` + (p.via === 'sms' ? 'Reply 1 to confirm, 2 to move, 3 to cancel.' : 'Will you come?')
-export const confirmedText = (start: number) => `Thank you! See you on ${when(start)}.`
-export const movedText = (start: number) => `${CLINIC}: your visit is moved to ${when(start)}.`
+// sent to the patient, so written in the language of the interface; English stays as it was
+const ASK = (p: Patient) => p.via === 'sms' ? 'Reply 1 to confirm, 2 to move, 3 to cancel.' : 'Will you come?'
+export const reminderText = (v: Visit, p: Patient) => tr('{0}: your visit is on {1}. ' + ASK(p), CLINIC, when(v.start))
+export const offerText = (v: Visit, p: Patient) => tr('{0}: a time has opened up on {1}. We are holding it for you. ' + ASK(p), CLINIC, when(v.start))
+export const confirmedText = (start: number) => tr('Thank you! See you on {0}.', when(start))
+export const movedText = (start: number) => tr('{0}: your visit is moved to {1}.', CLINIC, when(start))
 export const CANCELLED_TEXT = `${CLINIC}: your visit is cancelled. You can book a new time on our website.`
 export const samePhone = (a: string, b: string) => a.replace(/\D/g, '') === b.replace(/\D/g, '')
 export const validPhone = (p: string) => p.replace(/\D/g, '').length >= 7
@@ -139,7 +142,7 @@ for (let i = -7; i <= 7; i++) {
     else if (t <= C_NOW || (sent && yes)) v.status = 'confirmed'
     if (sent) {
       v.msgs.push({ from: 'us', at: t - 24 * HOUR, text: reminderText(v, p) })
-      if (v.status === 'confirmed') v.msgs.push({ from: 'them', at: t - 24 * HOUR + 6 * MIN, text: 'Confirm' }, { from: 'us', at: t - 24 * HOUR + 6 * MIN, text: confirmedText(t) })
+      if (v.status === 'confirmed') v.msgs.push({ from: 'them', at: t - 24 * HOUR + 6 * MIN, text: tr('Confirm') }, { from: 'us', at: t - 24 * HOUR + 6 * MIN, text: confirmedText(t) })
     }
     VISITS.push(v); t = end
   }
@@ -196,8 +199,8 @@ export function wishSlots(c: Config, visits: Visit[], w: Wish, patientId?: strin
   return { day: dayStart(C_NOW), slots: [] }
 }
 // like the reminders, these never name the service
-export const bookedText = (start: number) => `You are booked for ${when(start)} at ${CLINIC}. If your plans change, just write here.`
-export const waitText = (day: number) => `Nothing is free on ${dayName(day)} yet. You are on our waiting list: we will write as soon as a time opens up.`
+export const bookedText = (start: number) => tr('You are booked for {0} at {1}. If your plans change, just write here.', when(start), CLINIC)
+export const waitText = (day: number) => tr('Nothing is free on {0} yet. You are on our waiting list: we will write as soon as a time opens up.', dayName(day))
 
 const them = (minsAgo: number, text: string): Msg => ({ from: 'them', at: C_NOW - minsAgo * MIN, text }), us = (minsAgo: number, text: string): Msg => ({ from: 'us', at: C_NOW - minsAgo * MIN, text })
 const booked = VISITS.find(v => isUpcoming(v) && v.status === 'confirmed')!
@@ -255,8 +258,8 @@ export const C_TEMPLATES: CTemplate[] = [
     'We are sorry, the doctor is away on {time}. Can I offer you another time this week?',
     'Sorry for the slow answer, {name}. I am here now.'),
 ]
-/** Fills the first name, the clinic, its address and the patient's next visit. An unknown field stays as {field}. */
+/** Puts the text into the language of the interface and fills the first name, the clinic, its address and the patient's next visit. An unknown field stays as {field}. */
 export function fillCTemplate(text: string, name: string, next?: number) {
-  const known: Record<string, string | undefined> = { name: name.split(' ')[0], clinic: CLINIC, address: CLINIC_ADDRESS, time: next === undefined ? undefined : when(next) }
-  return text.replace(/\{(\w+)\}/g, (m, k: string) => known[k] ?? m)
+  const known: Record<string, string | undefined> = { name: name.split(' ')[0], clinic: CLINIC, address: tr(CLINIC_ADDRESS), time: next === undefined ? undefined : when(next) }
+  return tr(text).replace(/\{(\w+)\}/g, (m, k: string) => known[k] ?? m)
 }

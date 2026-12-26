@@ -3,6 +3,7 @@ import { AlarmClock, Plus } from 'lucide-react'
 import { misfits, type Doctor, type Service } from '../clinic'
 import { useClinic } from '../clinicStore'
 import { Avatar } from '../ui'
+import { t } from '../i18n'
 
 const WEEK = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']] as const
 const HOURS = Array.from({ length: 17 }, (_, i) => i + 6)   // 06:00 to 22:00
@@ -13,11 +14,11 @@ const toggle = <T,>(list: T[], x: T) => list.includes(x) ? list.filter(y => y !=
 /** Saves on blur; an empty name goes back to the previous one. */
 function NameField({ value, onSave, label }: { value: string; onSave: (v: string) => void; label: string }) {
   const [text, setText] = useState(value)
-  return <label className="field grow" style={{ minWidth: 150 }}><input value={text} aria-label={label} onChange={e => setText(e.target.value)} onBlur={() => { const t = text.trim(); setText(t || value); if (t && t !== value) onSave(t) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
+  return <label className="field grow" style={{ minWidth: 150 }}><input value={text} aria-label={label} onChange={e => setText(e.target.value)} onBlur={() => { const v = text.trim(); setText(v || value); if (v && v !== value) onSave(v) }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} /></label>
 }
 const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: string }) => <button className={'btn sm chip' + (on ? ' on' : '')} aria-pressed={on} onClick={onClick}>{children}</button>
 const Hour = ({ label, value, options, onChange }: { label: string; value: number; options: number[]; onChange: (h: number) => void }) =>
-  <label className="row gap6"><span className="small muted">{label}</span><select className="btn sm" style={{ paddingRight: 28 }} value={value} onChange={e => onChange(Number(e.target.value))}>{options.map(h => <option key={h} value={h}>{h < 0 ? 'None' : hh(h)}</option>)}</select></label>
+  <label className="row gap6"><span className="small muted">{label}</span><select className="btn sm" style={{ paddingRight: 28 }} value={value} onChange={e => onChange(Number(e.target.value))}>{options.map(h => <option key={h} value={h}>{h < 0 ? t('None') : hh(h)}</option>)}</select></label>
 
 export default function ClinicSettings() {
   const { cfg, setCfg, visits, setOpenVisit } = useClinic()
@@ -31,32 +32,32 @@ export default function ClinicSettings() {
   const setService = (id: string, patch: Partial<Service>) => setCfg(c => ({ ...c, services: c.services.map(s => s.id === id ? { ...s, ...patch } : s) }))
   return (
     <div className="col" style={{ height: '100%' }}>
-      <div className="tabs" role="tablist">{([['doctors', 'Doctors and hours'], ['services', 'Services'], ['reminders', 'Reminders']] as const).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{l}</button>)}</div>
+      <div className="tabs" role="tablist">{([['doctors', 'Doctors and hours'], ['services', 'Services'], ['reminders', 'Reminders']] as const).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
       <div className="grow pad" style={{ overflow: 'auto' }}><div className="grid" style={{ maxWidth: 760 }}>
-        {bad.length > 0 && <div className="hint t-amber" role="status"><AlarmClock size={15} /><span className="grow">{bad.length} upcoming {bad.length === 1 ? 'visit no longer fits' : 'visits no longer fit'} the schedule. Nothing was cancelled: move them or change the hours back.</span><button className="btn sm" onClick={() => setOpenVisit(bad[0].id)}>Open the first</button></div>}
+        {bad.length > 0 && <div className="hint t-amber" role="status"><AlarmClock size={15} /><span className="grow">{t(bad.length === 1 ? '{0} upcoming visit no longer fits the schedule. Nothing was cancelled: move them or change the hours back.' : '{0} upcoming visits no longer fit the schedule. Nothing was cancelled: move them or change the hours back.', bad.length)}</span><button className="btn sm" onClick={() => setOpenVisit(bad[0].id)}>{t('Open the first')}</button></div>}
         {tab === 'doctors' && <>
-          <p className="muted">Booking offers only the hours and services set here.</p>
+          <p className="muted">{t('Booking offers only the hours and services set here.')}</p>
           {cfg.doctors.map(d => <section key={d.id} className="card card-b col" style={{ gap: 12 }} aria-label={d.name}>
-            <div className="row wrap"><Avatar name={d.name.replace('Dr. ', '')} hue={d.hue} size="lg" /><NameField label="Name" value={d.name} onSave={name => setDoctor(d.id, { name })} /><NameField label="Role" value={d.role} onSave={role => setDoctor(d.id, { role })} /></div>
-            <div className="row wrap gap6">{WEEK.map(([n, l]) => <Chip key={n} on={d.days.includes(n)} onClick={() => setDoctor(d.id, { days: toggle(d.days, n) })}>{l}</Chip>)}</div>
+            <div className="row wrap"><Avatar name={d.name.replace('Dr. ', '')} hue={d.hue} size="lg" /><NameField label={t('Full name')} value={d.name} onSave={name => setDoctor(d.id, { name })} /><NameField label={t('Role')} value={t(d.role)} onSave={role => setDoctor(d.id, { role })} /></div>
+            <div className="row wrap gap6">{WEEK.map(([n, l]) => <Chip key={n} on={d.days.includes(n)} onClick={() => setDoctor(d.id, { days: toggle(d.days, n) })}>{t(l)}</Chip>)}</div>
             <div className="row wrap gap16">
-              <Hour label="From" value={d.from} options={HOURS.filter(h => h < d.to)} onChange={from => setDoctor(d.id, { from })} />
-              <Hour label="To" value={d.to} options={HOURS.filter(h => h > d.from)} onChange={to => setDoctor(d.id, { to })} />
-              <Hour label="Break, 1 hour" value={d.breakAt ?? -1} options={[-1, ...HOURS.filter(h => h >= d.from && h < d.to)]} onChange={h => setDoctor(d.id, { breakAt: h < 0 ? null : h })} /></div>
-            <div className="row wrap gap6"><span className="small muted">Does:</span>{cfg.services.map(s => <Chip key={s.id} on={d.services.includes(s.id)} onClick={() => setDoctor(d.id, { services: toggle(d.services, s.id) })}>{s.name}</Chip>)}</div>
-            {(d.days.length === 0 || d.services.length === 0) && <p className="small muted">{d.days.length === 0 ? 'No working days' : 'No services'}, so nobody can be booked here.</p>}
+              <Hour label={t('From')} value={d.from} options={HOURS.filter(h => h < d.to)} onChange={from => setDoctor(d.id, { from })} />
+              <Hour label={t('To')} value={d.to} options={HOURS.filter(h => h > d.from)} onChange={to => setDoctor(d.id, { to })} />
+              <Hour label={t('Break, 1 hour')} value={d.breakAt ?? -1} options={[-1, ...HOURS.filter(h => h >= d.from && h < d.to)]} onChange={h => setDoctor(d.id, { breakAt: h < 0 ? null : h })} /></div>
+            <div className="row wrap gap6"><span className="small muted">{t('Does:')}</span>{cfg.services.map(s => <Chip key={s.id} on={d.services.includes(s.id)} onClick={() => setDoctor(d.id, { services: toggle(d.services, s.id) })}>{t(s.name)}</Chip>)}</div>
+            {(d.days.length === 0 || d.services.length === 0) && <p className="small muted">{t(d.days.length === 0 ? 'No working days, so nobody can be booked here.' : 'No services, so nobody can be booked here.')}</p>}
           </section>)}
-          <div><button className="btn" onClick={() => setCfg(c => ({ ...c, doctors: [...c.doctors, { id: 'd' + Date.now(), name: 'New doctor', role: 'Dentist', hue: (c.doctors.length * 97 + 40) % 360, services: [], days: [1, 2, 3, 4, 5], from: 9, to: 17, breakAt: 13 }] }))}><Plus size={15} />Add a doctor</button></div></>}
+          <div><button className="btn" onClick={() => setCfg(c => ({ ...c, doctors: [...c.doctors, { id: 'd' + Date.now(), name: t('New doctor'), role: 'Dentist', hue: (c.doctors.length * 97 + 40) % 360, services: [], days: [1, 2, 3, 4, 5], from: 9, to: 17, breakAt: 13 }] }))}><Plus size={15} />{t('Add a doctor')}</button></div></>}
         {tab === 'services' && <>
-          <p className="muted">A new length applies to new visits. Booked visits keep theirs.</p>
-          <section className="queue">{cfg.services.map(s => { const who = cfg.doctors.filter(d => d.services.includes(s.id)); return <div key={s.id} className="q-row"><NameField label="Service name" value={s.name} onSave={name => setService(s.id, { name })} />
-            <select className="btn" aria-label={`Length of ${s.name}`} value={s.mins} onChange={e => setService(s.id, { mins: Number(e.target.value) })}>{[30, 60, 90, 120, 150, 180].map(m => <option key={m} value={m}>{m} min</option>)}</select>
-            <span className="small muted" style={{ width: 210 }}>{who.length ? who.map(d => d.name).join(', ') : 'No doctor does it, so it is not offered'}</span></div> })}</section>
-          <div><button className="btn" onClick={() => setCfg(c => ({ ...c, services: [...c.services, { id: 's' + Date.now(), name: 'New service', mins: 30 }] }))}><Plus size={15} />Add a service</button></div></>}
+          <p className="muted">{t('A new length applies to new visits. Booked visits keep theirs.')}</p>
+          <section className="queue">{cfg.services.map(s => { const who = cfg.doctors.filter(d => d.services.includes(s.id)); return <div key={s.id} className="q-row"><NameField label={t('Service name')} value={t(s.name)} onSave={name => setService(s.id, { name })} />
+            <select className="btn" aria-label={t('Length of {0}', t(s.name))} value={s.mins} onChange={e => setService(s.id, { mins: Number(e.target.value) })}>{[30, 60, 90, 120, 150, 180].map(m => <option key={m} value={m}>{t('{0} min', m)}</option>)}</select>
+            <span className="small muted" style={{ width: 210 }}>{who.length ? who.map(d => d.name).join(', ') : t('No doctor does it, so it is not offered')}</span></div> })}</section>
+          <div><button className="btn" onClick={() => setCfg(c => ({ ...c, services: [...c.services, { id: 's' + Date.now(), name: 'New service', mins: 30 }] }))}><Plus size={15} />{t('Add a service')}</button></div></>}
         {tab === 'reminders' && <>
-          <p className="muted">When to remind patients who agreed to messages. Hours before the visit.</p>
-          <div className="row wrap gap6">{REMIND.map(h => <Chip key={h} on={cfg.remindBefore.includes(h)} onClick={() => setCfg(c => ({ ...c, remindBefore: toggle(c.remindBefore, h).sort((a, b) => b - a) }))}>{`${h} h`}</Chip>)}</div>
-          {cfg.remindBefore.length === 0 && <p className="small muted">No automatic reminders. You can still send one by hand from a visit.</p>}</>}
+          <p className="muted">{t('When to remind patients who agreed to messages. Hours before the visit.')}</p>
+          <div className="row wrap gap6">{REMIND.map(h => <Chip key={h} on={cfg.remindBefore.includes(h)} onClick={() => setCfg(c => ({ ...c, remindBefore: toggle(c.remindBefore, h).sort((a, b) => b - a) }))}>{t('{0} h', h)}</Chip>)}</div>
+          {cfg.remindBefore.length === 0 && <p className="small muted">{t('No automatic reminders. You can still send one by hand from a visit.')}</p>}</>}
       </div></div>
     </div>
   )

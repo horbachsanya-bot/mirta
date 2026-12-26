@@ -50,7 +50,7 @@ Open Chats, the first chat (a buyer asking for the glass reindeer ornament):
 4. "Start packing", then "Create shipment": tick the items, pick a carrier, create the label.
 5. The tracking number is sent to the buyer's chat in their language.
 
-Carrier prices, transit times, the pay link and the label are demo values (`CARRIERS` in `src/data.ts`, `src/screens/Shipment.tsx`). Carriers include Nova Poshta and Ukrposhta; the pay page offers card, Apple Pay, Google Pay, monobank, Privat24 and PayPal, and nothing is charged. Brand marks come from Simple Icons (CC0) and Wikimedia Commons files marked public domain; the logos are trademarks of their owners.
+Carrier prices, transit times, the pay link and the label are demo values (`CARRIERS` in `src/data.ts`, `src/screens/Shipment.tsx`). Carriers include Nova Poshta, Ukrposhta and Meest; the pay page offers card, Apple Pay, Google Pay, monobank, Privat24 and PayPal, and nothing is charged. Brand marks come from Simple Icons (CC0) and Wikimedia Commons files marked public domain; the logos are trademarks of their owners.
 
 There is no AI model or channel API behind these yet. Every "smart" step is a rule over demo data in `src/data.ts`, written so that the function can later be replaced by a real service without touching the screens.
 
@@ -123,3 +123,7 @@ Layout switches to the mobile version below 860 px: the sidebar becomes a drawer
 - Product card, calls, tasks, print templates
 - Second-wave features: pay links in chat, packing mode with barcode scanning, restock forecast, buyer risk score, merged buyer profiles, import from other tools
 - Interface translations (all strings are in English, inline)
+
+## Languages
+
+The interface is Ukrainian with hryvnias by default; the UA/EN button in the top bar switches to English with dollars. Amounts are stored in dollars and shown at a fixed demo rate (42 ₴), not a live one. Demo buyers, their chats and the automation rules stay in English.

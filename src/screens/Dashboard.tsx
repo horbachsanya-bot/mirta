@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, customer, followUpDue, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
 import { useStore, AreaChart, Channel, StatusBadge, Seg, Thumb } from '../ui'
+import { t, tn } from '../i18n'
+import { kfmt, tp } from './Insights'
 
 export default function Dashboard() {
   const { orders, chats, go, openChat, openOrder, setStatus, toast } = useStore()
@@ -35,54 +37,53 @@ export default function Dashboard() {
   const quiet = chats.filter(followUpDue)
   const low = PRODUCTS.filter(p => p.stock - p.reserved < 8).sort((x, y) => daysLeft(x) - daysLeft(y))
   const queue = [
-    toConfirm.length > 0 && { key: 'confirm', icon: CheckCheck, tone: 'green', text: `Confirm ${toConfirm.length} paid ${toConfirm.length === 1 ? 'order' : 'orders'}`, sub: `${money(sum(toConfirm))} already received, nothing to check by hand`, btn: 'Confirm all', done: 'Confirmed', run: () => setStatus(toConfirm.map(o => o.id), 'confirmed') },
-    toShip.length > 0 && { key: 'ship', icon: Truck, tone: 'amber', text: `Print ${toShip.length} ${toShip.length === 1 ? 'label' : 'labels'} and hand the parcels to carriers`, sub: 'Oldest has been packing since ' + agoText(Math.min(...toShip.map(o => o.createdAt))).replace(/^on /, ''), btn: 'Print and mark shipped', done: 'Shipped', run: () => setStatus(toShip.map(o => o.id), 'shipped') },
-    unread > 0 && { key: 'chats', icon: MessageCircle, tone: 'violet', text: `Reply to ${unread} ${unread === 1 ? 'buyer' : 'buyers'}`, sub: 'Replies are drafted in each buyer’s language' + (unowned ? `, ${unowned} ${unowned === 1 ? 'chat has' : 'chats have'} no owner yet` : ''), btn: 'Open chats', done: '', run: () => go('chats') },
-    quiet.length > 0 && { key: 'follow', icon: AlarmClock, tone: 'teal', text: `Write again to ${quiet.length} ${quiet.length === 1 ? 'buyer' : 'buyers'} who went quiet`, sub: quiet.slice(0, 3).map(c => customer(c.customerId).name).join(', ') + '. A message is drafted in each chat', btn: 'Open the first', done: '', run: () => openChat(quiet[0].id) },
-    unpaid.length > 0 && { key: 'remind', icon: CreditCard, tone: 'blue', text: `Remind ${unpaid.length} ${unpaid.length === 1 ? 'buyer' : 'buyers'} about payment`, sub: `${money(sum(unpaid))} is still outstanding`, btn: 'Send reminders', done: 'Reminders sent', run: () => toast(`Payment reminders sent to ${unpaid.length} buyers`) },
-    low.length > 0 && { key: 'restock', icon: PackageX, tone: 'red', text: `Reorder ${low[0].name}`, sub: (low[0].stock - low[0].reserved <= 0 ? 'Every unit in stock is already reserved' : `About ${daysLeft(low[0])} ${daysLeft(low[0]) === 1 ? 'day' : 'days'} of stock left at the current pace`) + (low.length > 1 ? `, and ${low.length - 1} more running low` : ''), btn: 'Create purchase request', done: 'Request created', run: () => toast(`Purchase request created for ${low.length} products`) },
+    toConfirm.length > 0 && { key: 'confirm', icon: CheckCheck, tone: 'green', text: tp(toConfirm.length, 'Confirm {0} paid order', 'Confirm {0} paid orders'), sub: t('{0} already received, nothing to check by hand', money(sum(toConfirm))), btn: t('Confirm all'), done: t('Confirmed'), run: () => setStatus(toConfirm.map(o => o.id), 'confirmed') },
+    toShip.length > 0 && { key: 'ship', icon: Truck, tone: 'amber', text: tp(toShip.length, 'Print {0} label and hand the parcels to carriers', 'Print {0} labels and hand the parcels to carriers'), sub: t('Oldest has been packing since {0}', agoText(Math.min(...toShip.map(o => o.createdAt))).replace(/^on /, '')), btn: t('Print and mark shipped'), done: t('Shipped'), run: () => setStatus(toShip.map(o => o.id), 'shipped') },
+    unread > 0 && { key: 'chats', icon: MessageCircle, tone: 'violet', text: tp(unread, 'Reply to {0} buyer', 'Reply to {0} buyers'), sub: t('Replies are drafted in each buyer’s language') + (unowned ? ', ' + tp(unowned, '{0} chat has no owner yet', '{0} chats have no owner yet') : ''), btn: t('Open chats'), done: '', run: () => go('chats') },
+    quiet.length > 0 && { key: 'follow', icon: AlarmClock, tone: 'teal', text: tp(quiet.length, 'Write again to {0} buyer who went quiet', 'Write again to {0} buyers who went quiet'), sub: t('{0}. A message is drafted in each chat', quiet.slice(0, 3).map(c => customer(c.customerId).name).join(', ')), btn: t('Open the first'), done: '', run: () => openChat(quiet[0].id) },
+    unpaid.length > 0 && { key: 'remind', icon: CreditCard, tone: 'blue', text: tp(unpaid.length, 'Remind {0} buyer about payment', 'Remind {0} buyers about payment'), sub: t('{0} is still outstanding', money(sum(unpaid))), btn: t('Send reminders'), done: t('Reminders sent'), run: () => toast(tp(unpaid.length, 'Payment reminders sent to {0} buyer', 'Payment reminders sent to {0} buyers')) },
+    low.length > 0 && { key: 'restock', icon: PackageX, tone: 'red', text: t('Reorder {0}', t(low[0].name)), sub: (low[0].stock - low[0].reserved <= 0 ? t('Every unit in stock is already reserved') : tp(daysLeft(low[0]), 'About {0} day of stock left at the current pace', 'About {0} days of stock left at the current pace')) + (low.length > 1 ? tp(low.length - 1, ', and {0} more running low', ', and {0} more running low') : ''), btn: t('Create purchase request'), done: t('Request created'), run: () => toast(tp(low.length, 'Purchase request created for {0} product', 'Purchase request created for {0} products')) },
   ].filter(Boolean) as { key: string; icon: typeof Truck; tone: string; text: string; sub: string; btn: string; done: string; run: () => void }[]
   const todo = queue.filter(a => !done.some(d => d.key === a.key))
   const top = [...PRODUCTS].sort((a, b) => b.sold30 * b.price - a.sold30 * a.price).slice(0, 5)
 
   const prev = live.filter(o => NOW - o.createdAt >= days * DAY && NOW - o.createdAt < 2 * days * DAY && (!chan || o.channel === chan))
   const shown = series.reduce((x, y) => x + y, 0), best = series.indexOf(Math.max(...series))
-  const kfmt = (n: number) => n >= 1000 ? '$' + (n / 1000).toFixed(1) + 'k' : '$' + Math.round(n)
 
   return (
     <div className="pad bento">
       <div className="bento-main">
         <section className="card hero">
-          <div className="card-h between wrap"><div><div className="small muted">Revenue{chan ? ` from ${CHANNELS[chan].name}` : ''}, last {days} days</div>
+          <div className="card-h between wrap"><div><div className="small muted">{chan ? t('Revenue from {0}, last {1} days', t(CHANNELS[chan].name), days) : t('Revenue, last {0} days', days)}</div>
             <div className="row gap6 wrap" style={{ marginTop: 4, alignItems: 'baseline' }}><span className="huge num">{money(shown)}</span>{sum(prev) > 0 && <Delta v={pct(shown, sum(prev))} />}</div>
-            <div className="small muted" style={{ marginTop: 2 }}>{today.length} new orders today · {period.length} in {days} days{sum(prev) > 0 ? ' · change against the ' + days + ' days before' : ''}</div></div>
-            <div className="row gap6">{chan && <button className="btn sm" onClick={() => setChan(null)}>All channels</button>}<Seg value={range} onChange={setRange} options={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} /></div></div>
-          <div className="card-b" style={{ paddingTop: 8 }}><AreaChart data={series} labels={labels} height={210} fmt={kfmt} mark={series[best] > 0 ? { i: best, text: `Best day ${kfmt(series[best])}` } : undefined} /></div>
+            <div className="small muted" style={{ marginTop: 2 }}>{tp(today.length, '{0} new order today · {1} in {2} days', '{0} new orders today · {1} in {2} days', period.length, days)}{sum(prev) > 0 ? ' · ' + t('change against the {0} days before', days) : ''}</div></div>
+            <div className="row gap6">{chan && <button className="btn sm" onClick={() => setChan(null)}>{t('All channels')}</button>}<Seg value={range} onChange={setRange} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} /></div></div>
+          <div className="card-b" style={{ paddingTop: 8 }}><AreaChart data={series} labels={labels} height={210} fmt={kfmt} mark={series[best] > 0 ? { i: best, text: t('Best day {0}', kfmt(series[best])) } : undefined} /></div>
         </section>
 
         <div className="kpi-cards">
-          <Kpi label="Revenue today" value={money(sum(today))} delta={pct(sum(today), sum(yesterday))} />
-          <Kpi label="Orders today" value={String(today.length)} delta={pct(today.length, yesterday.length)} />
-          <Kpi label="Waiting to ship" value={String(waiting.length)} note="Confirmed and packing" />
-          <Kpi label="Average order" value={money(sum(period) / total, 2)} note={`Over the last ${days} days`} />
+          <Kpi label={t('Revenue today')} value={money(sum(today))} delta={pct(sum(today), sum(yesterday))} onClick={() => go('finance')} />
+          <Kpi label={t('Orders today')} value={String(today.length)} delta={pct(today.length, yesterday.length)} onClick={() => go('orders')} />
+          <Kpi label={t('Waiting to ship')} value={String(waiting.length)} note={t('Confirmed and packing')} onClick={() => go('orders')} />
+          <Kpi label={t('Average order')} value={money(sum(period) / total, 2)} note={t('Over the last {0} days', days)} onClick={() => go('analytics')} />
         </div>
 
         <section className="card">
-          <div className="card-h between"><div><h2>Where orders come from</h2><p className="small muted">{period.length} orders in the last {days} days. Select a channel to filter the revenue chart.</p></div></div>
+          <div className="card-h between"><div><h2>{t('Where orders come from')}</h2><p className="small muted">{tp(period.length, '{0} order in the last {1} days.', '{0} orders in the last {1} days.', days)} {t('Select a channel to filter the revenue chart.')}</p></div></div>
           <div className="card-b">
             <div className={'flow' + (chan ? ' dim' : '')}>
-              {byChan.filter(c => c.count).map(c => <button key={c.id} className={chan === c.id ? 'on' : ''} style={{ flexGrow: c.count, flexBasis: 0, ['--c' as string]: CHANNELS[c.id].color }} onClick={() => setChan(chan === c.id ? null : c.id)} title={`${CHANNELS[c.id].name}: ${c.count} orders`}>
+              {byChan.filter(c => c.count).map(c => <button key={c.id} className={chan === c.id ? 'on' : ''} style={{ flexGrow: c.count, flexBasis: 0, ['--c' as string]: CHANNELS[c.id].color }} onClick={() => setChan(chan === c.id ? null : c.id)} title={`${t(CHANNELS[c.id].name)}: ${c.count} ${tn(c.count, 'order', 'orders')}`}>
                 {c.count / total > 0.07 && Math.round((c.count / total) * 100) + '%'}</button>)}
             </div>
             <div className="flow-legend">
               {byChan.filter(c => c.count).map(c => <button key={c.id} className={chan === c.id ? 'on' : ''} onClick={() => setChan(chan === c.id ? null : c.id)}>
-                <Channel id={c.id} label={false} /><span className="grow ellipsis">{CHANNELS[c.id].name}</span><span className="num muted small">{c.count}</span><span className="num small only-d" style={{ width: 62, textAlign: 'right' }}>{money(c.revenue)}</span></button>)}
+                <Channel id={c.id} label={false} /><span className="grow ellipsis">{t(CHANNELS[c.id].name)}</span><span className="num muted small">{c.count}</span><span className="num small only-d" style={{ width: 62, textAlign: 'right' }}>{money(c.revenue)}</span></button>)}
             </div>
           </div>
         </section>
 
         <section className="card">
-          <div className="card-h between"><h2>Latest orders</h2><button className="btn sm ghost" onClick={() => go('orders')}>See all orders</button></div>
+          <div className="card-h between"><h2>{t('Latest orders')}</h2><button className="btn sm ghost" onClick={() => go('orders')}>{t('See all orders')}</button></div>
           <div style={{ marginTop: 8 }}>
             {orders.slice(0, 6).map(o => <button key={o.id} className="attn" onClick={() => openOrder(o.id)}>
               <Channel id={o.channel} label={false} />
@@ -93,8 +94,8 @@ export default function Dashboard() {
       </div>
 
       <div className="bento-rail">
-        <section className="card queue" aria-label="What to do now">
-          <div className="row between" style={{ padding: '14px 16px 10px' }}><div><h2>What to do now</h2><p className="small muted">Each line is one click.</p></div><span className="pill">{todo.length} left</span></div>
+        <section className="card queue" aria-label={t('What to do now')}>
+          <div className="row between" style={{ padding: '14px 16px 10px' }}><div><h2>{t('What to do now')}</h2><p className="small muted">{t('Each line is one click.')}</p></div><span className="pill">{todo.length} {t('left')}</span></div>
           {todo.map(a => (
             <div key={a.key} className={'q-row t-' + a.tone}>
               <span className="attn-ic"><a.icon size={16} /></span>
@@ -106,15 +107,15 @@ export default function Dashboard() {
               <span className="attn-ic"><Check size={16} /></span>
               <span className="grow"><span style={{ display: 'block', fontWeight: 550, textDecoration: 'line-through' }}>{d.text}</span><span className="small muted" style={{ display: 'block' }}>{d.note}</span></span>
             </div>))}
-          {todo.length === 0 && done.length === 0 && <div className="q-row muted">Nothing is waiting for you. New orders and messages will show up here.</div>}
+          {todo.length === 0 && done.length === 0 && <div className="q-row muted">{t('Nothing is waiting for you. New orders and messages will show up here.')}</div>}
         </section>
 
         <section className="card">
-          <div className="card-h"><h2>Best sellers, 30 days</h2></div>
+          <div className="card-h"><h2>{t('Best sellers, 30 days')}</h2></div>
           <div className="card-b col" style={{ gap: 12 }}>
             {top.map(p => <div key={p.id} className="row"><Thumb name={p.name} hue={p.hue} />
-              <div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{p.name}</div><div className="bar" style={{ marginTop: 6 }}><i style={{ width: (p.sold30 * p.price) / (top[0].sold30 * top[0].price) * 100 + '%' }} /></div></div>
-              <div className="right"><div className="num" style={{ fontWeight: 550 }}>{money(p.sold30 * p.price)}</div><div className="small muted num">{p.sold30} sold</div></div></div>)}
+              <div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{t(p.name)}</div><div className="bar" style={{ marginTop: 6 }}><i style={{ width: (p.sold30 * p.price) / (top[0].sold30 * top[0].price) * 100 + '%' }} /></div></div>
+              <div className="right"><div className="num" style={{ fontWeight: 550 }}>{money(p.sold30 * p.price)}</div><div className="small muted num">{p.sold30} {t('sold')}</div></div></div>)}
           </div>
         </section>
       </div>
@@ -123,7 +124,7 @@ export default function Dashboard() {
 }
 
 const Delta = ({ v }: { v: number }) => <span className={'delta ' + (v >= 0 ? 'up' : 'down')}>{v >= 0 ? '+' : ''}{v}%</span>
-function Kpi({ label, value, delta, note }: { label: string; value: string; delta?: number; note?: string }) {
-  return <div className="card kpi-card"><div className="row between"><span className="small muted">{label}</span>{delta !== undefined && <Delta v={delta} />}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{value}</div>
-    <span className="small faint">{delta !== undefined ? 'vs yesterday' : note}</span></div>
+function Kpi({ label, value, delta, note, onClick }: { label: string; value: string; delta?: number; note?: string; onClick: () => void }) {
+  return <button className="card kpi-card" onClick={onClick}><div className="row between"><span className="small muted">{label}</span>{delta !== undefined && <Delta v={delta} />}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{value}</div>
+    <span className="small faint">{delta !== undefined ? t('vs yesterday') : note}</span></button>
 }

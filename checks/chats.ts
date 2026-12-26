@@ -133,3 +133,19 @@ console.log(`Chat checks passed. ${CHATS.length} demo chats.`)
   ok(ORDERS.every(o => o.carrier in CARRIERS) && ORDERS.some(o => o.carrier === 'Ukrposhta') && ORDERS.some(o => o.carrier === 'Nova Poshta') && ORDERS.length === 250, 'every order has a known carrier, Nova Poshta and Ukrposhta included')
   ok(['monobank', 'Privat24', 'LiqPay', 'WayForPay'].every(m => TXNS.some(t => t.method === m)) && TXNS.every(t => t.kind === 'income' || !BRANDS[t.method]), 'the demo has payments through Ukrainian services, expenses stay as they were')
 }
+{ // interface language: English in the checks, Ukrainian through the dictionary
+  const { t, tn, money: m, setLocale, getLocale } = await import('../src/i18n.ts')
+  ok(getLocale() === 'en' && t('Orders') === 'Orders' && t('Sent to {0}', 'Ann') === 'Sent to Ann' && tn(2, 'order', 'orders') === 'orders' && m(1234.5, 2) === '$1,234.50', 'English text and dollars stay as written')
+  setLocale('uk')
+  ok(/₴$/.test(m(10)) && m(10).startsWith('420') && t('some text nobody translated') === 'some text nobody translated', 'Ukrainian shows hryvnias at the demo rate and falls back to English text')
+  { // a refund typed in hryvnias: 1000 ₴ stays 1000 ₴, the history line follows the currency, the limit holds
+    const o = { ...ORDERS[0], total: 219, pay: 'paid' as const, refunded: undefined }
+    const p = refundPatch(o, 1000 / 42)!
+    ok(m(p.refunded!, 2).startsWith('1') && /000,00/.test(m(p.refunded!, 2)) && p.pay === 'paid', 'a refund of 1000 hryvnias is booked as 1000 hryvnias')
+    ok(refundPatch({ ...o, ...p }, refundLeft({ ...o, ...p }))?.pay === 'refunded' && refundPatch({ ...o, ...p }, refundLeft({ ...o, ...p }) + 0.01) === null, 'the rest can be refunded in full, and not a kopiyka more')
+    ok(/^Повернено 1.000,00 ₴: /.test(t('Refunded $23.8095: Item returned')), 'an old refund line in the order history is shown in hryvnias')
+  }
+  ok(fillTemplate('{total}', CHATS.find(c => ORDERS.some(o => o.customerId === c.customerId))!).startsWith('$'), 'a template for the buyer keeps dollars in the Ukrainian interface')
+  setLocale('en')
+  ok(t('Refunded $23.8095: Item returned') === 'Refunded $23.81: Item returned' && t('Refunded $12.00: Item returned') === 'Refunded $12.00: Item returned', 'in English the same line reads in dollars')
+}

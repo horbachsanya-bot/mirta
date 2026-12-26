@@ -1,4 +1,5 @@
 // Demo data. Everything here is generated locally — swap for your API.
+import { t as t_, money, dateLocale, getLocale, toShown, fromShown, forBuyer } from './i18n.ts'
 
 export type ChannelId = 'instagram' | 'amazon' | 'etsy' | 'ebay' | 'shopify' | 'prom' | 'rozetka' | 'site'
   | 'facebook' | 'telegram' | 'viber' | 'whatsapp' | 'tiktok' | 'olx' | 'epicentr' | 'kasta' | 'allo' | 'horoshop'
@@ -252,7 +253,7 @@ export const PAY_SERVICES = [['Stripe', 'Card payments and payouts'], ['PayPal',
 TXNS.forEach((t, i) => { if (t.kind === 'income' && t.method === 'Card' && i % 2) t.method = ['monobank', 'Privat24', 'LiqPay', 'WayForPay', 'Apple Pay'][(i >> 1) % 5] })
 
 // --- helpers
-export const money = (n: number, frac = 0) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: frac, maximumFractionDigits: frac })
+export { money }
 export const byId = <T extends { id: string }>(list: T[], id: string) => list.find(x => x.id === id)!
 export const customer = (id: string) => byId(CUSTOMERS, id)
 export const product = (id: string) => byId(PRODUCTS, id)
@@ -260,15 +261,15 @@ export const member = (id: string) => byId(TEAM, id)
 export const initials = (name: string) => name.split(' ').map(w => w[0]).slice(0, 2).join('')
 export function ago(t: number) {
   const d = NOW - t
-  if (d < 60e3) return 'now'
-  if (d < H) return Math.round(d / 60e3) + ' min ago'
-  if (d < D) return Math.round(d / H) + ' h ago'
-  if (d < 2 * D) return 'Yesterday'
-  return new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  if (d < 60e3) return t_('now')
+  if (d < H) return t_('{0} min ago', Math.round(d / 60e3))
+  if (d < D) return t_('{0} h ago', Math.round(d / H))
+  if (d < 2 * D) return t_('Yesterday')
+  return new Date(t).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
 }
-export const agoText = (t: number) => { const a = ago(t); return /^\d+ [A-Z]/.test(a) ? 'on ' + a : a.toLowerCase() }
-export const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-export const dayLabel = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+export const agoText = (t: number) => { const a = ago(t); return /^\d+ \p{Lu}/u.test(a) ? (getLocale() === 'en' ? 'on ' : '') + a : a.toLowerCase() }
+export const clock = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })   // 24-hour clock in both languages
+export const dayLabel = (t: number) => new Date(t).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short' })
 export const DAY = D
 
 // ---------------------------------------------------------------------------
@@ -422,7 +423,7 @@ export function parseRule(text: string): ParsedRule | null {
 
 // Delivery: demo carrier prices and transit times. Replace with live carrier rates.
 export const CARRIERS: Record<string, { days: number; price: number }> = {
-  InPost: { days: 2, price: 4.6 }, DPD: { days: 3, price: 6.2 }, 'Nova Poshta': { days: 3, price: 5.4 }, Ukrposhta: { days: 5, price: 3.4 }, DHL: { days: 2, price: 9.4 }, UPS: { days: 2, price: 9.9 }, FedEx: { days: 2, price: 11.5 },
+  InPost: { days: 2, price: 4.6 }, DPD: { days: 3, price: 6.2 }, 'Nova Poshta': { days: 3, price: 5.4 }, Ukrposhta: { days: 5, price: 3.4 }, Meest: { days: 4, price: 3.9 }, DHL: { days: 2, price: 9.4 }, UPS: { days: 2, price: 9.9 }, FedEx: { days: 2, price: 11.5 },
 }
 export const etaOf = (carrier: string, from = NOW) => from + (CARRIERS[carrier]?.days ?? 3) * DAY
 export const NEW_YEAR = new Date('2026-12-31T23:59:00').getTime()
@@ -493,7 +494,7 @@ export const TEMPLATES: Template[] = [
 export function fillTemplate(text: string, c: Chat, orders: Order[] = ORDERS) {
   const o = orders.filter(x => x.customerId === c.customerId).sort((a, b) => b.createdAt - a.createdAt)[0]
   const pid = o?.items[0]?.productId ?? draftFromChat(c)?.items[0]?.productId
-  const known: Record<string, string | undefined> = { name: customer(c.customerId).name.split(' ')[0], order: o && '#' + o.num, total: o && money(o.total, 2), tracking: o?.tracking || undefined, product: pid && product(pid).name }
+  const known: Record<string, string | undefined> = { name: customer(c.customerId).name.split(' ')[0], order: o && '#' + o.num, total: o && forBuyer(() => money(o.total, 2)), tracking: o?.tracking || undefined, product: pid && product(pid).name }
   return text.replace(/\{(\w+)\}/g, (m, k: string) => known[k] ?? m)
 }
 
@@ -512,7 +513,7 @@ export function waitingSince(c: Chat): number | null {
   for (let i = c.messages.length - 1; i >= 0 && c.messages[i].from === 'them'; i--) since = c.messages[i].at
   return since
 }
-export const span = (ms: number) => { const m = Math.max(Math.round(ms / 60e3), 0); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d` }
+export const span = (ms: number) => { const m = Math.max(Math.round(ms / 60e3), 0); return m < 60 ? t_('{0} min', m) : m < 48 * 60 ? t_('{0} h', Math.round(m / 60)) : t_('{0} d', Math.round(m / 1440)) }
 export const isLate = (c: Chat) => { const s = waitingSince(c); return s !== null && NOW - s > SLA_MIN * 60e3 }
 /** Buyers who wait longest come first, then the chats where the last word is ours, newest first. */
 export const chatQueue = (chats: Chat[]) => [...chats].sort((a, b) => {
@@ -638,14 +639,15 @@ export const canSendPayLink = (o: Order) => o.pay === 'unpaid' && o.status !== '
 export const paidPatch = (o: Order): Partial<Order> => ({ pay: 'paid', status: o.status === 'new' ? 'confirmed' : o.status })
 
 export const REFUND_REASONS = ['Item returned', 'Arrived damaged', 'Wrong item sent', 'Order cancelled', 'Goodwill']
-const cents = (n: number) => Math.round(n * 100)
+// Refunds are counted in the smallest coin of the shown currency (a cent, or a kopiyka in the Ukrainian interface), so 1000 ₴ stays 1000 ₴.
+const cents = (n: number) => Math.round(toShown(n) * 100), back = (c: number) => fromShown(c / 100)
 /** What can still be given back: only money that was paid, minus earlier refunds. */
-export const refundLeft = (o: Order) => o.pay === 'paid' ? (cents(o.total) - cents(o.refunded ?? 0)) / 100 : 0
+export const refundLeft = (o: Order) => o.pay === 'paid' ? back(cents(o.total) - cents(o.refunded ?? 0)) : 0
 /** The change a refund makes, or null when the amount is not positive or is more than what is left. */
 export function refundPatch(o: Order, amount: number): Partial<Order> | null {
   const left = cents(refundLeft(o)), a = cents(amount)
   if (!(a > 0) || a > left) return null
-  return { refunded: (cents(o.refunded ?? 0) + a) / 100, pay: a === left ? 'refunded' : 'paid' }
+  return { refunded: back(cents(o.refunded ?? 0) + a), pay: a === left ? 'refunded' : 'paid' }
 }
 
 // ---------------------------------------------------------------------------

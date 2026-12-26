@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope } from 'lucide-react'
 import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, customer, money, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, Avatar, Modal, Seg, type Route, type Store, type OrderPreset } from './ui'
@@ -48,6 +49,9 @@ const initialRoute = (): Route => { const raw = location.hash.slice(1); const h 
 
 export default function App() {
   const [theme, setTheme] = useState(readTheme)
+  const [locale, setLoc] = useState(getLocale)
+  const switchLocale = () => { const l = locale === 'uk' ? 'en' : 'uk'; setLocale(l); setLoc(l) }
+  useEffect(() => { document.documentElement.lang = locale }, [locale])
   const [route, setRoute] = useState<Route>(initialRoute)
   const [collapsed, setCollapsed] = useState(true)
   const [menu, setMenu] = useState(false)
@@ -68,8 +72,8 @@ export default function App() {
   const inClinic = route.startsWith('c-')
   const NAV = inClinic ? CLINIC_NAV : SHOP_NAV
   const online = inClinic ? clinic.cfg.doctors.slice(0, 4) : TEAM.slice(0, 4)
-  const createLabel = inClinic ? 'New visit' : 'New order'
-  const isHome = route === 'home' || route === 'c-home', hour = new Date(inClinic ? C_NOW : NOW).getHours(), dayPart = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
+  const createLabel = t(inClinic ? 'New visit' : 'New order'), shopName = t('Hearth & Loom store')
+  const isHome = route === 'home' || route === 'c-home', hour = new Date(inClinic ? C_NOW : NOW).getHours(), greeting = hour < 12 ? 'Good morning, {0}' : hour < 18 ? 'Good afternoon, {0}' : 'Good evening, {0}'
   const create = () => inClinic ? clinic.setBooking({}) : setCreating({})
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('mirta-theme-2', theme) } catch { /* ignore */ } }, [theme])
@@ -85,7 +89,7 @@ export default function App() {
   // sales chats sit in the pipeline next to the hand-made deals
   const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders) ?? []), ...deals], [chats, orders, deals])
   const store: Store = useMemo(() => {
-    const say = (c: Chat, text: (l: Chat['lang']) => string) => store.sendMessage(c.id, text(c.lang), c.lang === 'en' ? undefined : text('en'))
+    const say = (c: Chat, text: (l: Chat['lang']) => string) => forBuyer(() => store.sendMessage(c.id, text(c.lang), c.lang === 'en' ? undefined : text('en')))
     const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => setTxns(l => [{ ...t, id: 'x' + l.length, at: NOW }, ...l])
     const store: Store = {
@@ -95,14 +99,14 @@ export default function App() {
       const made = list.map((x, i) => makeProduct(x, PRODUCTS.length + i + 1))
       PRODUCTS.push(...made)   // demo data is mutable, as with reserved stock; the listings change below redraws the screens
       setListings(all => ({ ...all, ...Object.fromEntries(made.map(p => [p.id, Object.fromEntries(channels.map(c => [c, { state: 'draft' as const }]))])) }))
-      setToast(made.length === 1 ? `${made[0].name} added as a draft` : `${made.length} products added as drafts`)
+      setToast(made.length === 1 ? t('{0} added as a draft', t(made[0].name)) : t('{0} {1} added as drafts', made.length, tn(made.length, 'product', 'products')))
     },
     sendPayLink: id => {
       const o = orders.find(x => x.id === id); if (!o || !canSendPayLink(o)) return
       const chat = chatOf(o)
       store.patchOrder(id, { payLink: { sentAt: NOW } }, chat ? 'Pay link sent in the chat' : 'Pay link created')
       if (chat) say(chat, l => PAY_LINK_TEXT[l](o.num, money(o.total, 2), payUrl(o)))
-      setToast(chat ? `Pay link sent to ${customer(o.customerId).name.split(' ')[0]}` : 'Pay link created. This buyer has no chat: copy the link')
+      setToast(chat ? t('Pay link sent to {0}', customer(o.customerId).name.split(' ')[0]) : t('Pay link created. This buyer has no chat: copy the link'))
     },
     openPayLink: id => setOrders(os => os.map(o => o.id === id && o.payLink && !o.payLink.openedAt ? { ...o, payLink: { ...o.payLink, openedAt: NOW }, events: [...o.events, { at: NOW, text: 'The buyer opened the pay link' }] } : o)),
     payOrder: (id, byLink, method) => {
@@ -112,25 +116,25 @@ export default function App() {
       book({ kind: 'income', category: 'Order payment', amount: o.total, method: method ?? (byLink ? 'Pay link' : 'Marked by hand'), ref: '#' + o.num })
       const chat = byLink ? chatOf(o) : undefined
       if (chat) say(chat, l => PAID_TEXT[l](o.num))
-      setToast(auto ? 'Paid and confirmed automatically' : byLink ? 'Paid by the pay link' : 'Marked as paid')
+      setToast(t(auto ? 'Paid and confirmed automatically' : byLink ? 'Paid by the pay link' : 'Marked as paid'))
     },
     sendInvoice: id => {
       const o = orders.find(x => x.id === id), chat = o && chatOf(o); if (!o || !chat) return
-      say(chat, l => INVOICE_TEXT[l](o.num, `mirta.example/invoice/${o.num}`)); setToast('Invoice sent in the chat')
+      say(chat, l => INVOICE_TEXT[l](o.num, `mirta.example/invoice/${o.num}`)); setToast(t('Invoice sent in the chat'))
     },
     refundOrder: (id, amount, reason) => {
       const o = orders.find(x => x.id === id), patch = o && refundPatch(o, amount); if (!o || !patch) return false
-      store.patchOrder(id, patch, `Refunded ${money(amount, 2)}: ${reason}`)
+      store.patchOrder(id, patch, `Refunded $${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}: ${reason}`)   // kept in dollars, shown through t()
       book({ kind: 'expense', category: 'Refund', amount, method: 'Card', ref: '#' + o.num })
-      setToast(`${money(amount, 2)} refunded`); return true
+      setToast(t('{0} refunded', money(amount, 2))); return true
     },
     patchCustomer: (id, patch) => setCustEdits(e => ({ ...e, [id]: { ...e[id], ...patch } })), go, toast: setToast,
     setStatus: (ids, s: OrderStatus) => {
       setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }] } : o))
-      setToast(ids.length > 1 ? `${ids.length} orders moved to ${STATUSES[s].label}` : `Moved to ${STATUSES[s].label}`)
+      setToast(ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(STATUSES[s].label)) : t('Moved to {0}', t(STATUSES[s].label)))
     },
     addOrder: (o: Order, chatId) => {
-      setOrders(os => [o, ...os]); setToast(`Order #${o.num} created`)
+      setOrders(os => [o, ...os]); setToast(t('Order #{0} created', o.num))
       if (chatId) setChats(cs => cs.map(c => c.id === chatId ? { ...c, saleOrderId: o.id, stage: o.pay === 'paid' ? 'won' : 'invoice', lostReason: undefined } : c))
     },
     patchOrder: (id, patch, event) => {
@@ -169,51 +173,52 @@ export default function App() {
         <aside className={'side' + (menu ? ' open' : '')}>
           <div className="brand">
             <span className="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 14V5l6 6 6-6v9" /></svg></span>
-            <div className="grow hide-c"><b>Mirta</b><span className="small faint">{inClinic ? CLINIC : 'Hearth & Loom store'}</span></div>
-            <button className="btn ghost icon sm only-d hide-c" onClick={() => setCollapsed(true)} aria-label="Collapse sidebar"><PanelLeft size={16} /></button>
+            <div className="grow hide-c"><b>Mirta</b><span className="small faint">{inClinic ? CLINIC : shopName}</span></div>
+            <button className="btn ghost icon sm only-d hide-c" onClick={() => setCollapsed(true)} aria-label={t('Collapse sidebar')}><PanelLeft size={16} /></button>
           </div>
-          <div className="ws hide-c"><Seg value={inClinic ? 'clinic' : 'shop'} onChange={w => { if ((w === 'clinic') !== inClinic) go(w === 'clinic' ? 'c-home' : 'home') }} options={[{ value: 'shop', label: 'Shop' }, { value: 'clinic', label: 'Clinic' }]} /></div>
-          <button className="nav-item only-c" onClick={() => go(inClinic ? 'home' : 'c-home')} title={inClinic ? 'Switch to the shop' : 'Switch to the clinic'} aria-label={inClinic ? 'Switch to the shop' : 'Switch to the clinic'}>{inClinic ? <Shop size={17} strokeWidth={1.8} /> : <Stethoscope size={17} strokeWidth={1.8} />}</button>
-          <button className="side-search hide-c" onClick={() => setPalette(true)} aria-label="Search"><Search size={15} /><span className="grow hide-c">Search</span><kbd className="hide-c">Ctrl K</kbd></button>
+          <div className="ws hide-c"><Seg value={inClinic ? 'clinic' : 'shop'} onChange={w => { if ((w === 'clinic') !== inClinic) go(w === 'clinic' ? 'c-home' : 'home') }} options={[{ value: 'shop', label: t('Shop') }, { value: 'clinic', label: t('Clinic') }]} /></div>
+          <button className="nav-item only-c" onClick={() => go(inClinic ? 'home' : 'c-home')} title={t(inClinic ? 'Switch to the shop' : 'Switch to the clinic')} aria-label={t(inClinic ? 'Switch to the shop' : 'Switch to the clinic')}>{inClinic ? <Shop size={17} strokeWidth={1.8} /> : <Stethoscope size={17} strokeWidth={1.8} />}</button>
+          <button className="side-search hide-c" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow hide-c">{t('Search')}</span><kbd className="hide-c">Ctrl K</kbd></button>
           <nav className="nav">
             {NAV.map(n => <div key={n.id}>
-              {n.group && <div className="nav-label hide-c">{n.group}</div>}
-              <button className={'nav-item' + (route === n.id ? ' on' : '')} onClick={() => go(n.id)} title={n.label} aria-current={route === n.id ? 'page' : undefined}>
-                <n.icon size={17} strokeWidth={1.8} /><span className="hide-c">{n.label}</span>
+              {n.group && <div className="nav-label hide-c">{t(n.group)}</div>}
+              <button className={'nav-item' + (route === n.id ? ' on' : '')} onClick={() => go(n.id)} title={t(n.label)} aria-current={route === n.id ? 'page' : undefined}>
+                <n.icon size={17} strokeWidth={1.8} /><span className="hide-c">{t(n.label)}</span>
                 {counts[n.id] ? <span className={'count hide-c' + (n.id !== 'pipeline' && n.id !== 'c-reminders' ? ' hot' : '')}>{counts[n.id]}</span> : null}
               </button></div>)}
           </nav>
           <div className="hide-c row" style={{ padding: '10px 10px 2px' }}>
-            <span className="small faint grow">Team online</span>
+            <span className="small faint grow">{t('Team online')}</span>
             <span className="row" style={{ gap: 0 }}>{online.map((m, i) => <span key={m.id} style={{ marginLeft: i ? -6 : 0, boxShadow: '0 0 0 2px var(--canvas)', borderRadius: '50%' }}><Avatar name={m.name.replace('Dr. ', '')} hue={m.hue} size="sm" /></span>)}</span>
           </div>
           <div className="side-foot">
             <Avatar name={ME.name} hue={ME.hue} />
-            <div className="grow hide-c"><div className="ellipsis" style={{ fontWeight: 550 }}>{ME.name}</div><div className="small faint">{ME.role}</div></div>
+            <div className="grow hide-c"><div className="ellipsis" style={{ fontWeight: 550 }}>{ME.name}</div><div className="small faint">{t(ME.role)}</div></div>
             {collapsed
               ? null
-              : <button className={'btn ghost icon sm' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} onClick={() => go(inClinic ? 'c-settings' : 'settings')} aria-label="Settings"><Cog size={16} /></button>}
+              : <button className={'btn ghost icon sm' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} onClick={() => go(inClinic ? 'c-settings' : 'settings')} aria-label={t('Settings')}><Cog size={16} /></button>}
           </div>
-          {collapsed && <><button className={'nav-item only-d' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} style={{ marginTop: 6 }} onClick={() => go(inClinic ? 'c-settings' : 'settings')} title="Settings" aria-label="Settings"><Cog size={17} strokeWidth={1.8} /></button>
-            <button className="nav-item only-d" onClick={() => setCollapsed(false)} title="Expand sidebar" aria-label="Expand sidebar"><PanelLeft size={17} /></button></>}
+          {collapsed && <><button className={'nav-item only-d' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} style={{ marginTop: 6 }} onClick={() => go(inClinic ? 'c-settings' : 'settings')} title={t('Settings')} aria-label={t('Settings')}><Cog size={17} strokeWidth={1.8} /></button>
+            <button className="nav-item only-d" onClick={() => setCollapsed(false)} title={t('Expand sidebar')} aria-label={t('Expand sidebar')}><PanelLeft size={17} /></button></>}
         </aside>
 
         <div className="main">
           <div className="sheet">
             <header className="top">
-              <button className="btn ghost icon only-m" onClick={() => setMenu(true)} aria-label="Menu"><Menu size={18} /></button>
-              <div className="grow" style={{ minWidth: 0 }}><h1 className="ellipsis">{isHome ? `Good ${dayPart}, ${ME.name.split(' ')[0]}` : TITLES[route]}</h1>
-                {isHome && <div className="top-sub ellipsis">{inClinic ? CLINIC : 'Hearth & Loom store'} · {new Date(inClinic ? C_NOW : NOW).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</div>}</div>
-              <button className="top-search only-d" onClick={() => setPalette(true)} aria-label="Search"><Search size={15} /><span className="grow">{inClinic ? 'Search patients, screens' : 'Search orders, customers'}</span><kbd>Ctrl K</kbd></button>
-              <button className="btn ghost icon" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
-              <button className="btn ghost icon" onClick={() => setToast('No new notifications')} aria-label="Notifications"><Bell size={17} /></button>
+              <button className="btn ghost icon only-m" onClick={() => setMenu(true)} aria-label={t('Menu')}><Menu size={18} /></button>
+              <div className="grow" style={{ minWidth: 0 }}><h1 className="ellipsis">{isHome ? t(greeting, ME.name.split(' ')[0]) : t(TITLES[route])}</h1>
+                {isHome && <div className="top-sub ellipsis">{inClinic ? CLINIC : shopName} · {new Date(inClinic ? C_NOW : NOW).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>}</div>
+              <button className="top-search only-d" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow">{t(inClinic ? 'Search patients, screens' : 'Search orders, customers')}</span><kbd>Ctrl K</kbd></button>
+              <button className="btn ghost sm lang" onClick={switchLocale} aria-label={locale === 'uk' ? 'Switch to English and dollars' : 'Перейти на українську й гривню'} title={locale === 'uk' ? 'English, $' : 'Українська, ₴'}>{locale === 'uk' ? 'EN' : 'UA'}</button>
+              <button className="btn ghost icon" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} aria-label={t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
+              <button className="btn ghost icon" onClick={() => setToast(t('No new notifications'))} aria-label={t('Notifications')}><Bell size={17} /></button>
               <button className="btn primary only-d" onClick={create}><Plus size={16} />{createLabel}</button>
             </header>
-            <div className="body"><Screen /></div>
-            <nav className="tabbar" aria-label="Main">
+            <div className="body"><Screen key={locale} /></div>
+            <nav className="tabbar" aria-label={t('Main')}>
               {(inClinic ? CLINIC_NAV.slice(0, 4) : (['home', 'orders', 'chats', 'pipeline'] as const).map(id => SHOP_NAV.find(x => x.id === id)!)).map(({ id, label, icon: Icon }) =>
-                <button key={id} className={route === id ? 'on' : ''} onClick={() => go(id)}><Icon size={21} strokeWidth={1.8} />{label}{(id === 'orders' || id === 'chats' || id === 'c-chats' || id === 'c-requests') && counts[id] ? <span className="pip">{counts[id]}</span> : null}</button>)}
-              <button className={menu ? 'on' : ''} onClick={() => setMenu(true)}><MoreHorizontal size={21} strokeWidth={1.8} />More</button>
+                <button key={id} className={route === id ? 'on' : ''} onClick={() => go(id)}><Icon size={21} strokeWidth={1.8} />{t(label)}{(id === 'orders' || id === 'chats' || id === 'c-chats' || id === 'c-requests') && counts[id] ? <span className="pip">{counts[id]}</span> : null}</button>)}
+              <button className={menu ? 'on' : ''} onClick={() => setMenu(true)}><MoreHorizontal size={21} strokeWidth={1.8} />{t('More')}</button>
             </nav>
           </div>
         </div>
@@ -233,14 +238,15 @@ export default function App() {
     const [q, setQ] = useState(''); const [i, setI] = useState(0); const [only, setOnly] = useState('')
     const s = q.trim().toLowerCase()
     type Item = { key: string; group: string; label: string; hint: string; icon: typeof Search; run: () => void }
+    const themeLabel = t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')
     const all: Item[] = [
-      ...NAV.filter(n => !s || n.label.toLowerCase().includes(s)).map(n => ({ key: n.id, group: 'Pages', label: n.label, hint: 'Go to', icon: n.icon, run: () => go(n.id) })),
-      ...(s && inClinic ? clinic.patients.filter(p => p.name.toLowerCase().includes(s)).slice(0, 6).map(p => ({ key: p.id, group: 'Patients', label: p.name, hint: 'Book a visit', icon: Users, run: () => clinic.setBooking({ patientId: p.id }) })) : []),
-      ...(s && !inClinic ? orders.filter(o => String(o.num).includes(s) || customer(o.customerId).name.toLowerCase().includes(s)).slice(0, 5).map(o => ({ key: o.id, group: 'Orders', label: `Order #${o.num} — ${customer(o.customerId).name}`, hint: money(o.total, 2), icon: ShoppingBag, run: () => { go('orders'); setOpenId(o.id) } })) : []),
-      ...(s && !inClinic ? CUSTOMERS.filter(c => c.name.toLowerCase().includes(s)).slice(0, 4).map(c => ({ key: c.id, group: 'Customers', label: c.name, hint: 'Customer', icon: Users, run: () => go('customers') })) : []),
-      ...(s && !inClinic ? PRODUCTS.filter(p => p.name.toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)).slice(0, 4).map(p => ({ key: p.id, group: 'Products', label: p.name, hint: p.sku, icon: Package, run: () => go('products') })) : []),
-      ...(!s || createLabel.toLowerCase().includes(s) ? [{ key: 'new', group: 'Actions', label: inClinic ? 'Book a new visit' : 'Create a new order', hint: '', icon: Plus, run: create }] : []),
-      ...(!s || 'theme'.includes(s) ? [{ key: 'theme', group: 'Actions', label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', hint: '', icon: theme === 'dark' ? Sun : Moon, run: () => setTheme(theme === 'dark' ? 'light' : 'dark') }] : []),
+      ...NAV.filter(n => !s || t(n.label).toLowerCase().includes(s)).map(n => ({ key: n.id, group: 'Pages', label: t(n.label), hint: t('Go to'), icon: n.icon, run: () => go(n.id) })),
+      ...(s && inClinic ? clinic.patients.filter(p => p.name.toLowerCase().includes(s)).slice(0, 6).map(p => ({ key: p.id, group: 'Patients', label: p.name, hint: t('Book a visit'), icon: Users, run: () => clinic.setBooking({ patientId: p.id }) })) : []),
+      ...(s && !inClinic ? orders.filter(o => String(o.num).includes(s) || customer(o.customerId).name.toLowerCase().includes(s)).slice(0, 5).map(o => ({ key: o.id, group: 'Orders', label: t('Order #{0} — {1}', o.num, customer(o.customerId).name), hint: money(o.total, 2), icon: ShoppingBag, run: () => { go('orders'); setOpenId(o.id) } })) : []),
+      ...(s && !inClinic ? CUSTOMERS.filter(c => c.name.toLowerCase().includes(s)).slice(0, 4).map(c => ({ key: c.id, group: 'Customers', label: c.name, hint: t('Customer'), icon: Users, run: () => go('customers') })) : []),
+      ...(s && !inClinic ? PRODUCTS.filter(p => p.name.toLowerCase().includes(s) || t(p.name).toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)).slice(0, 4).map(p => ({ key: p.id, group: 'Products', label: t(p.name), hint: p.sku, icon: Package, run: () => go('products') })) : []),
+      ...(!s || createLabel.toLowerCase().includes(s) ? [{ key: 'new', group: 'Actions', label: t(inClinic ? 'Book a new visit' : 'Create a new order'), hint: '', icon: Plus, run: create }] : []),
+      ...(!s || themeLabel.toLowerCase().includes(s) ? [{ key: 'theme', group: 'Actions', label: themeLabel, hint: '', icon: theme === 'dark' ? Sun : Moon, run: () => setTheme(theme === 'dark' ? 'light' : 'dark') }] : []),
     ]
     const groups = [...new Set(all.map(x => x.group))]
     const scope = groups.includes(only) ? only : ''   // a chip whose group has no results any more stops filtering
@@ -249,19 +255,19 @@ export default function App() {
     return (
       <Modal onClose={onClose} className="palette">
         <div className="row sec" style={{ padding: '12px 16px' }}><Search size={17} className="faint" />
-          <input autoFocus value={q} placeholder={inClinic ? 'Find a patient or page' : 'Find an order, customer, product or page'} aria-label="Search everything" style={{ flex: 1, border: 0, outline: 0, background: 'none', fontSize: 15 }}
+          <input autoFocus value={q} placeholder={t(inClinic ? 'Find a patient or page' : 'Find an order, customer, product or page')} aria-label={t('Search everything')} style={{ flex: 1, border: 0, outline: 0, background: 'none', fontSize: 15 }}
             onChange={e => { setQ(e.target.value); setI(0) }}
             onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setI(Math.min(sel + 1, items.length - 1)) } if (e.key === 'ArrowUp') { e.preventDefault(); setI(Math.max(sel - 1, 0)) } if (e.key === 'Enter' && items[sel]) { items[sel].run(); onClose() } }} />
           <kbd>Esc</kbd></div>
-        {groups.length > 1 && <div className="pal-chips" role="group" aria-label="Show only">
-          {['', ...groups].map(g => <button key={g} className={'pal-chip' + (scope === g ? ' on' : '')} aria-pressed={scope === g} onClick={() => { setOnly(g); setI(0) }}>{g || 'All'}</button>)}</div>}
+        {groups.length > 1 && <div className="pal-chips" role="group" aria-label={t('Show only')}>
+          {['', ...groups].map(g => <button key={g} className={'pal-chip' + (scope === g ? ' on' : '')} aria-pressed={scope === g} onClick={() => { setOnly(g); setI(0) }}>{t(g || 'All')}</button>)}</div>}
         <div className="pal-list">
           {items.length ? items.map((it, n) => <Fragment key={it.key}>
-            {(n === 0 || items[n - 1].group !== it.group) && <div className="pal-group">{it.group}</div>}
+            {(n === 0 || items[n - 1].group !== it.group) && <div className="pal-group">{t(it.group)}</div>}
             <button className={'pal-item' + (n === sel ? ' on' : '')} onMouseEnter={() => setI(n)} onClick={() => { it.run(); onClose() }}><span className="pal-ic"><it.icon size={15} strokeWidth={1.8} /></span><span className="grow ellipsis">{it.label}</span><span className="small faint">{it.hint}</span>{n === sel && <kbd className="only-d">Enter</kbd>}</button></Fragment>)
-            : <div className="empty">Nothing matches “{q}”. {inClinic ? 'Try a patient’s name.' : 'Try an order number or a name.'}</div>}
+            : <div className="empty">{t('Nothing matches “{0}”.', q)} {t(inClinic ? 'Try a patient’s name.' : 'Try an order number or a name.')}</div>}
         </div>
-        <div className="pal-foot only-d"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span><span className="grow" /><span><kbd>Ctrl K</kbd> opens this search from any screen</span></div>
+        <div className="pal-foot only-d"><span><kbd>↑</kbd><kbd>↓</kbd> {t('move')}</span><span><kbd>Enter</kbd> {t('open')}</span><span><kbd>Esc</kbd> {t('close')}</span><span className="grow" /><span><kbd>Ctrl K</kbd> {t('opens this search from any screen')}</span></div>
       </Modal>
     )
   }

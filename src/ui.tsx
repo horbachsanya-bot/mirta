@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
 import { X, Search, Plus, Globe } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
+import { t, getLocale } from './i18n'
 import { CHANNELS, STATUSES, PAY, initials, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
 
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
@@ -66,18 +67,18 @@ const LogoSvg = ({ l }: { l: Logo }) => <svg className={l.wide ? 'wide' : undefi
 /** Mark of a carrier or a payment service; nothing for a name without one ("Bank transfer"). */
 export const Mark = ({ name, size }: { name: string; size?: 'lg' | 'xs' }) => { const b = BRANDS[name]; return b ? <span className={'chan-dot mark ' + (size ?? '')} style={{ ...c(b.bg), color: b.fg }} title={name}>{b.logo ? <LogoSvg l={b.logo} /> : b.short}</span> : null }
 export const Channel = ({ id, label = true, size }: { id: ChannelId; label?: boolean; size?: 'lg' | 'xs' }) =>
-  <span className="chan" title={CHANNELS[id].name}><span className={'chan-dot ' + (size ?? '')} style={c(CHANNELS[id].color)}>{LOGOS[id] ? <LogoSvg l={LOGOS[id]} /> : id === 'site' ? <Globe strokeWidth={2.2} aria-hidden="true" /> : CHANNELS[id].short}</span>{label && <span>{CHANNELS[id].name}</span>}</span>
+  <span className="chan" title={t(CHANNELS[id].name)}><span className={'chan-dot ' + (size ?? '')} style={c(CHANNELS[id].color)}>{LOGOS[id] ? <LogoSvg l={LOGOS[id]} /> : id === 'site' ? <Globe strokeWidth={2.2} aria-hidden="true" /> : CHANNELS[id].short}</span>{label && <span>{t(CHANNELS[id].name)}</span>}</span>
 
 export const Badge = ({ tone, children, dot = true }: { tone: string; children: ReactNode; dot?: boolean }) =>
   <span className={'badge t-' + tone}>{dot && <i />}{children}</span>
-export const StatusBadge = ({ s }: { s: OrderStatus }) => <Badge tone={STATUSES[s].tone}>{STATUSES[s].label}</Badge>
-export const PayBadge = ({ p }: { p: PayStatus }) => <Badge tone={PAY[p].tone} dot={false}>{PAY[p].label}</Badge>
+export const StatusBadge = ({ s }: { s: OrderStatus }) => <Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge>
+export const PayBadge = ({ p }: { p: PayStatus }) => <Badge tone={PAY[p].tone} dot={false}>{t(PAY[p].label)}</Badge>
 
 export function StatusSelect({ value, onChange }: { value: OrderStatus; onChange: (s: OrderStatus) => void }) {
   return (
-    <select className={'badge t-' + STATUSES[value].tone} value={value} aria-label="Order status"
+    <select className={'badge t-' + STATUSES[value].tone} value={value} aria-label={t('Order status')}
       onClick={e => e.stopPropagation()} onChange={e => onChange(e.target.value as OrderStatus)}>
-      {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+      {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
     </select>
   )
 }
@@ -93,7 +94,7 @@ export function Drawer({ onClose, children }: { onClose: () => void; children: R
 export function Modal({ onClose, children, title, className = '', top = false }: { onClose: () => void; children: ReactNode; title?: string; className?: string; top?: boolean }) {
   useEsc(onClose)
   return <><div className={'scrim' + (top ? ' over' : '')} onClick={onClose} /><div className={'modal ' + className + (top ? ' over' : '')} role="dialog" aria-modal="true" aria-label={title}>
-    {title && <div className="row between sec"><h2>{title}</h2><button className="btn ghost icon sm" onClick={onClose} aria-label="Close"><X size={16} /></button></div>}
+    {title && <div className="row between sec"><h2>{title}</h2><button className="btn ghost icon sm" onClick={onClose} aria-label={t('Close')}><X size={16} /></button></div>}
     {children}</div></>
 }
 export function useEsc(fn: () => void) {
@@ -110,19 +111,19 @@ export function useIsMobile() {
 /** `mark` pins a short note to one point, for example the best day. */
 export function AreaChart({ data, labels, height = 190, fmt, mark }: { data: number[]; labels: string[]; height?: number; fmt: (n: number) => string; mark?: { i: number; text: string } }) {
   const [hover, setHover] = useState<number | null>(null)
-  const W = 640, P = { l: 44, r: 10, t: 12, b: 24 }
+  const W = 640, P = { l: getLocale() === 'uk' ? 66 : 44, r: 10, t: 12, b: 24 }   // «65 тис. ₴» is wider than $1.6k
   const max = Math.max(...data) * 1.15 || 1
   const x = (i: number) => P.l + (i / (data.length - 1)) * (W - P.l - P.r)
   const y = (v: number) => P.t + (1 - v / max) * (height - P.t - P.b)
   // a smooth curve with flat tangents at the points, so it never dips below a real value
   const line = data.map((v, i) => { const X = x(i).toFixed(1), Y = y(v).toFixed(1); if (!i) return `M${X},${Y}`; const mid = ((x(i - 1) + x(i)) / 2).toFixed(1); return `C${mid},${y(data[i - 1]).toFixed(1)} ${mid},${Y} ${X},${Y}` }).join('')
-  const ticks = [0, .33, .66, 1].map(t => t * max)
+  const ticks = [0, .33, .66, 1].map(f => f * max)
   const step = Math.ceil(data.length / 7)
   return (
     <svg viewBox={`0 0 ${W} ${height}`} width="100%" style={{ display: 'block' }} onMouseLeave={() => setHover(null)}
       onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(data.length - 1, Math.round(((px - P.l) / (W - P.l - P.r)) * (data.length - 1))))) }}>
       <defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--accent)" stopOpacity=".28" /><stop offset="1" stopColor="var(--accent)" stopOpacity="0" /></linearGradient></defs>
-      {ticks.map((t, i) => <g key={i}><line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--line)" strokeDasharray={i ? '3 4' : undefined} /><text x={P.l - 8} y={y(t) + 4} fontSize="11" fill="var(--text-3)" textAnchor="end">{fmt(t)}</text></g>)}
+      {ticks.map((v, i) => <g key={i}><line x1={P.l} x2={W - P.r} y1={y(v)} y2={y(v)} stroke="var(--line)" strokeDasharray={i ? '3 4' : undefined} /><text x={P.l - 8} y={y(v) + 4} fontSize="11" fill="var(--text-3)" textAnchor="end">{fmt(v)}</text></g>)}
       <path d={`${line}L${x(data.length - 1)},${y(0)}L${x(0)},${y(0)}Z`} fill="url(#ag)" />
       <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinejoin="round" />
       {labels.map((l, i) => i % step === 0 && <text key={i} x={x(i)} y={height - 6} fontSize="11" fill="var(--text-3)" textAnchor="middle">{l}</text>)}
@@ -148,15 +149,15 @@ export function Bars({ a, b, labels, height = 190, fmt }: { a: number[]; b: numb
   const [hover, setHover] = useState<number | null>(null)
   return (
     <svg viewBox={`0 0 ${W} ${height}`} width="100%" style={{ display: 'block' }} onMouseLeave={() => setHover(null)}>
-      {[0, .5, 1].map((t, i) => <g key={i}><line x1={P.l} x2={W - P.r} y1={y(t * max)} y2={y(t * max)} stroke="var(--line)" strokeDasharray={i ? '3 4' : undefined} /><text x={P.l - 8} y={y(t * max) + 4} fontSize="11" fill="var(--text-3)" textAnchor="end">{fmt(t * max)}</text></g>)}
+      {[0, .5, 1].map((f, i) => <g key={i}><line x1={P.l} x2={W - P.r} y1={y(f * max)} y2={y(f * max)} stroke="var(--line)" strokeDasharray={i ? '3 4' : undefined} /><text x={P.l - 8} y={y(f * max) + 4} fontSize="11" fill="var(--text-3)" textAnchor="end">{fmt(f * max)}</text></g>)}
       {a.map((v, i) => { const w = Math.min(bw * 0.3, 22), cx = P.l + bw * i + bw / 2; return <g key={i} onMouseEnter={() => setHover(i)} opacity={hover === null || hover === i ? 1 : .45}>
         <rect x={P.l + bw * i} y={P.t} width={bw} height={height - P.t - P.b} fill="transparent" />
-        <rect x={cx - w - 2} y={y(v)} width={w} height={y(0) - y(v)} rx="4" fill="var(--accent)"><title>{labels[i]}: {fmt(v)} in</title></rect>
-        <rect x={cx + 2} y={y(b[i])} width={w} height={y(0) - y(b[i])} rx="4" fill="var(--line-strong)"><title>{labels[i]}: {fmt(b[i])} out</title></rect>
+        <rect x={cx - w - 2} y={y(v)} width={w} height={y(0) - y(v)} rx="4" fill="var(--accent)"><title>{labels[i]}: {fmt(v)} {t('In').toLowerCase()}</title></rect>
+        <rect x={cx + 2} y={y(b[i])} width={w} height={y(0) - y(b[i])} rx="4" fill="var(--line-strong)"><title>{labels[i]}: {fmt(b[i])} {t('Out').toLowerCase()}</title></rect>
         <text x={cx} y={height - 6} fontSize="11" fill="var(--text-3)" textAnchor="middle">{labels[i]}</text></g> })}
       {hover !== null && <g transform={`translate(${Math.min(Math.max(P.l + bw * hover + bw / 2 - 59, P.l), W - 120)},${Math.max(y(Math.max(a[hover], b[hover])) - 56, 0)})`} pointerEvents="none">
-        <rect width="118" height="52" rx="10" fill="var(--cta)" /><text x="10" y="15" fontSize="10.5" fill="var(--on-cta)" opacity=".65">Week of {labels[hover]}</text>
-        <text x="10" y="30" fontSize="12" fontWeight="600" fill="var(--on-cta)">In {fmt(a[hover])}</text><text x="10" y="44" fontSize="12" fill="var(--on-cta)" opacity=".8">Out {fmt(b[hover])}</text></g>}
+        <rect width="118" height="52" rx="10" fill="var(--cta)" /><text x="10" y="15" fontSize="10.5" fill="var(--on-cta)" opacity=".65">{t('Week of {0}', labels[hover])}</text>
+        <text x="10" y="30" fontSize="12" fontWeight="600" fill="var(--on-cta)">{t('In')} {fmt(a[hover])}</text><text x="10" y="44" fontSize="12" fill="var(--on-cta)" opacity=".8">{t('Out')} {fmt(b[hover])}</text></g>}
     </svg>
   )
 }
@@ -170,44 +171,47 @@ export const Spark = ({ data, color = 'var(--accent)' }: { data: number[]; color
 // --- Labels: a ready set with colours plus any text of your own
 export type TagPreset = { name: string; tone: string }
 const sameTag = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
-export function Tag({ t, presets, children }: { t: string; presets: TagPreset[]; children?: ReactNode }) {
-  const tone = presets.find(p => sameTag(p.name, t))?.tone
-  return <span className={'tag row gap6' + (tone ? ' t-' + tone : '')}>{t}{children}</span>
+/** A tag preset may read differently from the same word elsewhere ("New" buyer, "New" order): `tag:` keys win. */
+export const tagText = (s: string) => { const k = t('tag:' + s); return k === 'tag:' + s ? t(s) : k }
+export function Tag({ t: tag, presets, children }: { t: string; presets: TagPreset[]; children?: ReactNode }) {
+  const tone = presets.find(p => sameTag(p.name, tag))?.tone
+  return <span className={'tag row gap6' + (tone ? ' t-' + tone : '')}>{tagText(tag)}{children}</span>
 }
 export function TagEditor({ tags, presets, onChange }: { tags: string[]; presets: TagPreset[]; onChange: (tags: string[]) => void }) {
-  const add = (v: string) => { v = v.trim(); if (v && !tags.some(t => sameTag(t, v))) onChange([...tags, presets.find(p => sameTag(p.name, v))?.name ?? v]) }
-  const rest = presets.filter(p => !tags.some(t => sameTag(t, p.name)))
+  const add = (v: string) => { v = v.trim(); v = presets.find(p => sameTag(p.name, v) || sameTag(tagText(p.name), v))?.name ?? v; if (v && !tags.some(x => sameTag(x, v))) onChange([...tags, v]) }
+  const rest = presets.filter(p => !tags.some(x => sameTag(x, p.name)))
   return (
     <span className="col" style={{ gap: 8 }} data-testid="tags">
-      <span className="row wrap gap6">{tags.map(t => <Tag key={t} t={t} presets={presets}><button aria-label={`Remove tag ${t}`} onClick={() => onChange(tags.filter(x => x !== t))}><X size={11} /></button></Tag>)}
-        <input className="tag" style={{ width: 96, background: 'none', outline: 0 }} placeholder="Add a tag" aria-label="Add a tag" onKeyDown={e => { if (e.key !== 'Enter') return; add(e.currentTarget.value); e.currentTarget.value = '' }} /></span>
-      {rest.length > 0 && <span className="row wrap gap6">{rest.map(p => <button key={p.name} className={'tag sug t-' + p.tone} aria-label={`Add tag ${p.name}`} onClick={() => add(p.name)}>+ {p.name}</button>)}</span>}
+      <span className="row wrap gap6">{tags.map(g => <Tag key={g} t={g} presets={presets}><button aria-label={t('Remove tag {0}', t(g))} onClick={() => onChange(tags.filter(x => x !== g))}><X size={11} /></button></Tag>)}
+        <input className="tag" style={{ width: 96, background: 'none', outline: 0 }} placeholder={t('Add a tag')} aria-label={t('Add a tag')} onKeyDown={e => { if (e.key !== 'Enter') return; add(e.currentTarget.value); e.currentTarget.value = '' }} /></span>
+      {rest.length > 0 && <span className="row wrap gap6">{rest.map(p => <button key={p.name} className={'tag sug t-' + p.tone} aria-label={t('Add tag {0}', t(p.name))} onClick={() => add(p.name)}>+ {tagText(p.name)}</button>)}</span>}
     </span>
   )
 }
 
 /** Ready answers with search and groups. A template without a group is one the team saved ("Mine"). */
-export function TemplatePanel({ items, groups, fill, onPick, onDelete, onSave, canSave }: {
+export function TemplatePanel({ items, groups, fill, onPick, onDelete, onSave, canSave, asIs }: {
   items: { id: string; text: string; group?: string }[]; groups: string[]; fill: (text: string) => string; onPick: (text: string) => void
-  onDelete?: (id: string) => void; onSave?: () => void; canSave?: boolean }) {
+  onDelete?: (id: string) => void; onSave?: () => void; canSave?: boolean; asIs?: boolean }) {
   const [q, setQ] = useState(''), [g, setG] = useState('')
-  const groupOf = (t: { group?: string }) => t.group ?? 'Mine'
-  const all = [...groups, ...(items.some(t => !t.group) ? ['Mine'] : [])]
-  const list = items.filter(t => (!g || groupOf(t) === g) && (!q || fill(t.text).toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => all.indexOf(groupOf(a)) - all.indexOf(groupOf(b)))
+  const groupOf = (x: { group?: string }) => x.group ?? 'Mine'
+  const shown = (text: string) => fill(asIs ? text : t(text))   // translate the template first, then put the names in; asIs keeps the buyer's language
+  const all = [...groups, ...(items.some(x => !x.group) ? ['Mine'] : [])]
+  const list = items.filter(x => (!g || groupOf(x) === g) && (!q || shown(x.text).toLowerCase().includes(q.trim().toLowerCase()))).sort((a, b) => all.indexOf(groupOf(a)) - all.indexOf(groupOf(b)))
   return (
     <div className="card col" data-testid="templates" style={{ padding: 6, gap: 2, maxHeight: 280, flex: 'none', overflowY: 'auto' }}>
       <div className="row gap6 tpl-head">
-        <label className="field grow" style={{ minWidth: 0 }}><Search size={14} /><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search templates" aria-label="Search templates" /></label>
-        <select className="btn sm" value={g} onChange={e => setG(e.target.value)} aria-label="Template group"><option value="">All, {items.length}</option>{all.map(x => <option key={x}>{x}</option>)}</select>
+        <label className="field grow" style={{ minWidth: 0 }}><Search size={14} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search templates')} aria-label={t('Search templates')} /></label>
+        <select className="btn sm" value={g} onChange={e => setG(e.target.value)} aria-label={t('Template group')}><option value="">{t('All, {0}', items.length)}</option>{all.map(x => <option key={x} value={x}>{t(x)}</option>)}</select>
       </div>
-      {list.map((t, i) => <div key={t.id}>
-        {(i === 0 || groupOf(list[i - 1]) !== groupOf(t)) && <div className="small faint" style={{ padding: '6px 10px 2px' }}>{groupOf(t)}</div>}
+      {list.map((x, i) => <div key={x.id}>
+        {(i === 0 || groupOf(list[i - 1]) !== groupOf(x)) && <div className="small faint" style={{ padding: '6px 10px 2px' }}>{t(groupOf(x))}</div>}
         <div className="row gap6">
-          <button className="btn ghost grow" style={{ justifyContent: 'flex-start', textAlign: 'left', height: 'auto', flex: 1, minWidth: 0, padding: '7px 10px', whiteSpace: 'normal' }} onClick={() => onPick(fill(t.text))}>{fill(t.text)}</button>
-          {onDelete && <button className="btn ghost icon sm" aria-label="Delete this template" onClick={() => onDelete(t.id)}><X size={14} /></button>}
+          <button className="btn ghost grow" style={{ justifyContent: 'flex-start', textAlign: 'left', height: 'auto', flex: 1, minWidth: 0, padding: '7px 10px', whiteSpace: 'normal' }} onClick={() => onPick(shown(x.text))}>{shown(x.text)}</button>
+          {onDelete && <button className="btn ghost icon sm" aria-label={t('Delete this template')} onClick={() => onDelete(x.id)}><X size={14} /></button>}
         </div></div>)}
-      {list.length === 0 && <p className="small muted" style={{ padding: 8 }}>{items.length ? 'Nothing matches. Try another word or group.' : 'No templates yet. Type an answer below and save it.'}</p>}
-      {onSave && <button className="btn sm" style={{ alignSelf: 'flex-start', margin: 4 }} disabled={!canSave} onClick={onSave}><Plus size={13} />Save the typed text as a template</button>}
+      {list.length === 0 && <p className="small muted" style={{ padding: 8 }}>{t(items.length ? 'Nothing matches. Try another word or group.' : 'No templates yet. Type an answer below and save it.')}</p>}
+      {onSave && <button className="btn sm" style={{ alignSelf: 'flex-start', margin: 4 }} disabled={!canSave} onClick={onSave}><Plus size={13} />{t('Save the typed text as a template')}</button>}
     </div>
   )
 }

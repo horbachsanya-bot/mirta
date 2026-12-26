@@ -1,0 +1,68 @@
+// Interface language and currency. English text is the key: t('Orders') gives 'Замовлення' in Ukrainian and itself in English.
+// Demo only: prices are stored in dollars and shown in hryvnias at one fixed rate.
+import { UK as A, PL as AP } from './i18n/uk-app.ts'
+import { UK as B, PL as BP } from './i18n/uk-data.ts'
+import { UK as C, PL as CP } from './i18n/uk-orders.ts'
+import { UK as D, PL as DP } from './i18n/uk-chats.ts'
+import { UK as E, PL as EP } from './i18n/uk-insights.ts'
+import { UK as F, PL as FP } from './i18n/uk-clinic-data.ts'
+import { UK as G, PL as GP } from './i18n/uk-clinic.ts'
+import { UK as H, PL as HP } from './i18n/uk-clinic2.ts'
+import { UK as Z, PL as ZP } from './i18n/uk-fixes.ts'
+
+export type Locale = 'uk' | 'en'
+export const UAH_RATE = 42
+const UK: Record<string, string> = { ...A, ...B, ...C, ...D, ...E, ...F, ...G, ...H, ...Z }
+const PL: Record<string, [string, string, string]> = { ...AP, ...BP, ...CP, ...DP, ...EP, ...FP, ...GP, ...HP, ...ZP }
+
+// Node (the checks) has no storage and stays in English, so the rules are tested on the original text.
+const stored = (): Locale => { try { const v = localStorage.getItem('mirta-locale'); return v === 'en' || v === 'uk' ? v : 'uk' } catch { return 'en' } }
+let locale: Locale = stored()
+export const getLocale = () => locale
+export const setLocale = (l: Locale) => { locale = l; cache.clear(); try { localStorage.setItem('mirta-locale', l); document.documentElement.lang = l } catch { /* storage may be blocked */ } }
+export const dateLocale = () => locale === 'uk' ? 'uk-UA' : 'en-GB'
+
+const fill = (s: string, args: unknown[]) => s.replace(/\{(\d)\}/g, (_, i) => String(args[+i] ?? ''))
+// A key with {0} also works as a pattern, so text that was built earlier ("Order received from Etsy") is translated too.
+const patterns = Object.keys(UK).filter(k => /\{\d\}/.test(k)).sort((a, b) => b.length - a.length).map(k => {
+  const order: number[] = []
+  const re = new RegExp('^' + k.split(/(\{\d\})/).map(p => /^\{\d\}$/.test(p) ? (order.push(+p[1]), '(.+?)') : p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('') + '$', 's')
+  return { re, order, to: UK[k] }
+})
+const cache = new Map<string, string>()
+
+/** Dollar amounts inside stored text (order history, rule conditions), shown in the currency of the interface. */
+const usdIn = (s: string) => s.replace(/\$(\d[\d,]*(?:\.\d+)?)/g, (_, n: string) => money(+n.replace(/,/g, ''), n.includes('.') ? 2 : 0))
+
+/** Text in the interface language. Extra arguments fill {0}, {1}… */
+export function t(s: string, ...args: unknown[]): string {
+  if (locale === 'en' || !s) { const e = fill(s, args); return /\$\d+\.\d{3}/.test(e) ? usdIn(e) : e }   // a refund typed in hryvnias is not a whole cent
+  if (args.length) return fill(UK[s] ?? s, args)
+  const hit = UK[s] ?? cache.get(s)
+  if (hit !== undefined) return hit
+  let out = s
+  for (const p of patterns) {
+    const m = p.re.exec(s)
+    if (m) { const a: string[] = []; p.order.forEach((n, i) => { a[n] = t(m[i + 1]) }); out = usdIn(fill(p.to, a)); break }
+  }
+  cache.set(s, out)
+  return out
+}
+/** The word for a count, without the number: tn(3, 'order', 'orders') gives 'orders' or 'замовлення'. */
+export function tn(n: number, one: string, many: string): string {
+  if (locale === 'en') return n === 1 ? one : many
+  const f = PL[one]; if (!f) return t(n === 1 ? one : many)
+  const a = Math.abs(n) % 100, b = a % 10
+  return a > 10 && a < 20 ? f[2] : b === 1 ? f[0] : b >= 2 && b <= 4 ? f[1] : f[2]
+}
+
+/** Text for a buyer is written in the buyer's language with dollars and English dates, whatever the interface shows. */
+export function forBuyer<T>(f: () => T): T { const l = locale; locale = 'en'; try { return f() } finally { locale = l } }
+
+// --- money: stored in dollars, shown in the currency of the interface
+export const cur = () => locale === 'uk' ? '₴' : '$'
+export const toShown = (usd: number) => locale === 'uk' ? usd * UAH_RATE : usd
+export const fromShown = (shown: number) => locale === 'uk' ? shown / UAH_RATE : shown
+export const money = (n: number, frac = 0) => locale === 'uk'
+  ? (n * UAH_RATE).toLocaleString('uk-UA', { minimumFractionDigits: frac, maximumFractionDigits: frac }) + ' ₴'
+  : '$' + n.toLocaleString('en-US', { minimumFractionDigits: frac, maximumFractionDigits: frac })
