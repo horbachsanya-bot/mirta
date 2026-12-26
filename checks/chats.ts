@@ -298,4 +298,21 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   for (const k of ['Chat distribution', 'Chat with {0} assigned to {1}', 'A chat without an owner', 'To the least busy']) ok(k in W, 'no Ukrainian for: ' + k)
 }
 
+// Managers against their plans.
+{
+  const { managerResults, ORDERS: OS, NOW: N, DAY: DD } = await import('../src/data.ts')
+  const { W } = await import('../src/i18n/uk-wave2.ts')
+  const o = (id: string, managerId: string, total: number, ago: number, status = 'delivered') => ({ ...OS[0], id, managerId, total, status, createdAt: N - ago * DD }) as typeof OS[0]
+  const list = [o('a', 'm2', 100, .5), o('b', 'm2', 200, 3), o('c', 'm2', 400, 20), o('x', 'm2', 999, 2, 'cancelled'), o('d', 'm3', 50, 40), o('e', 'm5', 30, 1.5)]
+  const plans = { m2: 600, m3: 300 }
+  const day = managerResults(list, 'day', plans), week = managerResults(list, 'week', plans), month = managerResults(list, 'month', plans)
+  ok(day.find(r => r.id === 'm2')!.fact === 100 && day.find(r => r.id === 'm2')!.plan === 20 && day.find(r => r.id === 'm2')!.pct === 500, 'a day: one order against a thirtieth of the plan')
+  ok(week.find(r => r.id === 'm2')!.fact === 300 && week.find(r => r.id === 'm2')!.plan === 140, 'a week: cancelled orders do not count, the plan is cut to 7 days')
+  ok(month.find(r => r.id === 'm2')!.fact === 700 && month.find(r => r.id === 'm2')!.pct === 117 && month.find(r => r.id === 'm2')!.orders === 3, 'a month: the whole plan')
+  ok(month.find(r => r.id === 'm3')!.fact === 0 && month.find(r => r.id === 'm3')!.pct === 0, 'a manager with a plan and no sales is listed with zero')
+  ok(week.find(r => r.id === 'm5')!.pct === null && !day.some(r => r.id === 'm5') && !month.some(r => r.id === 'm1'), 'no plan: listed only with sales, without a percent')
+  const all = managerResults(OS, 'month'); ok(all.length >= 3 && all.every(r => r.plan > 0 && r.fact > 0), 'the demo has plans and sales for the managers')
+  for (const k of ['Managers: sales against the plan, {0}', '{0} left to the plan', 'Sales plans', 'no plan']) ok(k in W, 'no Ukrainian for: ' + k)
+}
+
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

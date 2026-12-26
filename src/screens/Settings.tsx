@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { GripVertical, Zap, Sparkles, FlaskConical } from 'lucide-react'
-import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, MANAGERS, CUSTOMERS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
+import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, MANAGERS, CUSTOMERS, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
 import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg } from '../ui'
-import { t, tn, getLocale } from '../i18n'
+import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 import { tp } from './Insights'
 import LiveTelegram from './LiveTelegram'
 import { sb, telegramBot } from '../live'
@@ -94,6 +94,10 @@ export default function Settings() {
           {STATUS_IDS.map(s => <div key={s} className="set-row"><GripVertical size={16} className="faint" /><Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge><span className="grow" /><button className="btn sm ghost" onClick={() => toast(t('Renaming opens in the full version'))}>{t('Rename')}</button></div>)}</div>}
         {tab === 'team' && <div style={{ maxWidth: 560 }}><div className="row between"><div><h2>{t('Team')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('One price for the whole team, no per-seat fee.')}</p></div><button className="btn" onClick={() => toast(t('Invite link copied'))}>{t('Invite a teammate')}</button></div>
           {TEAM.map(m => <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="lg" /><div className="grow"><div style={{ fontWeight: 550 }}>{m.name}</div><div className="small muted">{m.name.split(' ')[0].toLowerCase()}@hearthloom.example</div></div><span className="tag">{t(m.role)}</span></div>)}
+          <div style={{ marginTop: 26 }} data-testid="plans"><h3>{t('Sales plans')}</h3><p className="small muted" style={{ margin: '4px 0 6px' }}>{t('Revenue a manager should bring in 30 days. Today shows the result for a day, a week and a month against it.')}</p>
+            {MANAGERS.map(m => <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="sm" /><span className="grow" style={{ fontWeight: 550 }}>{m.name}</span>
+              <input className="field num" style={{ width: 130, textAlign: 'right' }} inputMode="numeric" aria-label={t('Plan of {0} for 30 days', m.name)} placeholder={t('no plan')} defaultValue={PLANS[m.id] ? String(Math.round(toShown(PLANS[m.id]))) : ''}
+                onChange={e => { const n = Number(e.target.value.replace(/[\s,]/g, '')); if (n > 0) PLANS[m.id] = fromShown(n); else delete PLANS[m.id] }} /><span className="muted">{cur()}</span></div>)}</div>
           <div style={{ marginTop: 26 }} data-testid="routing">
             <div className="row between"><div><h3>{t('Chat distribution')}</h3><p className="small muted" style={{ marginTop: 4 }}>{t('A chat nobody owns goes to a manager on its own, so no request waits for someone to pick it up.')}</p></div>
               <button className={'switch' + (ROUTING.on ? ' on' : '')} role="switch" aria-checked={ROUTING.on} aria-label={t('Chat distribution')} onClick={() => setRouting({ on: !ROUTING.on })} /></div>

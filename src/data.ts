@@ -933,3 +933,15 @@ export function mergeInto(keep: Customer, others: Customer[]) {
     keep.tags = [...new Set([...keep.tags, ...o.tags])]
     o.orders = 0; o.spent = 0; o.mergedInto = keep.id }
 }
+
+// Sales plans of the managers. A plan is revenue for 30 days, in dollars; set in Settings (Team), kept while the app is open.
+export const PLANS: Record<string, number> = { m1: 7000, m2: 9500, m3: 8500 }
+export type PlanPeriod = 'day' | 'week' | 'month'
+export const PLAN_DAYS: Record<PlanPeriod, number> = { day: 1, week: 7, month: 30 }
+export interface ManagerResult { id: string; fact: number; plan: number; orders: number; pct: number | null }
+/** What each manager sold in the last day, 7 or 30 days against the plan cut to that period. Cancelled and returned orders do not count, as on the revenue chart. A manager without a plan is listed only when they sold something. */
+export function managerResults(orders: Order[], period: PlanPeriod, plans: Record<string, number> = PLANS, now = NOW): ManagerResult[] {
+  const days = PLAN_DAYS[period], live = orders.filter(o => o.status !== 'cancelled' && o.status !== 'returned' && o.createdAt <= now && now - o.createdAt < days * D)
+  return TEAM.flatMap(m => { const l = live.filter(o => o.managerId === m.id), plan = (plans[m.id] ?? 0) * days / 30, fact = l.reduce((s, o) => s + o.total, 0)
+    return plan || l.length ? [{ id: m.id, fact, plan, orders: l.length, pct: plan ? Math.round(fact / plan * 100) : null }] : [] })
+}

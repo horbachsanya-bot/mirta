@@ -482,3 +482,16 @@ button.kpi-card:hover { border-color: color-mix(in srgb, var(--text) 28%, transp
   .app:not(.collapsed) .side .hide-c, .app:not(.collapsed) .side-search > * + * { animation: side-in .28s var(--ease) both; }
 }
 @keyframes side-in { from { opacity: 0; } }
+
+/* Top bar: the search and the main button have one width in every language, so the language switch and the marks next to it never move under the pointer. */
+@media (min-width: 861px) {
+  .top-search { width: 290px; } .top-search .grow { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+  .top > .btn.primary { min-width: 176px; justify-content: center; }
+}
+
+/* Today: the managers against their plans, next to the chart. */
+.hero-body { display: flex; gap: 20px; align-items: stretch; flex-wrap: wrap; }
+.plan-list { width: 300px; flex: none; display: flex; flex-direction: column; gap: 4px; justify-content: center; }
+.plan-row { display: grid; gap: 5px; padding: 7px 10px; border-radius: 12px; width: 100%; }
+.plan-row:hover { background: var(--hover); } .plan-row.on { background: var(--raised); box-shadow: inset 0 0 0 1px var(--line); }
+@media (max-width: 860px) { .plan-list { width: 100%; } }

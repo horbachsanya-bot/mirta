@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, customer, followUpDue, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
-import { useStore, AreaChart, Channel, StatusBadge, Seg, Thumb } from '../ui'
+import { CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, type PlanPeriod, customer, followUpDue, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
+import { useStore, AreaChart, Avatar, Channel, StatusBadge, Seg, Thumb } from '../ui'
 import { t, tn } from '../i18n'
 import { kfmt, tp } from './Insights'
 
@@ -10,6 +10,8 @@ export default function Dashboard() {
   const [done, setDone] = useState<{ key: string; tone: string; text: string; note: string }[]>([])   // finished actions stay visible, crossed out
   const [range, setRange] = useState<'7' | '30'>('30')
   const [chan, setChan] = useState<ChannelId | null>(null)
+  // the same card shows revenue or the managers against their plans
+  const [view, setView] = useState<'revenue' | 'team'>('revenue'), [per, setPer] = useState<PlanPeriod>('month'), [who, setWho] = useState<string | null>(null)
 
   const live = orders.filter(o => o.status !== 'cancelled' && o.status !== 'returned')
   const today = live.filter(o => NOW - o.createdAt < DAY)
@@ -17,12 +19,15 @@ export default function Dashboard() {
   const sum = (l: typeof orders) => l.reduce((s, o) => s + o.total, 0)
   const pct = (a: number, b: number) => b ? Math.round(((a - b) / b) * 100) : 0
 
-  const days = Number(range)
-  const series = useMemo(() => Array.from({ length: days }, (_, i) => {
-    const from = NOW - (days - i) * DAY
-    return sum(live.filter(o => o.createdAt >= from && o.createdAt < from + DAY && (!chan || o.channel === chan)))
-  }), [orders, days, chan])
-  const labels = Array.from({ length: days }, (_, i) => dayLabel(NOW - (days - 1 - i) * DAY))
+  const days = Number(range), team = view === 'team', cdays = team ? (per === 'month' ? 30 : 7) : days   // a day or a week of a manager is drawn on a 7-day chart
+  const series = useMemo(() => Array.from({ length: cdays }, (_, i) => {
+    const from = NOW - (cdays - i) * DAY
+    return sum(live.filter(o => o.createdAt >= from && o.createdAt < from + DAY && (team ? !who || o.managerId === who : !chan || o.channel === chan)))
+  }), [orders, cdays, chan, team, who])
+  const labels = Array.from({ length: cdays }, (_, i) => dayLabel(NOW - (cdays - 1 - i) * DAY))
+  const results = managerResults(orders, per), mine = results.filter(r => !who || r.id === who)
+  const fact = mine.reduce((s, r) => s + r.fact, 0), plan = mine.reduce((s, r) => s + r.plan, 0)
+  const perText = { day: 'the last 24 hours', week: 'the last 7 days', month: 'the last 30 days' }[per]
 
   const period = live.filter(o => NOW - o.createdAt < days * DAY)
   const byChan = CHANNEL_IDS.map(id => { const l = period.filter(o => o.channel === id); return { id, count: l.length, revenue: sum(l) } }).sort((a, b) => b.count - a.count)
@@ -54,11 +59,25 @@ export default function Dashboard() {
     <div className="pad bento">
       <div className="bento-main">
         <section className="card hero">
-          <div className="card-h between wrap"><div><div className="small muted">{chan ? t('Revenue from {0}, last {1} days', t(CHANNELS[chan].name), days) : t('Revenue, last {0} days', days)}</div>
+          <div className="card-h between wrap">{team
+            ? <div data-testid="team-head"><div className="small muted">{who ? t('{0}: sales against the plan, {1}', TEAM.find(m => m.id === who)!.name, t(perText)) : t('Managers: sales against the plan, {0}', t(perText))}</div>
+              <div className="row gap6 wrap" style={{ marginTop: 4, alignItems: 'baseline' }}><span className="huge num">{money(fact)}</span>{plan > 0 && <span className="muted">{t('of {0}', money(plan))}</span>}{plan > 0 && <span className={'delta ' + (fact >= plan ? 'up' : 'down')}>{Math.round(fact / plan * 100)}%</span>}</div>
+              <div className="small muted" style={{ marginTop: 2 }}>{plan > 0 ? (fact >= plan ? t('The plan is met, {0} above it', money(fact - plan)) : t('{0} left to the plan', money(plan - fact))) : t('No plan is set. Set plans in Settings, Team.')}</div></div>
+            : <div><div className="small muted">{chan ? t('Revenue from {0}, last {1} days', t(CHANNELS[chan].name), days) : t('Revenue, last {0} days', days)}</div>
             <div className="row gap6 wrap" style={{ marginTop: 4, alignItems: 'baseline' }}><span className="huge num">{money(shown)}</span>{sum(prev) > 0 && <Delta v={pct(shown, sum(prev))} />}</div>
-            <div className="small muted" style={{ marginTop: 2 }}>{tp(today.length, '{0} new order today · {1} in {2} days', '{0} new orders today · {1} in {2} days', period.length, days)}{sum(prev) > 0 ? ' · ' + t('change against the {0} days before', days) : ''}</div></div>
-            <div className="row gap6">{chan && <button className="btn sm" onClick={() => setChan(null)}>{t('All channels')}</button>}<Seg value={range} onChange={setRange} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} /></div></div>
-          <div className="card-b" style={{ paddingTop: 8 }}><AreaChart data={series} labels={labels} height={176} fmt={kfmt} mark={series[best] > 0 ? { i: best, text: t('Best day {0}', kfmt(series[best])) } : undefined} /></div>
+            <div className="small muted" style={{ marginTop: 2 }}>{tp(today.length, '{0} new order today · {1} in {2} days', '{0} new orders today · {1} in {2} days', period.length, days)}{sum(prev) > 0 ? ' · ' + t('change against the {0} days before', days) : ''}</div></div>}
+            <div className="row gap6 wrap"><Seg value={view} onChange={setView} options={[{ value: 'revenue', label: t('Revenue') }, { value: 'team', label: t('Managers') }]} />
+              {!team && chan && <button className="btn sm" onClick={() => setChan(null)}>{t('All channels')}</button>}
+              {team ? <Seg value={per} onChange={setPer} options={[{ value: 'day', label: t('Day') }, { value: 'week', label: t('Week') }, { value: 'month', label: t('Month') }]} />
+                : <Seg value={range} onChange={setRange} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} />}</div></div>
+          <div className="card-b hero-body" style={{ paddingTop: 8 }}><div className="grow" style={{ minWidth: 0 }}><AreaChart data={series} labels={labels} height={176} fmt={kfmt} mark={series[best] > 0 ? { i: best, text: t('Best day {0}', kfmt(series[best])) } : undefined} /></div>
+            {team && <div className="plan-list" data-testid="plan-list">{results.map(r => { const m = TEAM.find(x => x.id === r.id)!; return (
+              <button key={r.id} className={'plan-row' + (who === r.id ? ' on' : '')} onClick={() => setWho(who === r.id ? null : r.id)} aria-pressed={who === r.id} title={t('Show on the chart')}>
+                <span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" /><b className="grow ellipsis" style={{ fontWeight: 550, textAlign: 'left' }}>{m.name}</b><span className={'small ' + (r.pct === null ? 'faint' : r.pct >= 100 ? 'ok-text' : 'muted')}>{r.pct === null ? t('no plan') : r.pct + '%'}</span></span>
+                <span className="bar"><i style={{ width: Math.min(r.pct ?? 0, 100) + '%', background: r.pct !== null && r.pct >= 100 ? 'var(--tone-green)' : undefined }} /></span>
+                <span className="row between small muted"><span className="num">{money(r.fact)}{r.plan > 0 && ' ' + t('of {0}', money(r.plan))}</span><span>{r.orders} {tn(r.orders, 'order', 'orders')}</span></span>
+              </button>) })}
+              {results.length === 0 && <span className="small muted">{t('No sales in this period.')}</span>}</div>}</div>
         </section>
 
         <div className="kpi-cards">
