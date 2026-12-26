@@ -126,4 +126,8 @@ Layout switches to the mobile version below 860 px: the sidebar becomes a drawer
 
 ## Languages
 
-The interface is Ukrainian with hryvnias by default; the UA/EN button in the top bar switches to English with dollars. Amounts are stored in dollars and shown at a fixed demo rate (42 ₴), not a live one. Demo buyers, their chats and the automation rules stay in English.
+The interface is Ukrainian with hryvnias by default; the UA/EN button in the top bar switches to English with dollars. Amounts are stored in dollars and shown at a fixed demo rate (42 ₴), not a live one. The demo has five Ukrainian buyers with four chats in Ukrainian; the other buyers and chats, and the automation rules, stay in English.
+
+## Live part: real Telegram chats
+
+Optional. The app stays a demo until you copy `.env.example` to `.env.local` and fill in the address and the publishable key of a Supabase project that has the migration from `supabase/migrations/` and the three functions from `supabase/functions/` (`telegram-webhook` is deployed without JWT verification: it checks Telegram's own secret). Then Settings, Telegram: create the first account (it becomes the owner), paste the bot token from @BotFather. Messages to the bot arrive in Chats marked "live", replies go back to the buyer. Everything else in the app is still demo data.

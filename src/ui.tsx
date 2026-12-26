@@ -1,3 +1,4 @@
+import type { ImportResult } from './importer'
 import { createContext, useContext, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
 import { X, Search, Plus, Globe } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
@@ -15,6 +16,10 @@ export interface Store {
   orders: Order[]; deals: Deal[]; chats: Chat[]
   /** Tags and the team's note changed on a customer card. */
   custEdits: Record<string, { tags?: string[]; note?: string }>; patchCustomer: (id: string, patch: { tags?: string[]; note?: string }) => void
+  /** Merges duplicate cards of one person into `keepId`: their orders, chats, deals, tags and notes move there. */
+  mergeCustomers: (keepId: string, otherIds: string[]) => void
+  /** Adds buyers and orders read from another system's file. Stock and money are not touched. */
+  importData: (r: ImportResult) => void
   templates: Template[]; setTemplates: (fn: (t: Template[]) => Template[]) => void
   /** The chat to show when the Chats screen opens. */
   focusChat: string | null

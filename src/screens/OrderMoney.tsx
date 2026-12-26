@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check } from 'lucide-react'
-import { NOW, PAY, PAY_METHODS, REFUND_REASONS, SELLER, canSendPayLink, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order } from '../data'
+import { NOW, PAY, PAY_METHODS, REFUND_REASONS, SELLER, canSendPayLink, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order, place } from '../data'
 import { Modal, Mark, useStore } from '../ui'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 
@@ -78,7 +78,7 @@ function OrderDoc({ order: o, kind, onClose }: { order: Order; kind: 'invoice' |
           <div><b style={{ fontSize: 16 }}>{SELLER.name}</b><div className="small">{SELLER.address}</div><div className="small">{SELLER.email}</div></div>
           <div style={{ textAlign: 'right' }}><b style={{ fontSize: 16 }}>{inv ? t('Invoice {0}', invoiceNo(o)) : t('Packing slip')}</b><div className="small num">{t('Order #{0}', o.num)}</div><div className="small">{dayLabel(inv ? o.createdAt : NOW)}</div></div></div>
         <div style={{ margin: '16px 0' }}><div className="small">{inv ? t('Bill to') : t('Ship to')}</div><b>{o.delivery?.name ?? c.name}</b>
-          <div className="small">{o.delivery?.address ?? `${c.city}, ${c.country}`}</div><div className="small">{inv ? c.email : `${o.delivery?.phone ?? c.phone}, ${o.carrier}`}</div></div>
+          <div className="small">{o.delivery?.address ?? place(c)}</div><div className="small">{inv ? c.email : `${o.delivery?.phone ?? c.phone}, ${o.carrier}`}</div></div>
         <table className="doc-t"><thead><tr><th>{t('Item')}</th><th>SKU</th><th className="right">{t('Qty')}</th>{inv && <><th className="right">{t('Price')}</th><th className="right">{t('Amount')}</th></>}</tr></thead>
           <tbody>{o.items.map((it, i) => { const p = product(it.productId); return <tr key={i}><td>{t(p.name)}</td><td className="num">{p.sku}</td><td className="num right">{it.qty}</td>
             {inv && <><td className="num right">{money(it.price, 2)}</td><td className="num right">{money(it.qty * it.price, 2)}</td></>}</tr> })}</tbody></table>

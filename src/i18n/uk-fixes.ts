@@ -23,6 +23,7 @@ export const UK: Record<string, string> = {
   'No-shows': 'Неявки',
   'No consent, call instead': 'Немає згоди, зателефонуйте',
   'SKU': 'Артикул',
+  'Send pay link for #{0}': 'Посилання на оплату #{0}',
   'Write again later': 'Нагадати пізніше',
   '{0} refunded': 'Повернено {0}',
   'Print and mark shipped': 'Надрукувати й відправити',

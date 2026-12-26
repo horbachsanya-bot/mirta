@@ -56,7 +56,11 @@ export interface Member { id: string; name: string; role: string; hue: number }
 export interface Product { id: string; name: string; sku: string; category: string; price: number; cost: number; stock: number; reserved: number; sold30: number; hue: number
   /** A product added without a photo cannot be published until one is added. */
   noPhoto?: boolean }
-export interface Customer { id: string; name: string; email: string; phone: string; city: string; country: string; channel: ChannelId; orders: number; spent: number; lastOrder: number; tags: string[]; hue: number }
+export interface Customer { id: string; name: string; email: string; phone: string; city: string; country: string; channel: ChannelId; orders: number; spent: number; lastOrder: number; tags: string[]; hue: number
+  /** Other channels of the same person, added when cards are merged. */
+  also?: ChannelId[]
+  /** This card was merged into another one and is no longer shown. */
+  mergedInto?: string }
 export interface Delivery { name: string; phone: string; address: string }
 export interface OrderItem { productId: string; qty: number; price: number }
 export interface OrderEvent { at: number; text: string; by?: string }
@@ -71,9 +75,11 @@ export interface Order {
 }
 export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string; chatId?: string }
 export interface Message { id: string; from: 'them' | 'us'; text: string; at: number; tr?: string }
-export type Lang = 'en' | 'de' | 'es' | 'fr' | 'pt'
-export const LANGS: Record<Lang, string> = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', pt: 'Português' }
+export type Lang = 'en' | 'de' | 'es' | 'fr' | 'pt' | 'uk'
+export const LANGS: Record<Lang, string> = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', pt: 'Português', uk: 'Українська' }
 export interface Chat { id: string; customerId: string; channel: ChannelId; unread: number; messages: Message[]; orderId?: string; lang: Lang
+  /** A real chat from a connected channel (kept in the database), not demo data. */
+  live?: boolean
   /** Who answers this chat; nobody yet when missing. */
   managerId?: string
   /** A pipeline stage id, 'lost' or 'none' (not a sale: returns, delivery questions). */
@@ -183,6 +189,23 @@ ORDERS.forEach((o, i) => { o.num = 48210 - i })
 const NEW_MIX = Object.entries({ telegram: 9, olx: 8, horoshop: 8, viber: 7, tiktok: 5, epicentr: 5, facebook: 4, kasta: 4, whatsapp: 3, allo: 3 }).flatMap(([c, n]) => Array<ChannelId>(n).fill(c as ChannelId))
 ORDERS.filter((_, i) => i >= 10 && i % 4 === 2).slice(0, NEW_MIX.length).forEach((o, k) => { o.channel = NEW_MIX[(k * 11) % NEW_MIX.length]; o.events[0].text = `Order received from ${CHANNELS[o.channel].name}` })
 ORDERS.forEach((o, i) => { if (i >= 10 && i % 6 === 4) o.carrier = 'Ukrposhta' })   // added after the generators, like the channels above
+// Ukrainian buyers, added after the generators so the seed is untouched: a few generated orders with Ukrainian carriers become theirs.
+;([['Олена Шевченко', 'olena.shevchenko', 'Київ', 'instagram', ['Repeat'], 210], ['Тарас Мельник', 'taras.melnyk', 'Львів', 'telegram', [], 28], ['Ірина Коваль', 'iryna.koval', 'Одеса', 'viber', [], 320],
+  ['Андрій Бондаренко', 'andrii.bondarenko', 'Дніпро', 'instagram', ['Wholesale'], 140], ['Марія Ткачук', 'mariia.tkachuk', 'Харків', 'tiktok', [], 265]] as [string, string, string, ChannelId, string[], number][])
+  .forEach(([name, mail, city, channel, tags, hue], i) => CUSTOMERS.push({ id: 'ua' + (i + 1), name, email: mail + '@mail.example', phone: `+380 ${[67, 50, 93, 63, 98][i]} ${310 + i * 97} ${20 + i * 13} ${41 + i * 9}`, city, country: 'UA', channel, orders: 0, spent: 0, lastOrder: 0, tags, hue }))
+{
+  const busy = new Set([CUSTOMERS[0].id, ...Array.from({ length: 10 }, (_, i) => CUSTOMERS[i * 3 + 1].id)])   // buyers whose chats are generated below keep their orders
+  const free = ORDERS.filter((o, i) => i >= 12 && (o.carrier === 'Nova Poshta' || o.carrier === 'Ukrposhta') && !busy.has(o.customerId))
+  const sent = free.find(o => o.status === 'shipped' && o.tracking)
+  ;[...(sent ? [sent] : []), ...free.filter(o => o !== sent)].slice(0, 7).forEach((o, k) => { o.customerId = ['ua3', 'ua1', 'ua1', 'ua5', 'ua4', 'ua5', 'ua1'][k] })
+}
+// Namesakes got one email from the generator; they are different people, so the later one gets a number.
+{ const seen = new Set<string>(); for (const c of CUSTOMERS) { let n = 2, e = c.email; while (seen.has(e)) e = c.email.replace('@', n++ + '@'); seen.add(c.email = e) } }
+// The same three people under a second card on another channel, for the duplicates demo: each second card takes one order of the first.
+;([['d1', 'c13', 'Hana L.', 'instagram', '0041 628 28 090', ''], ['d2', 'c21', 'L. Marchetti', 'etsy', '', 'Lukas.Marchetti@mail.example'], ['d3', 'ua1', 'Olena Shevchenko', 'telegram', '380673102041', '']] as [string, string, string, ChannelId, string, string][])
+  .forEach(([id, of, name, channel, phone, email]) => { const c = CUSTOMERS.find(x => x.id === of)!
+    CUSTOMERS.push({ ...c, id, name, channel, phone, email, tags: [], orders: 0, spent: 0, lastOrder: 0 })
+    const o = ORDERS.filter(x => x.customerId === of)[1]; if (o) o.customerId = id })
 for (const o of ORDERS) {
   const c = CUSTOMERS.find(c => c.id === o.customerId)!
   c.orders++; if (o.status !== 'cancelled' && o.status !== 'returned') c.spent += o.total; c.lastOrder = Math.max(c.lastOrder, o.createdAt)
@@ -240,6 +263,24 @@ CHATS.unshift({ id: 'ch0', customerId: CUSTOMERS[0].id, channel: 'instagram', un
   { id: 'c0b', from: 'us', at: NOW - 6 * 60e3, text: 'Hi! Yes, 38 in stock. With InPost it arrives by 27 Dec, well before New Year.' },
   { id: 'c0c', from: 'them', at: NOW - 2 * 60e3, text: 'Great, I’ll take 2. Deliver to InPost locker WAW123M, Warsaw' },
 ] })
+// Ukrainian chats: the English line next to each message is what the rules read (order draft, reply suggestion).
+{
+  const M = 60e3, ua = (id: string, cust: string, channel: ChannelId, more: Partial<Chat>, lines: [string, 'them' | 'us', number, string?][]): Chat =>
+    ({ id, customerId: cust, channel, unread: lines[lines.length - 1][1] === 'them' ? 1 : 0, lang: 'uk', stage: 'new', ...more, messages: lines.map(([text, from, ago, tr], j) => ({ id: id + 'm' + j, from, text, tr, at: NOW - ago * M })) })
+  CHATS.push(
+    ua('ua1', 'ua1', 'instagram', { managerId: 'm1', stage: 'talk' }, [
+      ['Добрий день! Вовняний плед моховий ще є?', 'them', 14, 'Hello! Is the wool throw in moss still available?'],
+      ['Добрий день, Олено! Так, є в наявності. Новою поштою буде у вас за три дні.', 'us', 11, 'Hello, Olena! Yes, it is in stock. With Nova Poshta it arrives in three days.'],
+      ['Чудово, беру один. Доставка: Нова пошта, відділення 12, Київ', 'them', 5, 'Great, I’ll take one. Deliver to Nova Poshta branch 12, Kyiv'],
+    ]),
+    ua('ua2', 'ua2', 'telegram', {}, [['Вітаю! Керамічне горнятко 350 мл є в наявності?', 'them', 26, 'Hello! Is the stoneware mug 350 ml in stock?']]),
+    ua('ua3', 'ua3', 'viber', { managerId: 'm5', stage: 'none', orderId: ORDERS.find(o => o.customerId === 'ua3')?.id }, [['Доброго дня. Де моя посилка? Замовляла ще минулого тижня', 'them', 190, 'Good afternoon. Where is my parcel? I placed it last week']]),
+    ua('ua4', 'ua4', 'instagram', { managerId: 'm3', stage: 'offer', followUpAt: NOW - 3 * H }, [
+      ['Доброго дня! Чи є у вас оптові ціни на свічки?', 'them', 1620, 'Good afternoon! Do you have wholesale prices for candles?'],
+      ['Доброго дня, Андрію! Так, від 20 штук знижка 15%. Надіслати прайс?', 'us', 1600, 'Good afternoon, Andrii! Yes, 15% off from 20 pieces. Shall I send the price list?'],
+    ]),
+  )
+}
 
 const expCats: [string, number, number][] = [['Carrier fees', 120, 480], ['Packaging', 60, 260], ['Ads', 150, 700], ['Marketplace fees', 90, 380], ['Supplier payment', 600, 2400], ['Subscriptions', 20, 90]]
 export const TXNS: Txn[] = [
@@ -256,6 +297,8 @@ TXNS.forEach((t, i) => { if (t.kind === 'income' && t.method === 'Card' && i % 2
 export { money }
 export const byId = <T extends { id: string }>(list: T[], id: string) => list.find(x => x.id === id)!
 export const customer = (id: string) => byId(CUSTOMERS, id)
+/** City and country without a stray comma: imported buyers may have neither. */
+export const place = (c: Customer) => [c.city, c.country].filter(Boolean).join(', ')
 export const product = (id: string) => byId(PRODUCTS, id)
 export const member = (id: string) => byId(TEAM, id)
 export const initials = (name: string) => name.split(' ').map(w => w[0]).slice(0, 2).join('')
@@ -331,7 +374,8 @@ export function draftFromChat(chat: Chat): Draft | null {
   const place = PLACES.find(pl => all.includes(pl))
   const address = all.match(/deliver(?:y)? to ([^.!?\n]+)/i)?.[1].trim()
   const carrier = Object.keys(CARRIERS).find(c => (address ?? '').includes(c)) ?? 'DPD'
-  return { items: found.slice(0, 2).map(p => ({ productId: p.id, qty, price: p.price })), place, address, carrier }
+  const own = chat.lang === 'uk' ? chat.messages.filter(m => m.from === 'them').map(m => m.text).join(' \n ').match(/доставка:\s*([^.!?\n]+)/i)?.[1].trim() : undefined   // the address as the buyer wrote it
+  return { items: found.slice(0, 2).map(p => ({ productId: p.id, qty, price: p.price })), place, address: own ?? address, carrier }
 }
 
 type ReplyKind = 'tracking' | 'preparing' | 'stock' | 'generic'
@@ -342,6 +386,7 @@ const REPLIES: Record<ReplyKind, Record<Lang, (a: string, b: string, c: string) 
     es: (n, c, t) => `Su pedido #${n} está con ${c}. Número de seguimiento: ${t}. Estoy revisando los detalles de la entrega con ellos.`,
     fr: (n, c, t) => `Votre commande #${n} est chez ${c}. Numéro de suivi : ${t}. Je vérifie les détails de livraison avec eux.`,
     pt: (n, c, t) => `O seu pedido #${n} está com a ${c}. Número de rastreio: ${t}. Estou a verificar os detalhes da entrega com eles.`,
+    uk: (n, c, t) => `Ваше замовлення #${n} у перевізника ${c}. Номер відстеження: ${t}. Зараз уточнюю в них деталі доставки.`,
   },
   preparing: {
     en: n => `Your order #${n} is being prepared and will ship soon. I’ll send the tracking number as soon as it leaves.`,
@@ -349,6 +394,7 @@ const REPLIES: Record<ReplyKind, Record<Lang, (a: string, b: string, c: string) 
     es: n => `Su pedido #${n} se está preparando y saldrá pronto. Le enviaré el número de seguimiento en cuanto salga.`,
     fr: n => `Votre commande #${n} est en préparation et partira bientôt. Je vous envoie le numéro de suivi dès son départ.`,
     pt: n => `O seu pedido #${n} está a ser preparado e será enviado em breve. Envio o número de rastreio assim que sair.`,
+    uk: n => `Ваше замовлення #${n} готуємо, скоро відправимо. Номер відстеження надішлю, щойно посилка поїде.`,
   },
   stock: {
     en: (name, k) => `Yes, ${name} is in stock, ${k} left. Shall I reserve one for you?`,
@@ -356,6 +402,7 @@ const REPLIES: Record<ReplyKind, Record<Lang, (a: string, b: string, c: string) 
     es: (name, k) => `Sí, ${name} está disponible, quedan ${k}. ¿Le reservo uno?`,
     fr: (name, k) => `Oui, ${name} est en stock, il en reste ${k}. Souhaitez-vous que j’en réserve un ?`,
     pt: (name, k) => `Sim, ${name} está disponível, restam ${k}. Quer que reserve um?`,
+    uk: (name, k) => `Так, «${t_(name)}» є в наявності, залишилось ${k} шт. Відкласти для вас?`,
   },
   generic: {
     en: () => 'Thanks for your message! I’m checking and will reply in a few minutes.',
@@ -363,6 +410,7 @@ const REPLIES: Record<ReplyKind, Record<Lang, (a: string, b: string, c: string) 
     es: () => '¡Gracias por su mensaje! Lo reviso y le respondo en unos minutos.',
     fr: () => 'Merci pour votre message ! Je vérifie et je vous réponds dans quelques minutes.',
     pt: () => 'Obrigado pela sua mensagem! Vou verificar e respondo em poucos minutos.',
+    uk: () => 'Дякую за повідомлення! Перевіряю й відповім за кілька хвилин.',
   },
 }
 export interface Suggestion { text: string; english: string; why: string }
@@ -372,7 +420,7 @@ export function suggestReply(chat: Chat, orders: Order[]): Suggestion | null {
   if (last.from !== 'them') return null
   const text = (last.tr ?? last.text).toLowerCase()
   const order = orders.find(o => o.customerId === chat.customerId && o.status !== 'cancelled')
-  const make = (kind: ReplyKind, why: string, a = '', b = '', c = ''): Suggestion => ({ text: REPLIES[kind][chat.lang](a, b, c), english: REPLIES[kind].en(a, b, c), why })
+  const make = (kind: ReplyKind, why: string, a = '', b = '', c = ''): Suggestion => ({ text: forBuyer(() => REPLIES[kind][chat.lang](a, b, c), chat.lang), english: REPLIES[kind].en(a, b, c), why })
   if (order && /(parcel|package|delivered|where|urgent|tracking|shipped|gift)/.test(text))
     return order.tracking ? make('tracking', `Uses order #${order.num}: carrier and tracking number`, String(order.num), order.carrier, order.tracking)
       : make('preparing', `Uses order #${order.num}: not shipped yet`, String(order.num))
@@ -398,24 +446,27 @@ export const daysLeft = (p: Product) => Math.round(Math.max(p.stock - p.reserved
 export interface ParsedRule { when: string[]; then: string[]; test: (o: Order) => boolean }
 export function parseRule(text: string): ParsedRule | null {
   const t = text.toLowerCase(); const when: string[] = [], then: string[] = []; const tests: ((o: Order) => boolean)[] = []
-  const ch = CHANNEL_IDS.filter(id => t.includes(CHANNELS[id].name.toLowerCase()) || (id === 'site' && /website|site/.test(t)))
+  const ch = CHANNEL_IDS.filter(id => t.includes(CHANNELS[id].name.toLowerCase()) || (id === 'site' && /website|site|сайт/.test(t)))
   if (ch.length) { when.push('order from ' + ch.map(c => CHANNELS[c].name).join(' or ')); tests.push(o => ch.includes(o.channel)) }
-  if (/not paid|unpaid|awaiting payment|isn’t paid|isn't paid/.test(t)) { when.push('not paid yet'); tests.push(o => o.pay === 'unpaid') }
-  else if (/cash on delivery|\bcod\b/.test(t)) { when.push('cash on delivery'); tests.push(o => o.pay === 'cod') }
-  else if (/paid|payment (comes|arrives|received)/.test(t)) { when.push('paid'); tests.push(o => o.pay === 'paid') }
-  const amount = t.match(/(?:over|above|more than|from)\s*\$?\s*(\d+)/)
-  if (amount) { when.push('total over $' + amount[1]); tests.push(o => o.total > Number(amount[1])) }
-  const under = t.match(/(?:under|below|less than)\s*\$?\s*(\d+)/)
-  if (under) { when.push('total under $' + under[1]); tests.push(o => o.total < Number(under[1])) }
-  if (/returned|return/.test(t)) { when.push('returned'); tests.push(o => o.status === 'returned') }
-  if (/delivered/.test(t) && !/not delivered/.test(t)) { when.push('delivered'); tests.push(o => o.status === 'delivered') }
-  if (/\d+\s*(items|pcs|pieces) or more|more than \d+ (items|pcs|pieces)/.test(t)) { const n = Number(t.match(/(\d+)\s*(?:items|pcs|pieces)/)![1]); when.push(n + ' pieces or more'); tests.push(o => o.items.reduce((s, i) => s + i.qty, 0) >= n) }
-  const st = STATUS_IDS.find(id => new RegExp('(?:move|set|change|mark)[^.,;]*\\b' + STATUSES[id].label.toLowerCase()).test(t))
+  // Ukrainian wording is read next to the English one; an amount without $ is in the currency of the interface
+  const usd = (n: string, sign: string) => sign ? Number(n) : +fromShown(Number(n)).toFixed(4)
+  if (/not paid|unpaid|awaiting payment|isn’t paid|isn't paid|не оплачен|неоплачен|не сплачен|очікує оплати/.test(t)) { when.push('not paid yet'); tests.push(o => o.pay === 'unpaid') }
+  else if (/cash on delivery|\bcod\b|післяплат|накладен/.test(t)) { when.push('cash on delivery'); tests.push(o => o.pay === 'cod') }
+  else if (/paid|payment (comes|arrives|received)|оплачен|сплачен|оплата надходить/.test(t)) { when.push('paid'); tests.push(o => o.pay === 'paid') }
+  const amount = t.match(/(?:over|above|more than|from|понад|більше ніж|більше|від)\s*(\$?)\s*(\d+)(?!\s*(?:шт|товар))/)
+  if (amount) { const n = usd(amount[2], amount[1]); when.push('total over $' + n); tests.push(o => o.total > n) }
+  const under = t.match(/(?:under|below|less than|менше ніж|менше|до)\s*(\$?)\s*(\d+)/)
+  if (under) { const n = usd(under[2], under[1]); when.push('total under $' + n); tests.push(o => o.total < n) }
+  if (/returned|return|повернен|повернут/.test(t)) { when.push('returned'); tests.push(o => o.status === 'returned') }
+  if (/delivered|доставлен/.test(t) && !/not delivered|не доставлен/.test(t)) { when.push('delivered'); tests.push(o => o.status === 'delivered') }
+  if (/\d+\s*(items|pcs|pieces) or more|more than \d+ (items|pcs|pieces)|\d+\s*(шт\.?|штук|товарів|товари)\s*(і|або|чи) більше/.test(t)) { const n = Number(t.match(/(\d+)\s*(?:items|pcs|pieces|шт|товар)/)![1]); when.push(n + ' pieces or more'); tests.push(o => o.items.reduce((s, i) => s + i.qty, 0) >= n) }
+  const st = STATUS_IDS.find(id => new RegExp('(?:move|set|change|mark)[^.,;]*\\b' + STATUSES[id].label.toLowerCase()).test(t)
+    || new RegExp('(?:перевести|перемістити|перенести|змінити|позначити|поставити)[^.,;]*' + forBuyer(() => t_(STATUSES[id].label), 'uk').toLowerCase()).test(t))
   if (st) then.push('move to ' + STATUSES[st].label)
-  if (/message|write|text|send|ask|thank|remind/.test(t)) then.push('message the customer')
-  if (/notify|tell|alert|warehouse|owner|manager/.test(t)) then.push('notify the team')
-  if (/tag|label|vip/.test(t)) then.push('add a tag')
-  if (/assign/.test(t)) then.push('assign a manager')
+  if (/message|write|text|send|ask|thank|remind|напис|надісл|нагада|подяку|запита|повідом[а-яіїє]* (?:покупц|клієнт)/.test(t)) then.push('message the customer')
+  if (/notify|tell|alert|warehouse|owner|manager|сповіст|склад|власник|менеджер|команд/.test(t)) then.push('notify the team')
+  if (/tag|label|vip|мітк/.test(t)) then.push('add a tag')
+  if (/assign|признач/.test(t)) then.push('assign a manager')
   if (!tests.length) return null
   if (!then.length) then.push('notify the team')
   return { when, then, test: o => tests.every(f => f(o)) }
@@ -435,6 +486,7 @@ export const SHIPPED_TEXT: Record<Lang, (n: string, c: string, t: string, d: str
   es: (n, c, t, d) => `Su pedido #${n} va en camino con ${c}. Número de seguimiento: ${t}. Entrega prevista: ${d}.`,
   fr: (n, c, t, d) => `Votre commande #${n} est en route avec ${c}. Numéro de suivi : ${t}. Livraison prévue : ${d}.`,
   pt: (n, c, t, d) => `O seu pedido #${n} está a caminho com a ${c}. Número de rastreio: ${t}. Entrega prevista: ${d}.`,
+  uk: (n, c, t, d) => `Ваше замовлення #${n} уже в дорозі, перевізник ${c}. Номер відстеження: ${t}. Очікувана доставка: ${d.replace(/\.$/, '')}.`,
 }
 
 CHATS.find(c => c.id === 'ch9')!.notes = [{ id: 'n1', at: NOW - 6 * H, by: 'm3', after: 2, text: 'Buys calendars for her studio every December. Offer the set of 10 if she writes back.' }]
@@ -494,7 +546,7 @@ export const TEMPLATES: Template[] = [
 export function fillTemplate(text: string, c: Chat, orders: Order[] = ORDERS) {
   const o = orders.filter(x => x.customerId === c.customerId).sort((a, b) => b.createdAt - a.createdAt)[0]
   const pid = o?.items[0]?.productId ?? draftFromChat(c)?.items[0]?.productId
-  const known: Record<string, string | undefined> = { name: customer(c.customerId).name.split(' ')[0], order: o && '#' + o.num, total: o && forBuyer(() => money(o.total, 2)), tracking: o?.tracking || undefined, product: pid && product(pid).name }
+  const known: Record<string, string | undefined> = { name: customer(c.customerId).name.split(' ')[0], order: o && '#' + o.num, total: o && forBuyer(() => money(o.total, 2), c.lang), tracking: o?.tracking || undefined, product: pid && forBuyer(() => t_(product(pid).name), c.lang) }
   return text.replace(/\{(\w+)\}/g, (m, k: string) => known[k] ?? m)
 }
 
@@ -534,6 +586,7 @@ const NUDGE: Record<Lang, (name: string) => string> = {
   es: n => `¡Hola ${n}! Solo quería saber si puedo ayudarle con algo más antes de decidirse.`,
   fr: n => `Bonjour ${n} ! Je reviens vers vous : puis-je encore vous aider dans votre choix ?`,
   pt: n => `Olá ${n}! Só queria saber se posso ajudar em mais alguma coisa antes de decidir.`,
+  uk: n => `Добрий день, ${n}! Хотіла уточнити: можу ще чимось допомогти з вибором?`,
 }
 export function followUpReply(c: Chat): Suggestion {
   const n = customer(c.customerId).name.split(' ')[0]
@@ -543,7 +596,7 @@ export function followUpReply(c: Chat): Suggestion {
 export function chatDeal(c: Chat, orders: Order[]): Deal | null {
   if (!STAGES.some(s => s.id === c.stage)) return null
   const order = orders.find(o => o.id === c.saleOrderId), draft = order ? null : draftFromChat(c)
-  const first = c.messages.find(m => m.from === 'them') ?? c.messages[0], ask = first.tr ?? first.text
+  const first = c.messages.find(m => m.from === 'them') ?? c.messages[0], ask = getLocale() === c.lang ? first.text : first.tr ?? first.text
   return {
     id: c.id, chatId: c.id, customerId: c.customerId, channel: c.channel, stage: c.stage, managerId: c.managerId ?? '', createdAt: c.messages[0].at,
     title: order ? `Order #${order.num}` : draft ? draft.items.map(i => `${product(i.productId).name} × ${i.qty}`).join(', ') : ask.length > 44 ? ask.slice(0, 42) + '…' : ask,
@@ -616,6 +669,7 @@ export const PAY_LINK_TEXT: Record<Lang, (n: number, total: string, url: string)
   es: (n, t, u) => `Aquí tiene el enlace para pagar el pedido #${n}, ${t}: ${u}`,
   fr: (n, t, u) => `Voici le lien pour payer la commande #${n}, ${t} : ${u}`,
   pt: (n, t, u) => `Aqui está o link para pagar o pedido #${n}, ${t}: ${u}`,
+  uk: (n, t, u) => `Ось посилання для оплати замовлення #${n}, ${t}: ${u}`,
 }
 export const PAID_TEXT: Record<Lang, (n: number) => string> = {
   en: n => `Thank you! We received the payment for order #${n} and are getting it ready.`,
@@ -623,6 +677,7 @@ export const PAID_TEXT: Record<Lang, (n: number) => string> = {
   es: n => `¡Gracias! Hemos recibido el pago del pedido #${n} y ya lo estamos preparando.`,
   fr: n => `Merci ! Nous avons reçu le paiement de la commande #${n} et nous la préparons.`,
   pt: n => `Obrigado! Recebemos o pagamento do pedido #${n} e já o estamos a preparar.`,
+  uk: n => `Дякуємо! Оплату замовлення #${n} отримали, уже готуємо його до відправлення.`,
 }
 export const INVOICE_TEXT: Record<Lang, (n: number, url: string) => string> = {
   en: (n, u) => `Here is the invoice for order #${n}: ${u}`,
@@ -630,6 +685,7 @@ export const INVOICE_TEXT: Record<Lang, (n: number, url: string) => string> = {
   es: (n, u) => `Aquí tiene la factura del pedido #${n}: ${u}`,
   fr: (n, u) => `Voici la facture de la commande #${n} : ${u}`,
   pt: (n, u) => `Aqui está a fatura do pedido #${n}: ${u}`,
+  uk: (n, u) => `Ось рахунок до замовлення #${n}: ${u}`,
 }
 export type PayLinkState = 'none' | 'sent' | 'opened' | 'paid'
 export const payLinkState = (o: Order): PayLinkState => !o.payLink ? 'none' : o.payLink.paidAt ? 'paid' : o.payLink.openedAt ? 'opened' : 'sent'
@@ -638,6 +694,14 @@ export const canSendPayLink = (o: Order) => o.pay === 'unpaid' && o.status !== '
 /** A paid new order is confirmed without a click. */
 export const paidPatch = (o: Order): Partial<Order> => ({ pay: 'paid', status: o.status === 'new' ? 'confirmed' : o.status })
 
+export const REFUND_TEXT: Record<Lang, (n: number, sum: string) => string> = {
+  en: (n, sum) => `We have refunded ${sum} for order #${n}. The money usually arrives within a few days.`,
+  de: (n, sum) => `Wir haben ${sum} für Bestellung #${n} erstattet. Das Geld kommt in der Regel innerhalb weniger Tage an.`,
+  es: (n, sum) => `Hemos reembolsado ${sum} del pedido #${n}. El dinero suele llegar en unos días.`,
+  fr: (n, sum) => `Nous avons remboursé ${sum} pour la commande #${n}. L’argent arrive généralement sous quelques jours.`,
+  pt: (n, sum) => `Reembolsámos ${sum} da encomenda #${n}. O dinheiro costuma chegar em poucos dias.`,
+  uk: (n, sum) => `Ми повернули ${sum} за замовлення #${n}. Гроші зазвичай надходять протягом кількох днів.`,
+}
 export const REFUND_REASONS = ['Item returned', 'Arrived damaged', 'Wrong item sent', 'Order cancelled', 'Goodwill']
 // Refunds are counted in the smallest coin of the shown currency (a cent, or a kopiyka in the Ukrainian interface), so 1000 ₴ stays 1000 ₴.
 const cents = (n: number) => Math.round(toShown(n) * 100), back = (c: number) => fromShown(c / 100)
@@ -749,3 +813,123 @@ export const TAG_PRESETS: { name: string; tone: string }[] = [
   { name: 'Reseller', tone: 'blue' }, { name: 'Blogger', tone: 'violet' }, { name: 'Gift buyer', tone: 'teal' }, { name: 'Discount hunter', tone: 'amber' },
   { name: 'Slow payer', tone: 'amber' }, { name: 'Often returns', tone: 'red' }, { name: 'Problem', tone: 'red' }, { name: 'Do not message', tone: 'gray' },
 ]
+
+// --- Connections: what each service asks for before it can be linked. Demo: nothing is sent anywhere.
+// `via` is a sign-in on the service's side, `fields` are keys the seller copies from the service's cabinet. Re-check each against the service's current docs before a real integration.
+export interface Connect { via?: string; fields?: string[]; need: string; gives: string }
+const key = (need: string, gives: string, ...fields: string[]): Connect => ({ fields, need, gives })
+const LABELS = 'Labels, tracking numbers and delivery statuses', PAYS = 'Pay links and payment statuses in the order', SHOP = 'Orders, stock and prices', TALK = 'Chats in the shared inbox'
+export const CONNECT: Record<string, Connect> = {
+  instagram: { via: 'Meta', need: 'A professional Instagram account linked to a Facebook Page', gives: 'Direct messages and comments in the shared inbox' },
+  facebook: { via: 'Meta', need: 'A Facebook Page you manage', gives: 'Messenger chats in the shared inbox' },
+  whatsapp: { via: 'Meta', need: 'A WhatsApp Business Platform account and a number that is not used in the WhatsApp app', gives: 'Chats in the shared inbox; after 24 hours only approved templates can be sent' },
+  telegram: key('A bot created in @BotFather', 'Chats with the bot in the shared inbox', 'Bot token'),
+  viber: key('A Viber bot from the Viber admin panel', TALK, 'Bot token'),
+  tiktok: { via: 'TikTok', need: 'A TikTok business account', gives: 'Messages and leads in the shared inbox' },
+  amazon: { via: 'Amazon', need: 'A Seller Central account', gives: SHOP }, etsy: { via: 'Etsy', need: 'An Etsy shop', gives: SHOP }, ebay: { via: 'eBay', need: 'An eBay seller account', gives: SHOP },
+  shopify: { via: 'Shopify', fields: ['Store address'], need: 'Owner or staff access to the Shopify store', gives: SHOP },
+  prom: key('An API token from the Prom cabinet', SHOP, 'API token'), rozetka: key('API access from the Rozetka seller cabinet', SHOP, 'API login', 'API key'),
+  olx: { via: 'OLX', need: 'An OLX business account', gives: 'Orders and listings' },
+  epicentr: key('API access from the seller cabinet', SHOP, 'API key'), kasta: key('API access from the seller cabinet', SHOP, 'API key'), allo: key('API access from the seller cabinet', SHOP, 'API key'),
+  horoshop: key('API access switched on in the Horoshop admin panel', SHOP, 'Store address', 'API login', 'API password'),
+  site: key('Access to the code of your website or its form builder', 'Orders and requests from your website forms', 'Website address'),
+  'Nova Poshta': key('An API key from the Nova Poshta business cabinet', LABELS, 'API key'), Ukrposhta: key('API tokens from your Ukrposhta contract', LABELS, 'Bearer token', 'Counterparty token'),
+  Meest: key('API access from your Meest contract', LABELS, 'API login', 'API password'),
+  InPost: key('A business account with API access', LABELS, 'Account number', 'API key'), DPD: key('A business account with API access', LABELS, 'Account number', 'API key'), DHL: key('A business account with API access', LABELS, 'Account number', 'API key'),
+  UPS: key('A business account with API access', LABELS, 'Account number', 'API key'), FedEx: key('A business account with API access', LABELS, 'Account number', 'API key'),
+  Stripe: { via: 'Stripe', need: 'A Stripe account', gives: PAYS }, PayPal: { via: 'PayPal', need: 'A PayPal business account', gives: PAYS },
+  monobank: key('Online acquiring from monobank', PAYS, 'Acquiring token'), PrivatBank: key('Online acquiring from PrivatBank', PAYS, 'Merchant ID', 'Merchant password'),
+  LiqPay: key('A LiqPay merchant account', PAYS, 'Public key', 'Private key'), WayForPay: key('A WayForPay merchant account', PAYS, 'Merchant account', 'Secret key'),
+  NovaPay: key('A NovaPay contract for cash on delivery', 'Cash on delivery payouts matched to orders', 'Merchant ID', 'API key'),
+}
+
+// --- Ready-made automations: [group, when, then, on at start]. Demo: the switches run nothing.
+export const AUTOMATIONS: [string, string, string, boolean][] = [
+  ['Orders', 'When an order is paid', 'move it to Confirmed and notify the warehouse', true],
+  ['Orders', 'When an order comes from a marketplace', 'reserve the stock and confirm it', true],
+  ['Orders', 'When a new order waits 2 hours', 'remind its manager', false],
+  ['Orders', 'When an order is cancelled', 'return the goods to stock', true],
+  ['Orders', 'When an order is created from a chat', 'send the buyer a confirmation with the total', true],
+  ['Payments', 'When a pay link is not paid in 24 hours', 'remind the buyer in the chat', true],
+  ['Payments', 'When a payment arrives by the pay link', 'mark the order paid and send the receipt', true],
+  ['Payments', 'When a cash on delivery parcel is collected', 'mark the order paid', false],
+  ['Payments', 'When a refund is made', 'message the buyer with the amount', false],
+  ['Delivery', 'When a parcel ships', 'send the tracking link to the customer', true],
+  ['Delivery', 'When a parcel arrives at the branch', 'tell the buyer where to collect it', true],
+  ['Delivery', 'When a parcel waits at the branch for 3 days', 'remind the buyer', true],
+  ['Delivery', 'When a parcel is not collected in 5 days', 'warn the manager about a return', false],
+  ['Delivery', 'When an order is delivered', 'ask for a review after 3 days', false],
+  ['Chats', 'When a chat waits 15 minutes', 'assign it to whoever is online', false],
+  ['Chats', 'When a buyer writes outside working hours', 'answer with the working hours', true],
+  ['Chats', 'When a new buyer writes for the first time', 'send a greeting', false],
+  ['Chats', 'When a buyer is silent for a day after an offer', 'remind the manager to write again', true],
+  ['Chats', 'When the 24-hour reply window is closing', 'warn the chat owner', false],
+  ['Stock', 'When stock falls below 8', 'create a restock task for the owner', true],
+  ['Stock', 'When a product runs out', 'pause its listings on marketplaces', true],
+  ['Stock', 'When a product is back in stock', 'message the buyers who asked for it', false],
+  ['Customers', 'When a buyer places a third order', 'add the Repeat tag', true],
+  ['Customers', 'When a buyer has not ordered for 60 days', 'add them to the win-back list', false],
+  ['Customers', 'When a buyer returns an order', 'add a note to the buyer card', false],
+]
+
+// ---------------------------------------------------------------------------
+// Second wave: restock forecast, buyer risk, packing by scanning. Rules over the same demo data.
+
+export type RestockLevel = 'out' | 'now' | 'soon' | 'ok'
+export interface Restock { free: number; perDay: number; days: number; order: number; cost: number; level: RestockLevel }
+/** How long the free stock lasts at the pace of the last 30 days, and how much to order so it covers the supplier's lead time plus `cover` days. */
+export function restock(p: Product, lead = 14, cover = 30): Restock {
+  const free = Math.max(p.stock - p.reserved, 0), perDay = p.sold30 / 30
+  const days = perDay > 0 ? Math.floor(free / perDay) : Infinity
+  const level: RestockLevel = perDay === 0 ? 'ok' : free === 0 ? 'out' : days <= lead ? 'now' : days <= lead + 7 ? 'soon' : 'ok'
+  const order = level === 'ok' ? 0 : Math.max(Math.ceil(perDay * (lead + cover) - free), 0)
+  return { free, perDay, days, order, cost: order * p.cost, level }
+}
+export const restockList = (products: Product[], lead = 14, cover = 30) =>
+  products.map(p => ({ p, r: restock(p, lead, cover) })).filter(x => x.r.level !== 'ok').sort((a, b) => a.r.days - b.r.days || b.r.cost - a.r.cost)
+
+export type RiskLevel = 'ok' | 'watch' | 'high'
+/** Orders the buyer cancelled or sent back, against all their orders. Two or more and at least 30% is high; one of few is worth a call first. */
+export function buyerRisk(id: string, orders: Order[]): { level: RiskLevel; bad: number; all: number } {
+  const mine = orders.filter(o => o.customerId === id), bad = mine.filter(o => o.status === 'returned' || o.status === 'cancelled').length
+  const share = mine.length ? bad / mine.length : 0
+  return { level: bad >= 2 && share >= .3 ? 'high' : bad >= 1 && share >= .3 ? 'watch' : 'ok', bad, all: mine.length }
+}
+export const RISK: Record<Exclude<RiskLevel, 'ok'>, { label: string; tone: string; advice: string }> = {
+  high: { label: 'High risk', tone: 'red', advice: 'Ask for prepayment before you ship.' },
+  watch: { label: 'Check first', tone: 'amber', advice: 'Confirm the order by phone or in the chat before you ship.' },
+}
+
+/** One scan while packing: the code is a product's SKU; a line is done when its count reaches the ordered quantity. */
+export function scanPack(items: OrderItem[], counts: number[], code: string): { counts: number[]; error?: 'unknown' | 'full' } {
+  const sku = code.trim().toLowerCase(); if (!sku) return { counts }
+  const lines = items.map((it, i) => ({ it, i })).filter(x => product(x.it.productId).sku.toLowerCase() === sku)
+  if (!lines.length) return { counts, error: 'unknown' }
+  const open = lines.find(x => (counts[x.i] ?? 0) < x.it.qty)
+  if (!open) return { counts, error: 'full' }
+  return { counts: items.map((_, i) => (counts[i] ?? 0) + (i === open.i ? 1 : 0)) }
+}
+
+// Merged buyer profiles: the same person often writes from two channels and gets two cards.
+export const phoneKey = (p: string) => { const d = p.replace(/\D/g, ''); return d.length >= 9 ? d.slice(-9) : '' }   // the last nine digits, so +380 67…, 067… and 0038067… match
+export interface DupGroup { key: string; list: Customer[]; why: 'phone' | 'email' | 'both' }
+/** Cards that share a phone number or an email. shortcut: a card that links two existing groups joins only the first, upgrade to union-find when imports bring messy data. */
+export function duplicateGroups(customers: Customer[]): DupGroup[] {
+  const groups: Customer[][] = [], at = new Map<string, Customer[]>()
+  const keys = (c: Customer) => [phoneKey(c.phone) && 'p:' + phoneKey(c.phone), c.email.trim() && 'e:' + c.email.trim().toLowerCase()].filter(Boolean) as string[]
+  for (const c of customers) { if (c.mergedInto) continue
+    const ks = keys(c); if (!ks.length) continue
+    let g = ks.map(k => at.get(k)).find(Boolean); if (!g) groups.push(g = [])
+    g.push(c); ks.forEach(k => { if (!at.has(k)) at.set(k, g!) }) }
+  const shared = (g: Customer[], p: string) => { const ks = g.flatMap(c => keys(c).filter(k => k.startsWith(p))); return new Set(ks).size < ks.length }
+  return groups.filter(g => g.length > 1).map(g => ({ key: g.map(c => c.id).sort().join('+'), list: [...g].sort((a, b) => b.orders - a.orders), why: shared(g, 'p:') && shared(g, 'e:') ? 'both' : shared(g, 'p:') ? 'phone' : 'email' }))
+}
+/** Folds the other cards into the one that stays: counts, missing contacts, channels and tags. The store moves orders, chats and deals. */
+export function mergeInto(keep: Customer, others: Customer[]) {
+  for (const o of others) { if (o === keep || o.mergedInto) continue
+    keep.orders += o.orders; keep.spent += o.spent; keep.lastOrder = Math.max(keep.lastOrder, o.lastOrder)
+    keep.phone ||= o.phone; keep.email ||= o.email
+    keep.also = [...new Set([...(keep.also ?? []), o.channel, ...(o.also ?? [])])].filter(c => c !== keep.channel)
+    keep.tags = [...new Set([...keep.tags, ...o.tags])]
+    o.orders = 0; o.spent = 0; o.mergedInto = keep.id }
+}

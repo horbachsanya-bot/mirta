@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
-import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem } from '../data'
+import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload } from 'lucide-react'
+import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
 import { useStore, Channel, Mark, StatusSelect, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import Shipment from './Shipment'
+import ImportData from './ImportData'
+import { fire } from '../automations'
 import { t, tn, forBuyer } from '../i18n'
 
 const pcs = (o: Order) => { const n = o.items.reduce((s, i) => s + i.qty, 0); return n + ' ' + tn(n, 'pc', 'pcs') }
@@ -20,6 +22,7 @@ export default function Orders() {
   const [mgr, setMgr] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'createdAt', dir: -1 })
   const [sel, setSel] = useState<string[]>([])
+  const [importing, setImporting] = useState(false)
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -47,6 +50,7 @@ export default function Orders() {
         <select className="btn only-d" value={mgr} onChange={e => setMgr(e.target.value)} aria-label={t('Manager')}><option value="">{t('All managers')}</option>{TEAM.slice(0, 3).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
         {filtered && <button className="btn ghost" onClick={() => { setQ(''); setChan(''); setPay(''); setMgr('') }}><X size={15} />{t('Clear filters')}</button>}
         <span className="grow only-d" /><span className="small muted only-d num">{t('{0} {1}, {2}, {3} left', rows.length, tn(rows.length, 'order', 'orders'), money(rows.reduce((s, o) => s + o.total, 0)), money(rows.reduce((s, o) => s + orderProfit(o).profit, 0)))}</span>
+        <button className="btn only-d" onClick={() => setImporting(true)}><Upload size={15} />{t('Import')}</button>
         <button className="btn only-d" onClick={() => toast(t('Export started. The file will arrive by email.'))}><Download size={15} />{t('Export')}</button>
       </div>
       {sel.length > 0 && <div className="bulk"><b>{t('{0} selected', sel.length)}</b><span className="grow" />
@@ -87,6 +91,7 @@ export default function Orders() {
           {rows.length > shown.length && <p className="small muted" style={{ padding: 16, textAlign: 'center' }}>{t('Showing the first {0} of {1}. Narrow the filters to see the rest.', shown.length, rows.length)}</p>}
         </>}
       </div>
+      {importing && <ImportData kind="orders" onClose={() => setImporting(false)} />}
     </div>
   )
 }
@@ -111,6 +116,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
         <div className="sec row"><Avatar name={c.name} hue={c.hue} size="lg" />
           <div className="grow"><div style={{ fontWeight: 600 }}>{c.name}</div><div className="small muted ellipsis">{c.phone}, {c.email}</div><div className="small muted">{t('{0} {1}, {2} in total', mine.length, tn(mine.length, 'order', 'orders'), money(mine.filter(x => x.status !== 'cancelled' && x.status !== 'returned').reduce((s, x) => s + x.total, 0)))}</div></div>
           <button className="btn" onClick={() => { onClose(); chat ? openChat(chat.id) : go('chats') }}><MessageCircle size={15} />{chat ? t('Open chat') : t('Write')}</button></div>
+        {(() => { const r = buyerRisk(c.id, orders); return r.level !== 'ok' && o.status !== 'delivered' && o.status !== 'returned' && o.status !== 'cancelled' && <div className="sec" style={{ paddingTop: 0 }} data-testid="buyer-risk"><div className={'hint t-' + RISK[r.level].tone}><ShieldAlert size={16} /><span><b style={{ fontWeight: 600 }}>{t(RISK[r.level].label)}.</b> {t('This buyer cancelled or returned {0} of {1} orders.', r.bad, r.all)} {o.pay === 'paid' ? t('This order is already paid.') : t(RISK[r.level].advice)}</span></div></div> })()}
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('Items')}</h3>
           <div className="col" style={{ gap: 10 }}>{o.items.map((it, i) => { const p = product(it.productId); return (
@@ -127,7 +133,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('Delivery and payment')}</h3>
           <div className="kv">{o.delivery && <><span>{t('Recipient')}</span><span>{o.delivery.name}, {o.delivery.phone}</span></>}
-            <span>{t('Address')}</span><span>{o.delivery?.address ?? `${c.city}, ${c.country}`}</span>
+            <span>{t('Address')}</span><span>{o.delivery?.address ?? place(c)}</span>
             <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{o.carrier}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
             <span>{t('Tracking')}</span><span className="num">{o.tracking || <span className="faint">{t('Added when the parcel ships')}</span>}</span>
             <span>{t('Payment')}</span><span className="row gap6"><PayBadge p={o.pay} />{!!o.refunded && o.pay === 'paid' && <span className="small muted">{t('{0} refunded', money(o.refunded, 2))}</span>}</span>
@@ -161,9 +167,9 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const [note, setNote] = useState(preset?.note ?? '')
   const [recipient, setRecipient] = useState(customer(cust).name)
   const [phone, setPhone] = useState(customer(cust).phone)
-  const [address, setAddress] = useState(preset?.address ?? `${customer(cust).city}, ${customer(cust).country}`)
+  const [address, setAddress] = useState(preset?.address ?? place(customer(cust)))
   const [carrier, setCarrier] = useState(preset?.carrier ?? 'DPD')
-  const pickCustomer = (id: string) => { setCust(id); const c = customer(id); setRecipient(c.name); setPhone(c.phone); setAddress(`${c.city}, ${c.country}`) }
+  const pickCustomer = (id: string) => { setCust(id); const c = customer(id); setRecipient(c.name); setPhone(c.phone); setAddress(place(c)) }
   const sub = items.reduce((s, i) => s + i.qty * i.price, 0)
   const setItem = (n: number, patch: Partial<OrderItem>) => setItems(l => l.map((it, i) => i === n ? { ...it, ...patch } : it))
   const save = () => {
@@ -173,8 +179,10 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
     addOrder(o, preset?.chatId); onClose()
     if (preset?.chatId) {
       // order drafted from a chat: stay in the conversation and confirm to the buyer
-      const text = forBuyer(() => `Done! Order #${o.num} is created: ${items.map(it => `${product(it.productId).name} × ${it.qty}`).join(', ')}. Total ${money(sub, 2)}. I’ve reserved it for you.` + (pay === 'unpaid' ? ` You can pay here: pay.mirta.example/${o.num}` : '') + ` Delivery with ${carrier}, expected ${dayLabel(etaOf(carrier))}.`)
-      if (chats.some(c => c.id === preset.chatId)) sendMessage(preset.chatId, text)
+      const uk = chats.find(c => c.id === preset.chatId)?.lang === 'uk', list = () => items.map(it => `${uk ? t(product(it.productId).name) : product(it.productId).name} × ${it.qty}`).join(', ')
+      const text = uk ? forBuyer(() => `Готово! Замовлення #${o.num} створено: ${list()}. Разом ${money(sub, 2)}. Відклала його для вас.` + (pay === 'unpaid' ? ` Оплатити можна тут: pay.mirta.example/${o.num}` : '') + ` Доставка: ${carrier}, очікуємо ${dayLabel(etaOf(carrier)).replace(/\.$/, '')}.`, 'uk')
+        : forBuyer(() => `Done! Order #${o.num} is created: ${items.map(it => `${product(it.productId).name} × ${it.qty}`).join(', ')}. Total ${money(sub, 2)}. I’ve reserved it for you.` + (pay === 'unpaid' ? ` You can pay here: pay.mirta.example/${o.num}` : '') + ` Delivery with ${carrier}, expected ${dayLabel(etaOf(carrier))}.`)
+      if (chats.some(c => c.id === preset.chatId) && fire('When an order is created from a chat', `Confirmation of order #${o.num} sent to the buyer`, '#' + o.num)) sendMessage(preset.chatId, text)
     } else { go('orders'); openOrder(o.id) }
   }
   return (

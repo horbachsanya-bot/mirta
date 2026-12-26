@@ -69,7 +69,7 @@ ok(CHATS[0].id === 'ch0' && CHATS[0].managerId === 'm1', 'the journey chat is fi
 ok(CHATS.every(x => STAGES.some(s => s.id === x.stage) || x.stage === 'none' || x.stage === 'lost'), 'every demo chat has a known stage')
 ok(CHATS.some(x => !x.managerId && waitingSince(x) !== null), 'the demo has an unassigned buyer waiting')
 ok(TEMPLATES.length > 0 && CHATS.some(x => x.notes?.every(n => n.after <= x.messages.length)), 'the demo has templates and a note placed inside its thread')
-ok(CHATS.filter(followUpDue).length === 2, 'the demo has two reminders due')
+ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
 // money: pay link and refunds
 {
   const o: Order = { ...ORDERS[0], pay: 'unpaid', status: 'new', total: 32.9, refunded: undefined, payLink: undefined }
@@ -123,7 +123,37 @@ ok(CHATS.filter(followUpDue).length === 2, 'the demo has two reminders due')
   ok((['telegram', 'viber', 'olx', 'horoshop', 'epicentr', 'kasta', 'allo', 'tiktok', 'facebook', 'whatsapp'] as const).every(c => ORDERS.some(o => o.channel === c && o.events[0].text.includes(CHANNELS[c].name))) && ORDERS.length === 250, 'the demo has orders from every new channel and the same number of orders')
   ok(igWindowEnd({ ...CHATS[0], channel: 'whatsapp' }) !== null && igWindowEnd({ ...CHATS[0], channel: 'telegram' }) === null, 'the 24-hour window is for Meta channels only')
 }
-console.log(`Chat checks passed. ${CHATS.length} demo chats.`)
+{ // Ukrainian buyers: chats in Ukrainian, replies and order drafts work on them, texts follow the buyer and not the interface
+  const { setLocale } = await import('../src/i18n.ts')
+  const { product, suggestReply, followUpReply } = await import('../src/data.ts')
+  const ua = CHATS.filter(c => c.lang === 'uk'), by = (id: string) => ua.find(c => c.id === id)!
+  ok(ua.length === 4 && ua.every(c => /[а-яіїє]/i.test(c.messages[0].text) && c.messages.every(m => m.tr)) && CHATS[0].id === 'ch0', 'four Ukrainian chats, each message with the English line the rules read')
+  ok(ORDERS.length === 250 && ['ua1', 'ua3', 'ua4', 'ua5'].every(id => ORDERS.some(o => o.customerId === id)) && ORDERS.filter(o => o.customerId.startsWith('ua')).every(o => o.carrier === 'Nova Poshta' || o.carrier === 'Ukrposhta'), 'Ukrainian buyers have orders with Ukrainian carriers, the order count is unchanged')
+  const d = draftFromChat(by('ua1'))!
+  ok(d.items[0].qty === 1 && product(d.items[0].productId).name.startsWith('Wool throw') && d.carrier === 'Nova Poshta', 'an order is drafted from a Ukrainian chat')
+  const stock = suggestReply(by('ua2'), ORDERS)!, where = suggestReply(by('ua3'), ORDERS)!
+  ok(/є в наявності/.test(stock.text) && !/Stoneware/.test(stock.text) && /Ваше замовлення #\d+/.test(where.text), 'replies to a Ukrainian buyer are in Ukrainian, with the Ukrainian product name')
+  ok(followUpDue(by('ua4')) && /^Добрий день, Андрій/.test(followUpReply(by('ua4')).text), 'a reminder to write again is in Ukrainian')
+  ok(/₴$/.test(fillTemplate('{total}', by('ua3'))) && fillTemplate('{total}', CHATS.find(c => c.lang !== 'uk' && ORDERS.some(o => o.customerId === c.customerId))!).startsWith('$'), 'a Ukrainian buyer sees hryvnias in the English interface, the others dollars')
+  setLocale('uk'); ok(chatDeal(by('ua2'), ORDERS)!.title.startsWith('Вітаю'), 'in the Ukrainian interface a deal is named by the buyer’s own words'); setLocale('en')
+  ok(chatDeal(by('ua2'), ORDERS)!.title.startsWith('Hello'), 'in the English interface by their translation')
+}
+{ // connections and automations: every service has a spec, every text has a Ukrainian line, rules are read in Ukrainian too
+  const { CONNECT, AUTOMATIONS, CARRIERS, PAY_SERVICES, parseRule } = await import('../src/data.ts')
+  const { t, setLocale } = await import('../src/i18n.ts')
+  const all = [...CHANNEL_IDS, ...Object.keys(CARRIERS), ...PAY_SERVICES.map(p => p[0])]
+  ok(all.every(id => CONNECT[id] && (CONNECT[id].via || CONNECT[id].fields?.length)), 'every channel, carrier and payment service says how it is connected')
+  ok(AUTOMATIONS.length >= 25 && new Set(AUTOMATIONS.map(r => r[1])).size === AUTOMATIONS.length, 'the automation library has 25 different rules')
+  const en = parseRule('When an Instagram order over $150 is paid, tag the buyer as VIP and notify the owner')!
+  setLocale('uk')
+  const texts = [...Object.values(CONNECT).flatMap(c => [c.need, c.gives, ...(c.fields ?? [])]), ...AUTOMATIONS.flatMap(r => [r[0], r[1], r[2]])]
+  ok(texts.every(x => t(x) !== x), 'connection and automation texts are translated: ' + texts.find(x => t(x) === x))
+  const uk = parseRule('Коли замовлення з Instagram понад 6300 ₴ оплачено, додати мітку VIP і сповістити власника')!
+  ok(uk.when.join() === en.when.join() && uk.then.join() === en.then.join() && ORDERS.filter(uk.test).length === ORDERS.filter(en.test).length, 'a rule written in Ukrainian with hryvnias means the same as in English with dollars')
+  const pack = parseRule('Коли замовлення з Etsy оплачено, перевести в «Пакування» і написати покупцеві')!, late = parseRule('Коли замовлення не оплачено, нагадати покупцеві')!
+  ok(pack.then.join() === 'move to Packing,message the customer' && late.when.join() === 'not paid yet' && late.then.join() === 'message the customer', 'Ukrainian rules name a status and a reminder')
+  setLocale('en')
+}
 { // logos, carriers and payment services
   const { LOGOS, BRANDS } = await import('../src/logos.ts')
   const { CARRIERS, PAY_METHODS, PAY_SERVICES, TXNS } = await import('../src/data.ts')
@@ -149,3 +179,107 @@ console.log(`Chat checks passed. ${CHATS.length} demo chats.`)
   setLocale('en')
   ok(t('Refunded $23.8095: Item returned') === 'Refunded $23.81: Item returned' && t('Refunded $12.00: Item returned') === 'Refunded $12.00: Item returned', 'in English the same line reads in dollars')
 }
+
+// The live part: every text of the real Telegram dialog has a Ukrainian line, and the database keeps the token closed.
+{
+  const { readFileSync } = await import('node:fs')
+  const { L } = await import('../src/i18n/uk-live.ts')
+  const used = [...(readFileSync('src/screens/LiveTelegram.tsx', 'utf8') + readFileSync('src/App.tsx', 'utf8').split('sendLive')[1].split('\n')[0]).matchAll(/'((?:[^'\\]|\\.)*[a-z]{3}(?:[^'\\]|\\.)*)'/g)].map(m => m[1]).filter(s => /^[A-Z]/.test(s) && s.includes(' '))
+  const missing = used.filter(s => !(s in L) && !['{0} is connected', 'Connect {0}', 'What you get', 'What you need'].includes(s))
+  ok(missing.length === 0, 'live texts without Ukrainian: ' + missing.join(' | '))
+  const sql = readFileSync('supabase/migrations/0001_live_chats.sql', 'utf8')
+  for (const tbl of ['members', 'connections', 'connection_secrets', 'customers', 'chats', 'messages']) ok(sql.includes(`alter table public.${tbl} enable row level security`), `${tbl} is closed by default`)
+  ok(!/create policy[^;]*connection_secrets/.test(sql), 'nobody but the server reads the bot token')
+  ok(!/create policy[^;]*on public\.messages for (insert|update|delete|all)/.test(sql), 'messages are written only by the server')
+  for (const fn of ['telegram-connect', 'telegram-send']) ok(readFileSync(`supabase/functions/${fn}/index.ts`, 'utf8').includes("from('members')"), `${fn} checks team membership`)
+  ok(readFileSync('supabase/functions/telegram-webhook/index.ts', 'utf8').includes('X-Telegram-Bot-Api-Secret-Token'), 'the webhook checks the secret from Telegram')
+}
+
+// Second wave: restock forecast, buyer risk, packing by scanning.
+{
+  const { restock, restockList, buyerRisk, scanPack, RISK, PRODUCTS: PS, ORDERS: OS } = await import('../src/data.ts')
+  const { W } = await import('../src/i18n/uk-wave2.ts')
+  const p = (stock: number, sold30: number) => ({ ...PS[0], stock, reserved: 0, sold30, cost: 10 })
+  ok(restock(p(100, 0)).level === 'ok' && restock(p(100, 0)).order === 0, 'a product that does not sell needs no order')
+  ok(restock(p(0, 30)).level === 'out' && restock(p(0, 30)).order === 44, 'sold out: order lead plus cover days of sales')
+  ok(restock(p(10, 30)).level === 'now' && restock(p(10, 30)).order === 34 && restock(p(10, 30)).cost === 340, 'ten days left with a 14 day delivery: order now')
+  ok(restock(p(18, 30)).level === 'soon' && restock(p(60, 30)).level === 'ok', 'a week of slack is soon, two months is fine')
+  ok(restock(p(10, 30), 2, 30).level === 'ok', 'a faster supplier moves the line')
+  const list = restockList(PS); ok(list.length > 0 && list.every((x, i) => !i || list[i - 1].r.days <= x.r.days), 'the list starts with what runs out first')
+  const o = (id: string, status: string) => ({ ...OS[0], id, customerId: 'x', status }) as typeof OS[0]
+  ok(buyerRisk('x', [o('1', 'delivered'), o('2', 'returned'), o('3', 'cancelled')]).level === 'high', 'two of three refused is high')
+  ok(buyerRisk('x', [o('1', 'delivered'), o('2', 'returned')]).level === 'watch', 'one of two is worth a call')
+  ok(buyerRisk('x', [o('1', 'delivered'), o('2', 'delivered'), o('3', 'delivered'), o('4', 'delivered'), o('5', 'returned')]).level === 'ok', 'one of five is fine')
+  ok(buyerRisk('nobody', OS).level === 'ok', 'a new buyer is fine')
+  const items = [{ productId: PS[0].id, qty: 2, price: 1 }, { productId: PS[1].id, qty: 1, price: 1 }]
+  let s = scanPack(items, [0, 0], ' ' + PS[0].sku.toLowerCase() + ' '); ok(s.counts.join() === '1,0' && !s.error, 'a scan counts one unit, case and spaces ignored')
+  s = scanPack(items, s.counts, PS[0].sku); ok(s.counts.join() === '2,0', 'the second unit')
+  s = scanPack(items, s.counts, PS[0].sku); ok(s.error === 'full' && s.counts.join() === '2,0', 'a third unit is refused')
+  ok(scanPack(items, [0, 0], 'NOPE').error === 'unknown' && !scanPack(items, [0, 0], '  ').error, 'a foreign code is refused, an empty one ignored')
+  for (const k of [...Object.values(RISK).flatMap(r => [r.label, r.advice]), 'Sold out', 'Order now', 'Order this week']) ok(k in W, 'no Ukrainian for: ' + k)
+}
+
+// Merged buyer profiles.
+{
+  const { duplicateGroups, mergeInto, CUSTOMERS: CS, ORDERS: OS } = await import('../src/data.ts')
+  const groups = duplicateGroups(CS)
+  ok(groups.length === 3 && groups.map(g => g.why).sort().join() === 'email,phone,phone', 'the demo has three duplicate pairs: ' + groups.map(g => g.key + ':' + g.why).join(' '))
+  ok(groups.every(g => g.list.length === 2 && g.list[0].orders >= g.list[1].orders && g.list[1].orders > 0), 'the card with more orders comes first, both have orders')
+  const c = (id: string, phone: string, email: string) => ({ ...CS[0], id, phone, email, orders: 1, spent: 10, lastOrder: 5, tags: [id], also: undefined, mergedInto: undefined })
+  ok(duplicateGroups([c('a', '+380 67 310 20 41', ''), c('b', '067 310 20 41', ''), c('x', '12345', ''), c('y', '12345', '')]).map(g => g.key).join() === 'a+b', 'a number with and without the country code matches, a short number does not')
+  ok(duplicateGroups([c('a', '+380 67 310 20 41', ''), c('b', '0038 (067) 310-20-41', 'B@x.ua'), c('d', '', 'b@X.ua ')])[0].list.length === 3, 'phone formats and letter case do not matter')
+  const [g] = groups, [keep, other] = g.list, total = keep.orders + other.orders, spent = keep.spent + other.spent
+  mergeInto(keep, [other])
+  ok(keep.orders === total && Math.abs(keep.spent - spent) < 1e-9 && other.orders === 0 && other.mergedInto === keep.id && keep.also?.join() === other.channel, 'merging adds the counts and remembers the second channel')
+  ok(duplicateGroups(CS).length === 2, 'a merged pair is no longer offered')
+  ok(OS.length === 250, 'orders are untouched by the rule itself')
+}
+
+// Import from another system.
+{
+  const { parseTable, guessColumns, readImport, countImported, EXAMPLES, FIELDS, fieldLabel } = await import('../src/importer.ts')
+  const { CUSTOMERS: CS, ORDERS: OS, PRODUCTS: PS } = await import('../src/data.ts')
+  const { W } = await import('../src/i18n/uk-wave2.ts')
+  const tb = parseTable('\uFEFF"Name, full","Phone",Note\r\n"Ann ""Annie"" Lee","+1 555 010 2030",x\r\n\r\n')
+  ok(tb.head.join('|') === 'Name, full|Phone|Note' && tb.rows.length === 1 && tb.rows[0][0] === 'Ann "Annie" Lee', 'quotes, commas inside quotes, the BOM and empty lines are handled')
+  ok(parseTable('a\tb\n1\t2').rows[0].join() === '1,2' && parseTable('').head.length === 0, 'tabs work, an empty text gives nothing')
+  const g = guessColumns(['Дата замовлення', 'Номер замовлення', 'Статус оплати', 'Статус замовлення', 'Назва товару', 'Ціна товару', 'Кількість', 'ПІБ клієнта', 'Номер телефону'], 'orders')
+  ok(g.date === 0 && g.num === 1 && g.pay === 2 && g.status === 3 && g.product === 4 && g.price === 5 && g.qty === 6 && g.name === 7 && g.phone === 8 && g.sku === -1, 'columns are found by their names: ' + JSON.stringify(g))
+  const run = (k: 'customers' | 'orders', text = EXAMPLES[k]) => { const t2 = parseTable(text); return readImport(t2, guessColumns(t2.head, k), k, 'site', CS, OS) }
+  const c = run('customers')
+  ok(c.customers.length === 2 && c.customers[0].tags.join() === 'VIP' && c.skipped.length === 2 && c.orders.length === 0, 'two new buyers, one already known by phone, one without a name')
+  const o = run('orders'), top = Math.max(...OS.map(x => x.num))
+  ok(o.orders.length === 2 && o.customers.length === 1 && o.skipped.length === 1 && o.skipped[0].line === 5, 'two orders, one new buyer, the order with an unknown product is skipped')
+  ok(o.orders[0].items.length === 2 && o.orders[0].num === top + 1 && o.orders[0].status === 'delivered' && o.orders[0].pay === 'paid' && o.orders[0].customerId === o.customers[0].id, 'rows with one number make one order')
+  ok(o.orders[1].status === 'cancelled' && o.orders[1].pay === 'unpaid' && CS.some(x => x.id === o.orders[1].customerId) && o.orders[1].events[0].text === 'Imported from a file, old number 7002', 'an existing buyer is found by phone, the old number is kept in the history')
+  ok(new Date(o.orders[1].createdAt).getHours() === 14 && o.orders.every(x => x.createdAt <= NOW && x.total === x.items.reduce((s, i) => s + i.qty * i.price, 0)), 'dates and totals are read')
+  const priced = run('orders', `SKU;Price;Buyer\n${PS[0].sku};84;Test Buyer`)
+  ok(priced.orders[0].items[0].price === 84 && run('orders', 'Buyer;Phone\nA;1').skipped.length === 1, 'a price in the file wins over the product price; a row without a product is skipped')
+  const all = [...CS, ...o.customers]; const before = all.find(x => x.id === o.orders[1].customerId)!.orders
+  countImported(o, all)
+  ok(o.customers[0].orders === 1 && o.customers[0].spent === o.orders[0].total && all.find(x => x.id === o.orders[1].customerId)!.orders === before + 1, 'buyers get their imported orders counted, a cancelled one adds no money')
+  for (const f of [...FIELDS.customers, ...FIELDS.orders]) ok(fieldLabel(f) in W || fieldLabel(f) === 'Email' || fieldLabel(f) === 'SKU', 'no Ukrainian for the field: ' + fieldLabel(f))
+}
+
+// Automations that run in the demo.
+{
+  const { RULES_ON, RUNS, AUTO_LOG, CUSTOM, fire, ruleOn, runCustom, earnsRepeat } = await import('../src/automations.ts')
+  const { AUTOMATIONS, ORDERS: OS, parseRule, REFUND_TEXT, LANGS } = await import('../src/data.ts')
+  const { W } = await import('../src/i18n/uk-wave2.ts')
+  ok(RUNS.every(w => AUTOMATIONS.some(r => r[1] === w)) && new Set(RUNS).size === RUNS.length, 'every rule that runs is in the library')
+  const paid = AUTOMATIONS.findIndex(r => r[1] === 'When an order is paid'), was = AUTO_LOG.length
+  RULES_ON[paid] = false; ok(!fire('When an order is paid', 'x') && AUTO_LOG.length === was, 'a rule that is off does nothing and logs nothing')
+  RULES_ON[paid] = true; ok(fire('When an order is paid', 'Order #1 confirmed after payment', '#1') && AUTO_LOG[0].ref === '#1' && ruleOn('When an order is paid'), 'a rule that is on runs and is logged first')
+  const rule = parseRule('When a paid order is over $150, move it to Packing and tell the warehouse')!
+  CUSTOM.push({ when: rule.when, then: rule.then, on: true, test: rule.test, done: new Set() })
+  const big = { ...OS[0], id: 'big', pay: 'paid' as const, status: 'confirmed' as const, total: 300 }
+  ok(runCustom({ ...big, total: 100 }) === undefined && runCustom(big) === 'packing' && AUTO_LOG[0].custom?.then.includes('move to Packing') === true, 'the user rule moves a matching order and is logged')
+  ok(runCustom(big) === undefined, 'a rule touches an order once')
+  CUSTOM[0].on = false; ok(runCustom({ ...big, id: 'big2' }) === undefined, 'a rule that is off does not run'); CUSTOM.length = 0
+  const three = [1, 2, 3].map(i => ({ ...OS[0], id: 'r' + i, customerId: 'rep' }))
+  ok(earnsRepeat('rep', three, []) && !earnsRepeat('rep', three, ['Repeat']) && !earnsRepeat('rep', three.slice(1), []), 'the third order earns the Repeat tag once')
+  ok(Object.keys(LANGS).every(l => REFUND_TEXT[l as keyof typeof REFUND_TEXT](7, '10 ₴').includes('#7')), 'the refund message exists in every buyer language')
+  for (const k of ['Order #{0} confirmed after payment', 'Automation: goods returned to stock', 'Automation: status changed to {0}', 'Runs in the demo']) ok(k in W, 'no Ukrainian for: ' + k)
+}
+
+console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

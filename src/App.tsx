@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope } from 'lucide-react'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, customer, money, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, dayLabel, product, REFUND_TEXT, customer, money, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, Avatar, Modal, Seg, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -16,6 +16,9 @@ import ClinicCalendar, { BookVisit, VisitDrawer } from './screens/ClinicCalendar
 import { ClinicToday, ClinicRequests, ClinicReminders, ClinicPatients } from './screens/Clinic'
 import ClinicSettings from './screens/ClinicSettings'
 import ClinicChats from './screens/ClinicChats'
+import { countImported } from './importer'
+import { fire, runCustom, earnsRepeat } from './automations'
+import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
 type NavItem = { id: Route; label: string; icon: typeof LayoutGrid; group?: string }
 const SHOP_NAV: NavItem[] = [
@@ -57,7 +60,18 @@ export default function App() {
   const [menu, setMenu] = useState(false)
   const [orders, setOrders] = useState(ORDERS)
   const [deals, setDeals] = useState(DEALS)
-  const [chats, setChats] = useState(CHATS)
+  const [demoChats, setChats] = useState(CHATS)
+  // real chats from connected channels come first; they live in the database and are loaded again on every change
+  const session = useSession()
+  const [liveChats, setLiveChats] = useState<Chat[]>([])
+  useEffect(() => {
+    if (!session) { setLiveChats([]); return }
+    let on = true; const load = () => void loadLiveChats().then(l => { if (on) setLiveChats(l) })
+    load(); const stop = watchLive(load)
+    return () => { on = false; stop() }
+  }, [session?.user.id])
+  const chats = useMemo(() => [...liveChats, ...demoChats], [liveChats, demoChats])
+  const setLive = (id: string, f: (c: Chat) => Chat) => setLiveChats(cs => cs.map(c => c.id === id ? f(c) : c))
   const [focusChat, setFocusChat] = useState<string | null>(null)
   const [templates, setTemplates] = useState(TEMPLATES)
   const [txns, setTxns] = useState(TXNS)
@@ -89,7 +103,9 @@ export default function App() {
   // sales chats sit in the pipeline next to the hand-made deals
   const allDeals = useMemo(() => [...chats.flatMap(c => chatDeal(c, orders) ?? []), ...deals], [chats, orders, deals])
   const store: Store = useMemo(() => {
-    const say = (c: Chat, text: (l: Chat['lang']) => string) => forBuyer(() => store.sendMessage(c.id, text(c.lang), c.lang === 'en' ? undefined : text('en')))
+    const say = (c: Chat, text: (l: Chat['lang']) => string) => store.sendMessage(c.id, forBuyer(() => text(c.lang), c.lang), c.lang === 'en' ? undefined : forBuyer(() => text('en')))
+    // the user's own rules look at an order after every change; a status they ask for is set here
+    const custom = (next: Order) => { const st = runCustom(next); if (st) setOrders(os => os.map(x => x.id === next.id ? { ...x, status: st, events: [...x.events, { at: NOW, text: `Automation: status changed to ${STATUSES[st].label}` }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => setTxns(l => [{ ...t, id: 'x' + l.length, at: NOW }, ...l])
     const store: Store = {
@@ -111,11 +127,12 @@ export default function App() {
     openPayLink: id => setOrders(os => os.map(o => o.id === id && o.payLink && !o.payLink.openedAt ? { ...o, payLink: { ...o.payLink, openedAt: NOW }, events: [...o.events, { at: NOW, text: 'The buyer opened the pay link' }] } : o)),
     payOrder: (id, byLink, method) => {
       const o = orders.find(x => x.id === id); if (!o || o.pay !== 'unpaid') return
-      const auto = o.status === 'new'
-      store.patchOrder(id, { ...paidPatch(o), payLink: byLink && o.payLink ? { ...o.payLink, paidAt: NOW } : o.payLink }, (byLink ? 'Paid by the pay link' + (method ? ', ' + method : '') : 'Payment received') + (auto ? ', confirmed automatically' : ''))
+      const ref = '#' + o.num, auto = o.status === 'new' && fire('When an order is paid', `Order #${o.num} confirmed after payment`, ref)
+      store.patchOrder(id, { ...paidPatch(o), ...(auto ? {} : { status: o.status }), payLink: byLink && o.payLink ? { ...o.payLink, paidAt: NOW } : o.payLink }, (byLink ? 'Paid by the pay link' + (method ? ', ' + method : '') : 'Payment received') + (auto ? ', confirmed automatically' : ''))
       book({ kind: 'income', category: 'Order payment', amount: o.total, method: method ?? (byLink ? 'Pay link' : 'Marked by hand'), ref: '#' + o.num })
       const chat = byLink ? chatOf(o) : undefined
-      if (chat) say(chat, l => PAID_TEXT[l](o.num))
+      if (chat && fire('When a payment arrives by the pay link', `Receipt for order #${o.num} sent to the buyer`, ref)) say(chat, l => PAID_TEXT[l](o.num))
+      custom({ ...o, ...paidPatch(o), ...(auto ? {} : { status: o.status }) })
       setToast(t(auto ? 'Paid and confirmed automatically' : byLink ? 'Paid by the pay link' : 'Marked as paid'))
     },
     sendInvoice: id => {
@@ -126,15 +143,45 @@ export default function App() {
       const o = orders.find(x => x.id === id), patch = o && refundPatch(o, amount); if (!o || !patch) return false
       store.patchOrder(id, patch, `Refunded $${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}: ${reason}`)   // kept in dollars, shown through t()
       book({ kind: 'expense', category: 'Refund', amount, method: 'Card', ref: '#' + o.num })
+      const chat = chatOf(o)
+      if (chat && fire('When a refund is made', `Refund message for order #${o.num} sent to the buyer`, '#' + o.num)) say(chat, l => REFUND_TEXT[l](o.num, money(amount, 2)))
+      custom({ ...o, ...patch })
       setToast(t('{0} refunded', money(amount, 2))); return true
+    },
+    importData: r => {
+      CUSTOMERS.push(...r.customers); countImported(r, CUSTOMERS)   // demo data is mutable, as with new products; the orders change below redraws the screens
+      setOrders(os => [...r.orders, ...os])
+      setToast(t('Imported: {0} and {1}', `${r.customers.length} ${tn(r.customers.length, 'buyer', 'buyers')}`, `${r.orders.length} ${tn(r.orders.length, 'order', 'orders')}`))
+    },
+    mergeCustomers: (keepId, otherIds) => {
+      const keep = customer(keepId), others = otherIds.map(customer), to = (id: string) => otherIds.includes(id) ? keepId : id
+      const tags = [...new Set([keep, ...others].flatMap(c => custEdits[c.id]?.tags ?? c.tags))], note = [keep, ...others].map(c => custEdits[c.id]?.note).filter(Boolean).join('\n')
+      mergeInto(keep, others)
+      setOrders(os => os.map(o => otherIds.includes(o.customerId) ? { ...o, customerId: keepId } : o))
+      setChats(cs => cs.map(c => otherIds.includes(c.customerId) ? { ...c, customerId: keepId } : c))
+      setDeals(ds => ds.map(d => ({ ...d, customerId: to(d.customerId) })))
+      setCustEdits(e => ({ ...e, [keepId]: { tags, note } }))
+      setToast(t('Merged into the card of {0}', keep.name))
     },
     patchCustomer: (id, patch) => setCustEdits(e => ({ ...e, [id]: { ...e[id], ...patch } })), go, toast: setToast,
     setStatus: (ids, s: OrderStatus) => {
-      setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }] } : o))
+      // rules that react to the new status; each adds its own line to the order history
+      const extra: Record<string, string> = {}
+      for (const o of orders) { if (!ids.includes(o.id) || o.status === s) continue
+        const ref = '#' + o.num, c = customer(o.customerId)
+        if (s === 'cancelled' && fire('When an order is cancelled', `Goods of order #${o.num} returned to stock`, ref)) { o.items.forEach(it => { const p = product(it.productId); p.reserved = Math.max(0, p.reserved - it.qty) }); extra[o.id] = 'Automation: goods returned to stock' }
+        if (s === 'returned' && fire('When a buyer returns an order', `Note about the return of order #${o.num} added to the card of ${c.name}`, ref)) {
+          setCustEdits(e => ({ ...e, [c.id]: { ...e[c.id], note: [e[c.id]?.note, t('Returned order #{0}, {1}', o.num, dayLabel(NOW))].filter(Boolean).join('\n') } })); extra[o.id] = 'Automation: note added to the buyer card' }
+      }
+      setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }, ...(extra[o.id] ? [{ at: NOW, text: extra[o.id] }] : [])] } : o))
+      orders.filter(o => ids.includes(o.id)).forEach(o => custom({ ...o, status: s }))
       setToast(ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(STATUSES[s].label)) : t('Moved to {0}', t(STATUSES[s].label)))
     },
     addOrder: (o: Order, chatId) => {
       setOrders(os => [o, ...os]); setToast(t('Order #{0} created', o.num))
+      const c = customer(o.customerId), tags = custEdits[c.id]?.tags ?? c.tags
+      if (earnsRepeat(c.id, [o, ...orders], tags) && fire('When a buyer places a third order', `Repeat tag added to ${c.name}`, '#' + o.num)) setCustEdits(e => ({ ...e, [c.id]: { ...e[c.id], tags: [...tags, 'Repeat'] } }))
+      custom(o)
       if (chatId) setChats(cs => cs.map(c => c.id === chatId ? { ...c, saleOrderId: o.id, stage: o.pay === 'paid' ? 'won' : 'invoice', lostReason: undefined } : c))
     },
     patchOrder: (id, patch, event) => {
@@ -142,11 +189,21 @@ export default function App() {
       if (patch.pay === 'paid') setChats(cs => cs.map(c => c.saleOrderId === id ? { ...c, stage: 'won' } : c))   // the sale from that chat is closed
     },
     // the id is either a deal or a chat shown as a card
-    moveDeal: (id, stage) => { setDeals(ds => ds.map(d => d.id === id ? { ...d, stage } : d)); setChats(cs => cs.map(c => c.id === id ? { ...c, stage, lostReason: undefined } : c)) },
+    moveDeal: (id, stage) => { if (isLive(id)) { setLive(id, c => ({ ...c, stage, lostReason: undefined })); patchLiveChat(id, { stage }); return }
+      setDeals(ds => ds.map(d => d.id === id ? { ...d, stage } : d)); setChats(cs => cs.map(c => c.id === id ? { ...c, stage, lostReason: undefined } : c)) },
     // a reply makes an unowned chat mine, starts the conversation stage and settles the reminder to write again
-    sendMessage: (chatId, text, tr) => setChats(cs => cs.map(c => c.id === chatId ? { ...c, unread: 0, managerId: c.managerId ?? ME.id, stage: c.stage === 'new' ? 'talk' : c.stage, followUpAt: undefined, messages: [...c.messages, { id: 'n' + c.messages.length, from: 'us', text, tr, at: NOW }] } : c)),
-    readChat: id => setChats(cs => cs.map(c => c.id === id && c.unread ? { ...c, unread: 0 } : c)),
-    patchChat: (id, patch) => setChats(cs => cs.map(c => c.id === id ? { ...c, ...patch } : c)),
+    sendMessage: (chatId, text, tr) => isLive(chatId) ? void (() => {
+      const c = chats.find(x => x.id === chatId); if (!c) return
+      const stage = c.stage === 'new' ? 'talk' : c.stage, managerId = c.managerId ?? ME.id
+      setLive(chatId, x => ({ ...x, unread: 0, stage, managerId, messages: [...x.messages, { id: 'n' + x.messages.length, from: 'us', text, at: NOW }] }))   // shown at once, the saved copy replaces it
+      patchLiveChat(chatId, { stage, manager_id: managerId })
+      void sendLive(chatId, text).then(r => { if (r.error) { setToast(t('Not sent: {0}', t(r.error === 'telegram' ? 'Telegram refused the message' : r.error === 'sign_in' ? 'sign in again' : 'no connection'))); void loadLiveChats().then(setLiveChats) } })
+    })() : setChats(cs => cs.map(c => c.id === chatId ? { ...c, unread: 0, managerId: c.managerId ?? ME.id, stage: c.stage === 'new' ? 'talk' : c.stage, followUpAt: undefined, messages: [...c.messages, { id: 'n' + c.messages.length, from: 'us', text, tr, at: NOW }] } : c)),
+    readChat: id => { if (isLive(id)) { if (chats.find(c => c.id === id)?.unread) { setLive(id, c => ({ ...c, unread: 0 })); patchLiveChat(id, { unread: 0 }) } return }
+      setChats(cs => cs.map(c => c.id === id && c.unread ? { ...c, unread: 0 } : c)) },
+    // stage and owner of a live chat are saved; reminders, notes and lost reasons stay in memory for now
+    patchChat: (id, patch) => { if (isLive(id)) { setLive(id, c => ({ ...c, ...patch })); if ('stage' in patch || 'managerId' in patch) patchLiveChat(id, { ...('stage' in patch ? { stage: patch.stage } : {}), ...('managerId' in patch ? { manager_id: patch.managerId ?? null } : {}) }); return }
+      setChats(cs => cs.map(c => c.id === id ? { ...c, ...patch } : c)) },
     openChat: id => { go('chats'); setFocusChat(id) },
     openOrder: setOpenId,
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
@@ -209,7 +266,7 @@ export default function App() {
               <div className="grow" style={{ minWidth: 0 }}><h1 className="ellipsis">{isHome ? t(greeting, ME.name.split(' ')[0]) : t(TITLES[route])}</h1>
                 {isHome && <div className="top-sub ellipsis">{inClinic ? CLINIC : shopName} · {new Date(inClinic ? C_NOW : NOW).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>}</div>
               <button className="top-search only-d" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow">{t(inClinic ? 'Search patients, screens' : 'Search orders, customers')}</span><kbd>Ctrl K</kbd></button>
-              <button className="btn ghost sm lang" onClick={switchLocale} aria-label={locale === 'uk' ? 'Switch to English and dollars' : 'Перейти на українську й гривню'} title={locale === 'uk' ? 'English, $' : 'Українська, ₴'}>{locale === 'uk' ? 'EN' : 'UA'}</button>
+              <Seg value={locale} onChange={l => { if (l !== locale) switchLocale() }} options={[{ value: 'uk', label: 'UA', title: 'Українська, ₴' }, { value: 'en', label: 'EN', title: 'English, $' }]} />
               <button className="btn ghost icon" onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')} aria-label={t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')}>{theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}</button>
               <button className="btn ghost icon" onClick={() => setToast(t('No new notifications'))} aria-label={t('Notifications')}><Bell size={17} /></button>
               <button className="btn primary only-d" onClick={create}><Plus size={16} />{createLabel}</button>

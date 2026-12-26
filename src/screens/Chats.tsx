@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap } from 'lucide-react'
 import { canSendPayLink, TAG_PRESETS, TEMPLATE_GROUPS, CHANNELS, LANGS, FOLLOW_UPS, LOST_REASONS, MANAGERS, ME, NOW, STAGES, customer, product, money, ago, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
-  chatQueue, fillTemplate, followUpDue, followUpReply, followUpSet, igWindowEnd, isLate, span, stageOf, waitingSince } from '../data'
+  chatQueue, fillTemplate, followUpDue, followUpReply, followUpSet, igWindowEnd, isLate, span, stageOf, waitingSince, place } from '../data'
 import { useStore, Avatar, Channel, Seg, StatusBadge, Tag, TemplatePanel } from '../ui'
-import { t } from '../i18n'
+import { t, getLocale, forBuyer } from '../i18n'
 
 export default function Chats() {
   const { chats, orders, focusChat, custEdits, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast, sendPayLink } = useStore()
@@ -33,7 +33,7 @@ export default function Chats() {
   const sugg = useMemo(() => !chat ? null : followUpDue(chat) ? followUpReply(chat) : suggestReply(chat, orders), [chat, orders])
   const st = chat && stageOf(chat), holder = MANAGERS.find(m => m.id === chat?.managerId)
   const igEnd = chat ? igWindowEnd(chat) : null, tooLate = !!chat && igEnd !== null && followUpSet(chat) && chat.followUpAt! > igEnd
-  const foreign = chat ? chat.lang !== 'en' : false
+  const foreign = chat ? chat.lang !== 'en' && chat.lang !== getLocale() : false   // a Ukrainian chat needs no translation in the Ukrainian interface
 
   return (
     <div className={'chats' + (chat ? ' has-open' : '')}>
@@ -47,7 +47,7 @@ export default function Chats() {
           {list.map(c => { const u = customer(c.customerId), last = c.messages[c.messages.length - 1], since = waitingSince(c), s = stageOf(c), m = MANAGERS.find(x => x.id === c.managerId); return (
             <button key={c.id} className={'chat-row' + (c.id === id ? ' on' : '')} onClick={() => setId(c.id)}>
               <span style={{ position: 'relative' }}><Avatar name={u.name} hue={u.hue} size="lg" /><span style={{ position: 'absolute', right: -5, bottom: -5, borderRadius: 6, boxShadow: '0 0 0 2px var(--surface)' }}><Channel id={c.channel} label={false} size="xs" /></span></span>
-              <span className="grow"><span className="row between"><b style={{ fontWeight: c.unread ? 650 : 500 }} className="ellipsis">{u.name}</b><span className={'small ' + (isLate(c) ? 'late' : 'faint')} style={{ flex: 'none' }}>{since !== null ? t('Waits {0}', span(NOW - since)) : ago(last.at)}</span></span>
+              <span className="grow"><span className="row between"><b style={{ fontWeight: c.unread ? 650 : 500 }} className="ellipsis">{u.name}</b>{c.live && <span className="small ok-text" style={{ flex: 'none', marginRight: 'auto', paddingLeft: 6 }}>{t('live')}</span>}<span className={'small ' + (isLate(c) ? 'late' : 'faint')} style={{ flex: 'none' }}>{since !== null ? t('Waits {0}', span(NOW - since)) : ago(last.at)}</span></span>
                 <span className="row between"><span className={'small ellipsis ' + (c.unread ? '' : 'muted')}>{last.from === 'us' ? t('You: ') : ''}{last.text}</span>{c.unread > 0 && <span className="count hot">{c.unread}</span>}</span>
                 <span className="row gap6 small muted" style={{ marginTop: 3 }}><i className="dot" style={{ background: `var(--tone-${s.tone})` }} /><span className="grow ellipsis">{t(s.label)}</span>
                   {!!c.notes?.length && <StickyNote size={13} aria-label={t('Has notes for the team')} />}
@@ -88,7 +88,7 @@ export default function Chats() {
           <div className="thread">
             {notesAfter(0)}
             {chat.messages.map((m, i) => [<div key={m.id} className={'msg' + (m.from === 'us' ? ' us' : '')}>{m.text}
-              {m.tr && <div className="msg-tr">{m.tr}</div>}<div className="msg-t">{clock(m.at)}</div></div>, notesAfter(i + 1)])}
+              {foreign && m.tr && <div className="msg-tr">{m.tr}</div>}<div className="msg-t">{clock(m.at)}</div></div>, notesAfter(i + 1)])}
             <div ref={end} />
           </div>
           <div className="composer">
@@ -113,7 +113,7 @@ export default function Chats() {
                 {foreign && <button className="btn sm ghost" onClick={() => setShowEnglish(v => !v)} aria-pressed={showEnglish}>{showEnglish ? t('Show {0}', LANGS[chat.lang]) : t('Show in English')}</button>}
               </div>
             </div>}
-            {showTpl && <TemplatePanel items={templates} groups={TEMPLATE_GROUPS} asIs fill={x => fillTemplate(x, chat, orders)} onPick={x => { setText(x); setMode('reply'); setShowTpl(false) }}
+            {showTpl && <TemplatePanel items={templates} groups={TEMPLATE_GROUPS} asIs fill={x => chat.lang === 'uk' ? forBuyer(() => fillTemplate(t(x), chat, orders), 'uk') : fillTemplate(x, chat, orders)} onPick={x => { setText(x); setMode('reply'); setShowTpl(false) }}
               onDelete={id => setTemplates(ts => ts.filter(x => x.id !== id))} canSave={!!text.trim() && !templates.some(x => x.text === text.trim())}
               onSave={() => { setTemplates(ts => [...ts, { id: 't' + Date.now(), text: text.trim() }]); toast(t('Saved as a template')) }} />}
             <div className="row gap6">
@@ -132,7 +132,7 @@ export default function Chats() {
 
       <div className="c-info">
         {cu && <div className="grow" style={{ overflowY: 'auto' }}>
-          <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={cu.name} hue={cu.hue} size="lg" /><div><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{cu.city}, {cu.country}</div></div>
+          <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={cu.name} hue={cu.hue} size="lg" /><div><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{place(cu)}</div></div>
             <div className="row wrap gap6" style={{ justifyContent: 'center' }}>{(custEdits[cu.id]?.tags ?? cu.tags).map(x => <Tag key={x} t={x} presets={TAG_PRESETS} />)}</div>{custEdits[cu.id]?.note && <p className="small muted">{custEdits[cu.id]!.note}</p>}</div>
           <div className="sec kv" style={{ gridTemplateColumns: '80px 1fr' }}><span>{t('Phone')}</span><span className="num">{cu.phone}</span><span>{t('Email')}</span><span className="ellipsis">{cu.email}</span><span>{t('Orders')}</span><span className="num">{theirOrders.length ? cu.orders : 0}</span><span>{t('Spent')}</span><span className="num">{money(cu.spent)}</span></div>
           <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('Recent orders')}</h3>

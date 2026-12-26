@@ -8,12 +8,15 @@ import { UK as E, PL as EP } from './i18n/uk-insights.ts'
 import { UK as F, PL as FP } from './i18n/uk-clinic-data.ts'
 import { UK as G, PL as GP } from './i18n/uk-clinic.ts'
 import { UK as H, PL as HP } from './i18n/uk-clinic2.ts'
+import { UK as S, PL as SP } from './i18n/uk-settings.ts'
+import { L } from './i18n/uk-live.ts'
+import { W, WP } from './i18n/uk-wave2.ts'
 import { UK as Z, PL as ZP } from './i18n/uk-fixes.ts'
 
 export type Locale = 'uk' | 'en'
 export const UAH_RATE = 42
-const UK: Record<string, string> = { ...A, ...B, ...C, ...D, ...E, ...F, ...G, ...H, ...Z }
-const PL: Record<string, [string, string, string]> = { ...AP, ...BP, ...CP, ...DP, ...EP, ...FP, ...GP, ...HP, ...ZP }
+const UK: Record<string, string> = { ...A, ...B, ...C, ...D, ...E, ...F, ...G, ...S, ...H, ...L, ...W, ...Z }
+const PL: Record<string, [string, string, string]> = { ...AP, ...BP, ...CP, ...DP, ...EP, ...FP, ...GP, ...SP, ...HP, ...WP, ...ZP }
 
 // Node (the checks) has no storage and stays in English, so the rules are tested on the original text.
 const stored = (): Locale => { try { const v = localStorage.getItem('mirta-locale'); return v === 'en' || v === 'uk' ? v : 'uk' } catch { return 'en' } }
@@ -56,8 +59,8 @@ export function tn(n: number, one: string, many: string): string {
   return a > 10 && a < 20 ? f[2] : b === 1 ? f[0] : b >= 2 && b <= 4 ? f[1] : f[2]
 }
 
-/** Text for a buyer is written in the buyer's language with dollars and English dates, whatever the interface shows. */
-export function forBuyer<T>(f: () => T): T { const l = locale; locale = 'en'; try { return f() } finally { locale = l } }
+/** Text for a buyer follows the buyer, not the interface: hryvnias and Ukrainian dates for a Ukrainian buyer, dollars and English dates for the rest. */
+export function forBuyer<T>(f: () => T, lang = 'en'): T { const l = locale; locale = lang === 'uk' ? 'uk' : 'en'; try { return f() } finally { locale = l } }
 
 // --- money: stored in dollars, shown in the currency of the interface
 export const cur = () => locale === 'uk' ? '₴' : '$'
