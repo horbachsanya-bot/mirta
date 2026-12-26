@@ -342,6 +342,13 @@ export const W: Record<string, string> = {
   'In and out': 'Доходи й витрати',
   'Money in and out over time': 'Надходження й витрати в часі',
   'No expenses in this period.': 'За цей період витрат немає.',
+  // orders table
+  'Number, buyer, phone, product or tracking': 'Номер, покупець, телефон, товар чи трекінг',
+  'Period': 'Період',
+  'Last 24 hours': 'Остання доба',
+  'No tracking number yet': 'Без трекінгу',
+  'Shown {0} of {1}': 'Показано {0} з {1}',
+  'Show 60 more': 'Показати ще 60',
   'Import': 'Імпорт',
   'Import from another system': 'Імпорт з іншої системи',
   'Buyers': 'Покупці',

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
+import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
 import { useStore, Channel, Mark, StatusSelect, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import Shipment from './Shipment'
@@ -19,23 +19,23 @@ export default function Orders() {
   const [q, setQ] = useState('')
   const [chan, setChan] = useState<ChannelId | ''>('')
   const [pay, setPay] = useState<PayStatus | ''>('')
-  const [mgr, setMgr] = useState('')
+  const [mgr, setMgr] = useState(''), [days, setDays] = useState(''), [more, setMore] = useState(60)
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'createdAt', dir: -1 })
   const [sel, setSel] = useState<string[]>([])
   const [importing, setImporting] = useState(false)
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return orders.filter(o => (tab === 'all' || o.status === tab) && (!chan || o.channel === chan) && (!pay || o.pay === pay) && (!mgr || o.managerId === mgr)
-      && (!s || String(o.num).includes(s) || customer(o.customerId).name.toLowerCase().includes(s) || o.items.some(i => product(i.productId).name.toLowerCase().includes(s))))
+    return orders.filter(o => (tab === 'all' || o.status === tab) && (!chan || o.channel === chan) && (!pay || o.pay === pay) && (!mgr || o.managerId === mgr) && (!days || NOW - o.createdAt < Number(days) * DAY)
+      && (!s || String(o.num).includes(s) || [customer(o.customerId).name, customer(o.customerId).phone, customer(o.customerId).city, o.tracking].some(x => x.toLowerCase().includes(s)) || o.items.some(i => product(i.productId).name.toLowerCase().includes(s))))
       .sort((a, b) => (sortVal(a, sort.key) - sortVal(b, sort.key)) * sort.dir)
-  }, [orders, tab, q, chan, pay, mgr, sort])
-  const shown = rows.slice(0, 60)
+  }, [orders, tab, q, chan, pay, mgr, days, sort])
+  const shown = rows.slice(0, more)
   const allSel = shown.length > 0 && shown.every(o => sel.includes(o.id))
   const toggle = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const th = (key: SortKey, label: string, right = false) => <th className={'sort' + (right ? ' right' : '')} onClick={() => setSort(s => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
     {label} {sort.key === key && (sort.dir === 1 ? <ArrowUp size={12} style={{ verticalAlign: -1 }} /> : <ArrowDown size={12} style={{ verticalAlign: -1 }} />)}</th>
-  const filtered = q || chan || pay || mgr
+  const filtered = q || chan || pay || mgr || days
 
   return (
     <div className="col" style={{ height: '100%' }}>
@@ -44,11 +44,12 @@ export default function Orders() {
           {s === 'all' ? t('All orders') : t(STATUSES[s].label)}<span className="count">{s === 'all' ? orders.length : orders.filter(o => o.status === s).length}</span></button>)}
       </div>
       <div className="toolbar">
-        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Number, customer or product')} aria-label={t('Search orders')} /></label>
+        <label className="field grow" style={{ maxWidth: 230, minWidth: 160 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Number, buyer, phone, product or tracking')} aria-label={t('Search orders')} /></label>
         <select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label={t('Channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
         <select className="btn" value={pay} onChange={e => setPay(e.target.value as PayStatus | '')} aria-label={t('Payment')}><option value="">{t('Any payment')}</option>{Object.entries(PAY).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}</select>
         <select className="btn only-d" value={mgr} onChange={e => setMgr(e.target.value)} aria-label={t('Manager')}><option value="">{t('All managers')}</option>{TEAM.slice(0, 3).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
-        {filtered && <button className="btn ghost" onClick={() => { setQ(''); setChan(''); setPay(''); setMgr('') }}><X size={15} />{t('Clear filters')}</button>}
+        <select className="btn only-d" value={days} onChange={e => setDays(e.target.value)} aria-label={t('Period')}><option value="">{t('All time')}</option><option value="1">{t('Last 24 hours')}</option><option value="7">{t('7 days')}</option><option value="30">{t('30 days')}</option></select>
+        {filtered && <button className="btn ghost" onClick={() => { setQ(''); setChan(''); setPay(''); setMgr(''); setDays('') }}><X size={15} />{t('Clear filters')}</button>}
         <span className="grow only-d" /><span className="small muted only-d num">{t('{0} {1}, {2}, {3} left', rows.length, tn(rows.length, 'order', 'orders'), money(rows.reduce((s, o) => s + o.total, 0)), money(rows.reduce((s, o) => s + orderProfit(o).profit, 0)))}</span>
         <button className="btn only-d" onClick={() => setImporting(true)}><Upload size={15} />{t('Import')}</button>
         <button className="btn only-d" onClick={() => toast(t('Export started. The file will arrive by email.'))}><Download size={15} />{t('Export')}</button>
@@ -63,22 +64,19 @@ export default function Orders() {
           <table className="table">
             <thead><tr>
               <th style={{ width: 36 }}><button className={'check' + (allSel ? ' on' : '')} onClick={() => setSel(allSel ? [] : shown.map(o => o.id))} aria-label={t('Select all')}><Check size={11} strokeWidth={3} /></button></th>
-              <th>{t('Order')}</th>{th('createdAt', t('Received'))}<th>{t('Customer')}</th><th>{t('Channel')}</th><th>{t('Items')}</th>{th('total', t('Total'), true)}{th('profit', t('What is left'), true)}<th>{t('Payment')}</th><th>{t('Status')}</th><th>{t('Manager')}</th>
+              {th('createdAt', t('Order'))}<th>{t('Customer')}</th><th>{t('Items')}</th><th>{t('Delivery')}</th>{th('total', t('Total'), true)}{th('profit', t('What is left'), true)}<th>{t('Status')}</th><th>{t('Manager')}</th>
             </tr></thead>
-            <tbody>{shown.map(o => { const c = customer(o.customerId), m = member(o.managerId); return (
+            <tbody>{shown.map(o => { const c = customer(o.customerId), m = member(o.managerId), first = product(o.items[0].productId); return (
               <tr key={o.id} className={sel.includes(o.id) ? 'sel' : ''} onClick={() => openOrder(o.id)}>
                 <td onClick={e => { e.stopPropagation(); toggle(o.id) }}><button className={'check' + (sel.includes(o.id) ? ' on' : '')} aria-label={t('Select order {0}', o.num)}><Check size={11} strokeWidth={3} /></button></td>
-                <td className="num" style={{ fontWeight: 550 }}>#{o.num}</td>
-                <td className="muted">{ago(o.createdAt)}</td>
-                <td><span className="row gap6"><Avatar name={c.name} hue={c.hue} size="sm" />{c.name}</span></td>
-                <td><Channel id={o.channel} /></td>
-                <td><span className="row gap6"><span className="row" style={{ gap: 0 }}>{o.items.slice(0, 3).map((it, i) => { const p = product(it.productId); return <span key={i} style={{ marginLeft: i ? -8 : 0, borderRadius: 9, boxShadow: '0 0 0 2px var(--surface)' }}><Thumb name={p.name} hue={p.hue} /></span> })}</span>
-                  <span className="muted small">{pcs(o)}</span></span></td>
-                <td className="num right" style={{ fontWeight: 550 }}>{money(o.total, 2)}</td>
+                <td><b className="num" style={{ fontWeight: 550, display: 'block' }}>#{o.num}</b><span className="small muted">{ago(o.createdAt)}</span></td>
+                <td><span className="row" style={{ gap: 9 }}><span title={t(CHANNELS[o.channel].name)}><Channel id={o.channel} label={false} size="lg" /></span><span className="o-cell" style={{ maxWidth: 170 }}><span className="ellipsis">{c.name}</span><span className="small muted ellipsis">{place(c)}</span></span></span></td>
+                <td title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}><span className="row" style={{ gap: 9 }}><Thumb name={first.name} hue={first.hue} /><span className="o-cell" style={{ maxWidth: 210 }}><span className="ellipsis">{t(first.name)}</span><span className="small muted">{o.items.length > 1 ? t('and {0} more', o.items.length - 1) + ', ' : ''}{pcs(o)}</span></span></span></td>
+                <td><span className="row" style={{ gap: 9 }}><Mark name={o.carrier} /><span className="o-cell" style={{ maxWidth: 150 }}><span className="ellipsis">{t(o.carrier)}</span><span className="small muted num ellipsis">{o.tracking || t('No tracking number yet')}</span></span></span></td>
+                <td className="num right"><b style={{ fontWeight: 550, display: 'block', marginBottom: 3 }}>{money(o.total, 2)}</b><PayBadge p={o.pay} /></td>
                 <td className="num right"><ProfitText o={o} /></td>
-                <td><PayBadge p={o.pay} /></td>
                 <td><StatusSelect value={o.status} onChange={s => setStatus([o.id], s)} /></td>
-                <td><span className="row gap6 muted"><Avatar name={m.name} hue={m.hue} size="sm" />{m.name.split(' ')[0]}</span></td>
+                <td title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></td>
               </tr>) })}</tbody>
           </table>
           <div className="mlist">{shown.map(o => { const c = customer(o.customerId); return (
@@ -88,7 +86,7 @@ export default function Orders() {
                 <span className="row between small muted"><span className="num">#{o.num}, {pcs(o)}</span><span>{ago(o.createdAt)}</span></span>
                 <span className="row gap6" style={{ marginTop: 4 }}><StatusBadge s={o.status} /><PayBadge p={o.pay} /></span></span>
             </button>) })}</div>
-          {rows.length > shown.length && <p className="small muted" style={{ padding: 16, textAlign: 'center' }}>{t('Showing the first {0} of {1}. Narrow the filters to see the rest.', shown.length, rows.length)}</p>}
+          {rows.length > shown.length && <p className="small muted" style={{ padding: 16, textAlign: 'center' }}>{t('Shown {0} of {1}', shown.length, rows.length)} <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setMore(n => n + 60)}>{t('Show 60 more')}</button></p>}
         </>}
       </div>
       {importing && <ImportData kind="orders" onClose={() => setImporting(false)} />}
