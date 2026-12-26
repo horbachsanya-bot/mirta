@@ -97,7 +97,7 @@ export function Analytics() {
   const top = byProfit.slice(0, 4), worst = byProfit[byProfit.length - 1]
   return (
     <div className="pad grid">
-      <div className="row between wrap" style={{ gap: 10 }}><Seg value={tab} onChange={setTab} options={[{ value: 'sales', label: t('Sales') }, { value: 'sources', label: t('Sources') }, { value: 'products', label: t('Products') }, { value: 'chats', label: t('Chats') }, { value: 'money', label: t('In and out') }]} />
+      <div className="row between wrap" style={{ gap: 10, minWidth: 0 }}><Seg value={tab} onChange={setTab} options={[{ value: 'sales', label: t('Sales') }, { value: 'sources', label: t('Sources') }, { value: 'products', label: t('Products') }, { value: 'chats', label: t('Chats') }, { value: 'money', label: t('In and out') }]} />
         <span className="row gap6 wrap"><select className="btn" value={chan ?? ''} onChange={e => setChan((e.target.value || null) as ChannelId | null)} aria-label={t('Channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
           <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} /></span></div>
       <div className="kpis">
@@ -135,7 +135,7 @@ export function Analytics() {
         { h: 'What is left', right: true, c: x => <b style={{ fontWeight: 550, color: x.profit < 0 ? 'var(--tone-red)' : undefined }}>{money(x.profit)}</b>, s: x => x.profit },
       ]} /></section>}
       {tab === 'chats' && <><div className="row between wrap" style={{ marginTop: 8 }}><div><h2>{t('Chats and managers')}</h2><p className="small muted">{t('Demo history of the period plus the chats open now. Reply, create an order or mark a chat lost, and the figures move.')}</p></div>
-        <button className="btn" onClick={() => go('chats')}>{t('{0} waiting now, {1} over {2} min, {3} unassigned', waiting.length, waiting.filter(isLate).length, SLA_MIN, chats.filter(c => !c.managerId).length)}</button></div>
+        <button className="btn" style={{ whiteSpace: 'normal', height: 'auto', minHeight: 34, padding: '6px 12px', flex: '0 1 auto', textAlign: 'left' }} onClick={() => go('chats')}>{t('{0} waiting now, {1} over {2} min, {3} unassigned', waiting.length, waiting.filter(isLate).length, SLA_MIN, chats.filter(c => !c.managerId).length)}</button></div>
       <div className="grid a-2">
         <section className="card" data-testid="manager-stats"><div className="card-h"><h2>{t('How managers answer and sell')}</h2></div>
           <table className="table"><thead><tr><th>{t('Manager')}</th><th className="right">{t('Chats')}</th><th className="right">{t('First reply')}</th><th className="right">{t('Late')}</th><th className="right">{t('To order')}</th><th className="right">{t('Revenue')}</th></tr></thead>

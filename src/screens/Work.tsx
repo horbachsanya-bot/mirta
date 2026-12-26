@@ -19,7 +19,7 @@ export function Rows<T>({ rows, cols, id, onOpen, none }: { rows: T[]; cols: Col
     <table className="table"><thead><tr>{cols.map((c, i) => c.s ? sort.th(String(i), t(c.h), c.right) : <th key={i} className={c.right ? 'right' : ''}>{t(c.h)}</th>)}</tr></thead>
       <tbody>{rows.map(r => <tr key={id(r)} onClick={onOpen && (() => onOpen(r))} style={onOpen ? undefined : { cursor: 'default' }}>{cols.map((c, i) => <td key={i} className={c.right ? 'num right' : ''}>{c.c(r)}</td>)}</tr>)}</tbody></table>
     <div className="mlist">{rows.map(r => <div key={id(r)} className="mrow" onClick={onOpen && (() => onOpen(r))}><span className="grow col gap4" style={{ minWidth: 0 }}>
-      <span className="row between" style={{ gap: 10 }}><span style={{ fontWeight: 550, minWidth: 0 }}>{cols[0].c(r)}</span><span className="num" style={{ flex: 'none' }}>{last.c(r)}</span></span>
+      <span className="row between" style={{ gap: 10 }}><span style={{ fontWeight: 550, minWidth: 0 }}>{cols[0].c(r)}</span><span className="num" style={{ flex: 'none' }}>{last.lab && <span className="small muted" style={{ fontWeight: 400 }}>{t(last.h)}: </span>}{last.c(r)}</span></span>
       <span className="row small muted" style={{ flexWrap: 'wrap', gap: '4px 12px' }}>{mid.map((c, i) => <span key={i}>{c.lab && t(c.h) + ': '}{c.c(r)}</span>)}</span></span></div>)}</div>
   </>
 }

@@ -29,7 +29,7 @@ export function Stock() {
       ...shown.map(x => ({ h: x.name, right: true, lab: true, c: (p: Product) => qtyAt(p, x.id, extra) || <span className="faint">0</span>, s: (p: Product) => qtyAt(p, x.id, extra) })),
       { h: 'In all warehouses', right: true, lab: true, c: p => <b style={{ fontWeight: 550 }}>{p.stock}</b>, s: p => p.stock },
       { h: 'Reserved', right: true, lab: true, c: p => p.reserved, s: p => p.reserved },
-      { h: 'Free to sell', right: true, c: p => free(p) <= 0 ? <Badge tone="red" dot={false}>{free(p)}</Badge> : free(p) < 8 ? <Badge tone="amber" dot={false}>{free(p)}</Badge> : free(p), s: free },
+      { h: 'Free to sell', right: true, lab: true, c: p => free(p) <= 0 ? <Badge tone="red" dot={false}>{free(p)}</Badge> : free(p) < 8 ? <Badge tone="amber" dot={false}>{free(p)}</Badge> : free(p), s: free },
     ]} /></Body></Page>
 }
 
@@ -65,7 +65,7 @@ export function Transfers() {
       { h: 'Route', c: x => <span className="row gap6">{t(wh(x.from).name)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}</span>, s: x => t(wh(x.from).name) },
       { h: 'Goods', c: x => <span className="muted">{goods(x.lines)}</span> },
       { h: 'Moved by', c: x => <span className="muted">{x.by}</span>, s: x => x.by },
-      { h: 'Units', right: true, c: x => <b style={{ fontWeight: 550 }}>{x.lines.reduce((s, l) => s + l.qty, 0)}</b>, s: x => x.lines.reduce((s, l) => s + l.qty, 0) },
+      { h: 'Units', right: true, lab: true, c: x => <b style={{ fontWeight: 550 }}>{x.lines.reduce((s, l) => s + l.qty, 0)}</b>, s: x => x.lines.reduce((s, l) => s + l.qty, 0) },
     ]} /></Body></Page>
 }
 
