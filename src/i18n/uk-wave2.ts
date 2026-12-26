@@ -355,6 +355,10 @@ export const W: Record<string, string> = {
   'This buyer has no deals.': 'У покупця немає угод.',
   'Earlier requests': 'Інші звернення',
   'This is the buyer’s only chat.': 'Це єдиний чат покупця.',
+  // deal card
+  'created {0}': 'створено {0}',
+  'Created': 'Створено',
+  'This deal was added by hand: it has no chat.': 'Цю угоду додано вручну: чату в неї немає.',
   'Import': 'Імпорт',
   'Import from another system': 'Імпорт з іншої системи',
   'Buyers': 'Покупці',

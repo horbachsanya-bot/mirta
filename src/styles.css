@@ -573,3 +573,6 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 .deal { min-width: 0; } .deal b { overflow-wrap: anywhere; }
 .no-owner { width: 22px; height: 22px; border-radius: 50%; border: 1px dashed var(--line-strong); color: var(--text-3); display: inline-grid; place-items: center; font-size: 11px; flex: none; }
 @media (max-width: 860px) { .board { grid-auto-columns: minmax(272px, 1fr); } .deal-foot { flex-wrap: wrap; gap: 8px; } .deal-foot select { min-width: 0; flex: 1 1 auto; } .deal-foot > .row { flex: 1 1 100%; min-width: 0; } }   /* phone: the stage picker, the chat button and the owner go under the amount */
+.board.six { grid-auto-columns: minmax(184px, 1fr); }   /* six columns with Lost still fit a laptop */
+.deal { cursor: pointer; }
+@media (max-width: 860px) { .board.six { grid-auto-columns: minmax(272px, 1fr); } }
