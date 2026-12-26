@@ -1,9 +1,9 @@
 import type { ImportResult } from './importer'
 import { createContext, useContext, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
-import { X, Search, Plus, Globe } from 'lucide-react'
+import { X, Search, Plus, Globe, ArrowUp, ArrowDown } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
 import { t, getLocale } from './i18n'
-import { CHANNELS, STATUSES, PAY, initials, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
+import { CHANNELS, STATUSES, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
 
 import type { Task } from './work'
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
@@ -96,6 +96,15 @@ export function StatusSelect({ value, onChange }: { value: OrderStatus; onChange
       {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
     </select>
   )
+}
+
+/** Sorting for a table: `th` draws a header that sorts on a click (up, down, off), `sorted` puts the rows in that order. */
+export function useSort<T>(by: Record<string, (r: T) => number | string>) {
+  const [s, set] = useState<{ key: string; dir: 1 | -1 } | null>(null)
+  const sorted = (rows: T[]) => s && by[s.key] ? sortBy(rows, by[s.key], s.dir, getLocale()) : rows
+  const th = (key: string, label: ReactNode, right = false, style?: CSSProperties) => <th key={key} style={style} className={'sort' + (right ? ' right' : '')} title={t('Sort')} onClick={() => set(v => v?.key !== key ? { key, dir: 1 } : v.dir === 1 ? { key, dir: -1 } : null)} aria-sort={s?.key === key ? (s.dir === 1 ? 'ascending' : 'descending') : undefined}>
+    {label} {s?.key === key && (s.dir === 1 ? <ArrowUp size={12} style={{ verticalAlign: -1 }} /> : <ArrowDown size={12} style={{ verticalAlign: -1 }} />)}</th>
+  return { sorted, th }
 }
 
 export function Look() {

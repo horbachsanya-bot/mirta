@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Kanban, List, Search, CalendarClock, MessageCircle } from 'lucide-react'
 import { STAGES, TEAM, customer, money, agoText } from '../data'
-import { useStore, Seg, Channel, Avatar, Badge } from '../ui'
+import { useStore, useSort, Seg, Channel, Avatar, Badge } from '../ui'
 import { t } from '../i18n'
 
 // A chat card's title is an order number, product names ("Glass ornament × 2, …") or the buyer's own words: only the first two are translated.
@@ -15,7 +15,8 @@ export default function Pipeline() {
   const [mgr, setMgr] = useState('')
   const [drag, setDrag] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
-  const list = deals.filter(d => (!mgr || d.managerId === mgr) && (!q || (d.title + dealTitle(d) + customer(d.customerId).name).toLowerCase().includes(q.toLowerCase())))
+  const sort = useSort<typeof deals[0]>({ title: dealTitle, buyer: d => customer(d.customerId).name, channel: d => d.channel, stage: d => STAGES.findIndex(s => s.id === d.stage), value: d => d.value, mgr: d => member(d.managerId)?.name ?? '' })
+  const list = sort.sorted(deals.filter(d => (!mgr || d.managerId === mgr) && (!q || (d.title + dealTitle(d) + customer(d.customerId).name).toLowerCase().includes(q.toLowerCase()))))
   const open = list.filter(d => d.stage !== 'won')
   const drop = (stage: string) => { if (drag) { const d = deals.find(x => x.id === drag); if (d && d.stage !== stage) { moveDeal(drag, stage); toast(t('Moved to {0}', t(STAGES.find(s => s.id === stage)!.label))) } } setDrag(null); setOver(null) }
 
@@ -48,7 +49,7 @@ export default function Pipeline() {
         </div></div>
       ) : (
         <div className="grow" style={{ overflow: 'auto' }}>
-          <table className="table"><thead><tr><th>{t('Request')}</th><th>{t('Customer')}</th><th>{t('Channel')}</th><th>{t('Stage')}</th><th>{t('Next step')}</th><th className="right">{t('Value')}</th><th>{t('Manager')}</th></tr></thead>
+          <table className="table"><thead><tr>{sort.th('title', t('Request'))}{sort.th('buyer', t('Customer'))}{sort.th('channel', t('Channel'))}{sort.th('stage', t('Stage'))}<th>{t('Next step')}</th>{sort.th('value', t('Value'), true)}{sort.th('mgr', t('Manager'))}</tr></thead>
             <tbody>{list.map(d => { const m = member(d.managerId); return <tr key={d.id} onClick={() => d.chatId && openChat(d.chatId)}><td style={{ fontWeight: 550 }}>{dealTitle(d)}{d.chatId && <span className="tag" style={{ marginLeft: 8 }}>{t('Chat')}</span>}</td><td>{customer(d.customerId).name}</td><td><Channel id={d.channel} /></td>
               <td><select className={'badge t-' + STAGES.find(s => s.id === d.stage)!.tone} value={d.stage} onClick={e => e.stopPropagation()} onChange={e => moveDeal(d.id, e.target.value)} aria-label={t('Stage')}>{STAGES.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select></td>
               <td className="muted">{t(d.next)}</td><td className="num right" style={{ fontWeight: 550 }}>{money(d.value)}</td><td><span className="row gap6 muted">{m ? <><Avatar name={m.name} hue={m.hue} size="sm" />{m.name.split(' ')[0]}</> : t('Unassigned')}</span></td></tr> })}</tbody></table>

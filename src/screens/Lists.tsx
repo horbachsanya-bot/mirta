@@ -3,7 +3,7 @@ import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRig
 import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
 import ImportData from './ImportData'
-import { useStore, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
+import { useSort, useStore, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
 import { t, tn } from '../i18n'
 
 export function Customers() {
@@ -17,7 +17,8 @@ export function Customers() {
   // the list marks only high risk, so the mark stays rare; the card shows both levels
   const risk = (c: Customer) => { const r = buyerRisk(c.id, orders); return r.level === 'high' && <Badge tone={RISK[r.level].tone} dot={false}>{t(RISK[r.level].label)}</Badge> }
   const allTags = [...new Set([...TAG_PRESETS.map(x => x.name), ...CUSTOMERS.flatMap(tagsOf)])]
-  const list = CUSTOMERS.filter(c => (c.orders > 0 || c.id[0] === 'i') && (!chan || c.channel === chan) && (!tag || tagsOf(c).includes(tag)) && (!q || (c.name + c.email + c.city).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.spent - a.spent)
+  const sort = useSort<Customer>({ name: c => c.name, chan: c => t(CHANNELS[c.channel].name), place, orders: c => c.orders, spent: c => c.spent, last: c => c.lastOrder ?? 0 })
+  const list = sort.sorted(CUSTOMERS.filter(c => (c.orders > 0 || c.id[0] === 'i') && (!chan || c.channel === chan) && (!tag || tagsOf(c).includes(tag)) && (!q || (c.name + c.email + c.city).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.spent - a.spent))
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="toolbar">
@@ -29,7 +30,7 @@ export function Customers() {
         {dups.length > 0 && <button className="btn" onClick={() => setDupOpen(true)}><Users size={15} />{t('Duplicates')}<span className="count hot">{dups.length}</span></button>}
       </div>
       <div className="grow" style={{ overflow: 'auto' }}>
-        <table className="table"><thead><tr><th>{t('Customer')}</th><th>{t('Came from')}</th><th>{t('Location')}</th><th className="right">{t('Orders')}</th><th className="right">{t('Spent')}</th><th>{t('Last order')}</th><th>{t('Tags')}</th></tr></thead>
+        <table className="table"><thead><tr>{sort.th('name', t('Customer'))}{sort.th('chan', t('Came from'))}{sort.th('place', t('Location'))}{sort.th('orders', t('Orders'), true)}{sort.th('spent', t('Spent'), true)}{sort.th('last', t('Last order'))}<th>{t('Tags')}</th></tr></thead>
           <tbody>{list.map(c => <tr key={c.id} onClick={() => setOpen(c)}><td><span className="row"><Avatar name={c.name} hue={c.hue} /><span><span style={{ fontWeight: 550, display: 'block' }}>{c.name}</span><span className="small muted">{c.email}</span></span>{risk(c)}</span></td>
             <td><Channel id={c.channel} /></td><td className="muted">{place(c)}</td><td className="num right">{c.orders}</td><td className="num right" style={{ fontWeight: 550 }}>{money(c.spent)}</td><td className="muted">{c.lastOrder ? ago(c.lastOrder) : t('Nothing yet')}</td>
             <td><span className="row wrap gap6">{tagsOf(c).map(x => <Tag key={x} t={x} presets={TAG_PRESETS} />)}</span></td></tr>)}</tbody></table>
@@ -98,7 +99,8 @@ export function Products() {
   const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [view, setView] = useState<'list' | 'grid'>('list'); const [lowOnly, setLowOnly] = useState(false)
   const cats = [...new Set(PRODUCTS.map(p => p.category))]
   const avail = (p: typeof PRODUCTS[0]) => p.stock - p.reserved
-  const list = PRODUCTS.filter(p => (!cat || p.category === cat) && (!lowOnly || avail(p) < 8) && (!attn || sum(p).attention > 0 || sum(p).listed === 0) && (!q || (p.name + t(p.name) + p.sku).toLowerCase().includes(q.toLowerCase())))
+  const sort = useSort<Product>({ name: p => t(p.name), sku: p => p.sku, cat: p => t(p.category), price: p => p.price, margin: p => 1 - p.cost / p.price, stock: p => p.stock, reserved: p => p.reserved, sold: p => p.sold30 })
+  const list = sort.sorted(PRODUCTS.filter(p => (!cat || p.category === cat) && (!lowOnly || avail(p) < 8) && (!attn || sum(p).attention > 0 || sum(p).listed === 0) && (!q || (p.name + t(p.name) + p.sku).toLowerCase().includes(q.toLowerCase()))))
   const stockBadge = (p: typeof PRODUCTS[0]) => avail(p) <= 0 ? <Badge tone="red">{t('Out of stock')}</Badge> : avail(p) < 8 ? <Badge tone="amber">{t('Low, {0} left', avail(p))}</Badge> : <Badge tone="green">{t('In stock')}</Badge>
   const value = list.reduce((s, p) => s + p.stock * p.cost, 0)
   return (
@@ -115,7 +117,7 @@ export function Products() {
       </div>
       <div className="grow" style={{ overflow: 'auto' }}>
         {view === 'list' ? <>
-          <table className="table"><thead><tr><th>{t('Product')}</th><th>{t('SKU')}</th><th>{t('Category')}</th><th className="right">{t('Price')}</th><th className="right">{t('Margin')}</th><th style={{ width: 200 }}>{t('Stock')}</th><th className="right">{t('Reserved')}</th><th className="right">{t('Sold, 30 days')}</th><th>{t('Stock and shops')}</th></tr></thead>
+          <table className="table"><thead><tr>{sort.th('name', t('Product'))}{sort.th('sku', t('SKU'))}{sort.th('cat', t('Category'))}{sort.th('price', t('Price'), true)}{sort.th('margin', t('Margin'), true)}{sort.th('stock', t('Stock'), false, { width: 200 })}{sort.th('reserved', t('Reserved'), true)}{sort.th('sold', t('Sold, 30 days'), true)}<th>{t('Stock and shops')}</th></tr></thead>
             <tbody>{list.map(p => <Fragment key={p.id}><tr onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><td><span className="row">{openId === p.id ? <ChevronDown size={15} className="faint" /> : <ChevronRight size={15} className="faint" />}<Thumb name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{t(p.name)}</b></span></td><td className="muted num">{p.sku}</td><td className="muted">{t(p.category)}</td>
               <td className="num right">{money(p.price)}</td><td className="num right muted">{Math.round((1 - p.cost / p.price) * 100)}%</td>
               <td><span className="row"><span className="bar grow"><i style={{ width: Math.min(100, p.stock / 2.4) + '%', background: avail(p) < 8 ? 'var(--tone-amber)' : 'var(--accent)' }} /></span><span className="num" style={{ width: 30, textAlign: 'right' }}>{p.stock}</span></span></td>

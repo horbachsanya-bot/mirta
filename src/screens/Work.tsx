@@ -3,18 +3,20 @@ import { useState, type ReactNode } from 'react'
 import { Search, Star, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { t, tn, dateLocale } from '../i18n'
 import { NOW, DAY, TEAM, MANAGERS, customer, money, dayLabel, clock, ago } from '../data'
-import { Avatar, Badge, Seg, Mark, useStore } from '../ui'
+import { useSort, Avatar, Badge, Seg, Mark, useStore } from '../ui'
 import { AUTO_LOG } from '../automations'
 import { TASK_KINDS, taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSALS, PROPOSAL_STATUS, CONTRACTS, CONTRACT_STATUS, endsSoon, SERVICES, INVOICE_STATUS, invoices, payments, forecast, stageLabel, activity,
   type Task, type TaskBucket, type Company, type Proposal, type Contract, type Service, type ForecastRow, type Act } from '../work'
 
-type Col<T> = { h: string; c: (r: T) => ReactNode; right?: boolean }
+type Col<T> = { h: string; c: (r: T) => ReactNode; right?: boolean; s?: (r: T) => number | string }   // s: the value the column sorts by
 /** One list, drawn as a table on a wide screen and as rows on a phone: first column is the title, the last one sits on the right. */
 function Rows<T>({ rows, cols, id, onOpen, none }: { rows: T[]; cols: Col<T>[]; id: (r: T) => string; onOpen?: (r: T) => void; none: string }) {
+  const sort = useSort<T>(Object.fromEntries(cols.flatMap((c, i) => c.s ? [[String(i), c.s]] : [])))
   if (!rows.length) return <div className="empty">{t(none)}</div>
+  rows = sort.sorted(rows)
   const mid = cols.slice(1, -1), last = cols[cols.length - 1]
   return <>
-    <table className="table"><thead><tr>{cols.map((c, i) => <th key={i} className={c.right ? 'right' : ''}>{t(c.h)}</th>)}</tr></thead>
+    <table className="table"><thead><tr>{cols.map((c, i) => c.s ? sort.th(String(i), t(c.h), c.right) : <th key={i} className={c.right ? 'right' : ''}>{t(c.h)}</th>)}</tr></thead>
       <tbody>{rows.map(r => <tr key={id(r)} onClick={onOpen && (() => onOpen(r))} style={onOpen ? undefined : { cursor: 'default' }}>{cols.map((c, i) => <td key={i} className={c.right ? 'num right' : ''}>{c.c(r)}</td>)}</tr>)}</tbody></table>
     <div className="mlist">{rows.map(r => <div key={id(r)} className="mrow" onClick={onOpen && (() => onOpen(r))}><span className="grow col gap4" style={{ minWidth: 0 }}>
       <span className="row between" style={{ gap: 10 }}><span style={{ fontWeight: 550, minWidth: 0 }}>{cols[0].c(r)}</span><span className="num" style={{ flex: 'none' }}>{last.c(r)}</span></span>
@@ -29,6 +31,7 @@ const Body = ({ children }: { children: ReactNode }) => <div className="grow" st
 const Find = ({ q, set, hint }: { q: string; set: (s: string) => void; hint: string }) => <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => set(e.target.value)} placeholder={t(hint)} aria-label={t(hint)} /></label>
 const Owners = ({ v, set }: { v: string; set: (s: string) => void }) => <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t('Manager')}><option value="">{t('All owners')}</option>{MANAGERS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
 const Who = ({ id }: { id: string }) => { const m = TEAM.find(x => x.id === id); return m ? <span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" /><span className="ellipsis">{m.name}</span></span> : null }
+const whoName = (id: string) => TEAM.find(x => x.id === id)?.name ?? ''
 const has = (text: string, q: string) => !q || text.toLowerCase().includes(q.toLowerCase())
 const Demo = ({ children }: { children: string }) => <span className="small muted only-d">{t(children)}</span>
 const Kpi = ({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: string }) => <div className="card kpi-card"><span className="small muted">{t(label)}</span><div className="big num" style={{ margin: '8px 0 2px', color: tone }}>{value}</div><span className="small muted">{sub}</span></div>
@@ -45,11 +48,11 @@ export function Tasks() {
       <label className="field" style={{ minWidth: 220 }}><input value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} placeholder={t('New task for today')} aria-label={t('New task for today')} /></label>
       <button className="btn primary" onClick={add} disabled={!title.trim()}><Plus size={15} />{t('Add task')}</button></div>
     <Body><Rows<Task> rows={list} id={x => x.id} none="No tasks here" cols={[
-      { h: 'Task', c: x => <span className="row" style={{ gap: 10 }}><input type="checkbox" checked={!!x.done} onChange={() => toggleTask(x.id)} onClick={e => e.stopPropagation()} aria-label={t('Done')} /><span style={x.done ? { textDecoration: 'line-through', color: 'var(--text-3)' } : undefined}>{t(x.title)}</span></span> },
-      { h: 'Kind', c: x => <span className="muted">{t(TASK_KINDS[x.kind])}</span> },
-      { h: 'Buyer', c: x => x.customerId ? customer(x.customerId).name : '' },
-      { h: 'Manager', c: x => <Who id={x.managerId} /> },
-      { h: 'Due', c: x => taskBucket(x) === 'overdue' ? <Badge tone="red">{dayLabel(x.due)}</Badge> : <span className="num">{dayLabel(x.due)}, {clock(x.due)}</span> },
+      { h: 'Task', c: x => <span className="row" style={{ gap: 10 }}><input type="checkbox" checked={!!x.done} onChange={() => toggleTask(x.id)} onClick={e => e.stopPropagation()} aria-label={t('Done')} /><span style={x.done ? { textDecoration: 'line-through', color: 'var(--text-3)' } : undefined}>{t(x.title)}</span></span>, s: x => t(x.title) },
+      { h: 'Kind', c: x => <span className="muted">{t(TASK_KINDS[x.kind])}</span>, s: x => t(TASK_KINDS[x.kind]) },
+      { h: 'Buyer', c: x => x.customerId ? customer(x.customerId).name : '', s: x => x.customerId ? customer(x.customerId).name : '' },
+      { h: 'Manager', c: x => <Who id={x.managerId} />, s: x => whoName(x.managerId) },
+      { h: 'Due', c: x => taskBucket(x) === 'overdue' ? <Badge tone="red">{dayLabel(x.due)}</Badge> : <span className="num">{dayLabel(x.due)}, {clock(x.due)}</span>, s: x => x.due },
     ]} /></Body>
   </Page>
 }
@@ -82,14 +85,14 @@ export function Companies() {
     <Tabs value={tab} onChange={setTab} items={[['all', 'All companies', all.length], ['fav', 'Favourites', all.filter(x => x.c.fav).length], ['deals', 'With open deals', all.filter(x => x.s.openDeals > 0).length], ['supplier', 'Suppliers', all.filter(x => x.c.kind === 'supplier').length]]} />
     <div className="toolbar"><Find q={q} set={setQ} hint="Company or city" /><Owners v={who} set={setWho} /><span className="grow" /><Demo>Wholesale buyers and suppliers. Their people are buyer cards.</Demo></div>
     <Body><Rows rows={list} id={x => x.c.id} none="No companies here" cols={[
-      { h: 'Company', c: ({ c }) => <span className="row"><Avatar name={c.name} hue={c.hue} /><span><span style={{ fontWeight: 550, display: 'block' }}>{c.name}</span><span className="small muted">{c.city}</span></span></span> },
-      { h: 'Segment', c: ({ c }) => <Badge tone={c.kind === 'supplier' ? 'gray' : SEG[c.segment]} dot={false}>{t(c.kind === 'supplier' ? 'Supplier' : c.segment + ' buyer')}</Badge> },
-      { h: 'Manager', c: ({ c }) => <Who id={c.managerId} /> },
-      { h: 'People', right: true, c: ({ c }) => c.contacts.length },
-      { h: 'Open deals', right: true, c: ({ s }) => s.openDeals },
-      { h: 'In work', right: true, c: ({ s }) => s.pipeline ? money(s.pipeline) : '' },
-      { h: 'Bought', right: true, c: ({ s }) => s.revenue ? money(s.revenue) : '' },
-      { h: 'Last activity', c: ({ s }) => <span className="muted">{s.last ? ago(s.last) : ''}</span> },
+      { h: 'Company', c: ({ c }) => <span className="row"><Avatar name={c.name} hue={c.hue} /><span><span style={{ fontWeight: 550, display: 'block' }}>{c.name}</span><span className="small muted">{c.city}</span></span></span>, s: ({ c }) => c.name },
+      { h: 'Segment', c: ({ c }) => <Badge tone={c.kind === 'supplier' ? 'gray' : SEG[c.segment]} dot={false}>{t(c.kind === 'supplier' ? 'Supplier' : c.segment + ' buyer')}</Badge>, s: ({ c }) => c.kind === 'supplier' ? 'Supplier' : c.segment },
+      { h: 'Manager', c: ({ c }) => <Who id={c.managerId} />, s: ({ c }) => whoName(c.managerId) },
+      { h: 'People', right: true, c: ({ c }) => c.contacts.length, s: ({ c }) => c.contacts.length },
+      { h: 'Open deals', right: true, c: ({ s }) => s.openDeals, s: ({ s }) => s.openDeals },
+      { h: 'In work', right: true, c: ({ s }) => s.pipeline ? money(s.pipeline) : '', s: ({ s }) => s.pipeline },
+      { h: 'Bought', right: true, c: ({ s }) => s.revenue ? money(s.revenue) : '', s: ({ s }) => s.revenue },
+      { h: 'Last activity', c: ({ s }) => <span className="muted">{s.last ? ago(s.last) : ''}</span>, s: ({ s }) => s.last ?? 0 },
       { h: '', c: ({ c }) => <button className="btn icon" onClick={e => { e.stopPropagation(); c.fav = !c.fav; tick(n => n + 1) }} aria-label={t('Favourite')} aria-pressed={!!c.fav}><Star size={15} fill={c.fav ? 'currentColor' : 'none'} /></button> },
     ]} /></Body>
   </Page>
@@ -115,13 +118,13 @@ export function Proposals() {
     <Tabs value={tab} onChange={setTab} items={[['all', 'All proposals', all.length], ['draft', 'Drafts', n('draft')], ['sent', 'Sent', n('sent')], ['accepted', 'Accepted', n('accepted')], ['declined', 'Declined', n('declined')]]} />
     <div className="toolbar"><Find q={q} set={setQ} hint="Proposal, buyer or number" /><Owners v={who} set={setWho} /><span className="grow" /><Demo>An offer for a deal from the pipeline. Demo: no file is made.</Demo></div>
     <Body><Rows<Proposal> rows={all.filter(p => tab === 'all' || p.status === tab)} id={p => p.id} none="No proposals here" cols={[
-      { h: 'Proposal', c: p => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(p.title)}</span><span className="small muted num">{p.num}</span></span> },
-      { h: 'Buyer', c: p => customer(p.customerId).name },
-      { h: 'Manager', c: p => <Who id={p.managerId} /> },
-      { h: 'Status', c: p => <Badge tone={PROPOSAL_STATUS[p.status][1]}>{t(PROPOSAL_STATUS[p.status][0])}</Badge> },
-      { h: 'Valid until', c: p => <span className="muted num">{dayLabel(p.validTo)}</span> },
+      { h: 'Proposal', c: p => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(p.title)}</span><span className="small muted num">{p.num}</span></span>, s: p => t(p.title) },
+      { h: 'Buyer', c: p => customer(p.customerId).name, s: p => customer(p.customerId).name },
+      { h: 'Manager', c: p => <Who id={p.managerId} />, s: p => whoName(p.managerId) },
+      { h: 'Status', c: p => <Badge tone={PROPOSAL_STATUS[p.status][1]}>{t(PROPOSAL_STATUS[p.status][0])}</Badge>, s: p => t(PROPOSAL_STATUS[p.status][0]) },
+      { h: 'Valid until', c: p => <span className="muted num">{dayLabel(p.validTo)}</span>, s: p => p.validTo },
       { h: '', c: p => p.status === 'draft' ? <button className="btn" onClick={() => send(p)}>{t('Send')}</button> : null },
-      { h: 'Amount', right: true, c: p => <b style={{ fontWeight: 550 }}>{money(p.amount)}</b> },
+      { h: 'Amount', right: true, c: p => <b style={{ fontWeight: 550 }}>{money(p.amount)}</b>, s: p => p.amount },
     ]} /></Body>
   </Page>
 }
@@ -131,11 +134,11 @@ export function Contracts() {
   return <Page>
     <Tabs value={tab} onChange={setTab} items={[['all', 'All contracts', CONTRACTS.length], ['signed', 'Signed', n('signed')], ['sent', 'Waiting for signature', n('sent')], ['draft', 'Drafts', n('draft')], ['ended', 'Ended', n('ended')]]} />
     <Body><Rows<Contract> rows={CONTRACTS.filter(c => tab === 'all' || c.status === tab)} id={c => c.id} none="No contracts here" cols={[
-      { h: 'Contract', c: c => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(c.title)}</span><span className="small muted num">{c.num}</span></span> },
-      { h: 'Company', c: c => co(c.companyId).name },
-      { h: 'Status', c: c => <span className="row gap6"><Badge tone={CONTRACT_STATUS[c.status][1]}>{t(CONTRACT_STATUS[c.status][0])}</Badge>{endsSoon(c) && <Badge tone="amber" dot={false}>{t('Ends soon')}</Badge>}</span> },
-      { h: 'Term', c: c => <span className="muted num">{new Date(c.from).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' })} – {new Date(c.to).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' })}</span> },
-      { h: 'Amount', right: true, c: c => <b style={{ fontWeight: 550 }}>{money(c.amount)}</b> },
+      { h: 'Contract', c: c => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(c.title)}</span><span className="small muted num">{c.num}</span></span>, s: c => t(c.title) },
+      { h: 'Company', c: c => co(c.companyId).name, s: c => co(c.companyId).name },
+      { h: 'Status', c: c => <span className="row gap6"><Badge tone={CONTRACT_STATUS[c.status][1]}>{t(CONTRACT_STATUS[c.status][0])}</Badge>{endsSoon(c) && <Badge tone="amber" dot={false}>{t('Ends soon')}</Badge>}</span>, s: c => t(CONTRACT_STATUS[c.status][0]) },
+      { h: 'Term', c: c => <span className="muted num">{new Date(c.from).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' })} – {new Date(c.to).toLocaleDateString(dateLocale(), { day: 'numeric', month: 'short', year: 'numeric' })}</span>, s: c => c.to },
+      { h: 'Amount', right: true, c: c => <b style={{ fontWeight: 550 }}>{money(c.amount)}</b>, s: c => c.amount },
     ]} /></Body>
   </Page>
 }
@@ -148,11 +151,11 @@ export function Invoices() {
     <Tabs value={tab} onChange={setTab} items={[['all', 'All invoices', all.length], ['unpaid', 'Waiting for payment', pick('unpaid').length], ['overdue', 'Overdue', pick('overdue').length], ['paid', 'Paid', pick('paid').length]]} />
     <div className="toolbar"><Find q={q} set={setQ} hint="Invoice number or buyer" /><span className="grow" /><span className="small muted">{t('Waiting for payment')}: <b className="num" style={{ color: 'var(--text)' }}>{money(wait)}</b></span></div>
     <Body><Rows rows={pick(tab)} id={x => x.o.id} onOpen={x => openOrder(x.o.id)} none="No invoices here" cols={[
-      { h: 'Invoice', c: x => <span className="num" style={{ fontWeight: 550 }}>{x.no}</span> },
-      { h: 'Buyer', c: x => customer(x.o.customerId).name },
-      { h: 'Issued', c: x => <span className="muted num">{dayLabel(x.o.createdAt)}</span> },
-      { h: 'Status', c: x => <span className="row gap6"><Badge tone={INVOICE_STATUS[x.status][1]}>{t(INVOICE_STATUS[x.status][0])}</Badge>{x.overdue && <Badge tone="red" dot={false}>{t('Overdue')}</Badge>}</span> },
-      { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550 }}>{money(x.o.total)}</b> },
+      { h: 'Invoice', c: x => <span className="num" style={{ fontWeight: 550 }}>{x.no}</span>, s: x => x.no },
+      { h: 'Buyer', c: x => customer(x.o.customerId).name, s: x => customer(x.o.customerId).name },
+      { h: 'Issued', c: x => <span className="muted num">{dayLabel(x.o.createdAt)}</span>, s: x => x.o.createdAt },
+      { h: 'Status', c: x => <span className="row gap6"><Badge tone={INVOICE_STATUS[x.status][1]}>{t(INVOICE_STATUS[x.status][0])}</Badge>{x.overdue && <Badge tone="red" dot={false}>{t('Overdue')}</Badge>}</span>, s: x => t(INVOICE_STATUS[x.status][0]) },
+      { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550 }}>{money(x.o.total)}</b>, s: x => x.o.total },
     ]} /></Body>
   </Page>
 }
@@ -165,10 +168,10 @@ export function Payments() {
     <div className="toolbar"><Find q={q} set={setQ} hint="Order or payment method" /><Seg value={kind} onChange={setKind} options={[{ value: 'all', label: t('All') }, { value: 'in', label: t('Received') }, { value: 'out', label: t('Refunds') }]} /><span className="grow" />
       <span className="small muted">{t('Received')}: <b className="num" style={{ color: 'var(--text)' }}>{money(got)}</b>, {t('refunded')}: <b className="num" style={{ color: 'var(--text)' }}>{money(back)}</b></span></div>
     <Body><Rows rows={all} id={x => x.id} none="No payments here" cols={[
-      { h: 'Payment', c: x => <span style={{ fontWeight: 550 }}>{t(x.kind === 'income' ? 'Payment for {0}' : 'Refund for {0}', x.ref)}</span> },
-      { h: 'Date', c: x => <span className="muted num">{dayLabel(x.at)}, {clock(x.at)}</span> },
-      { h: 'Method', c: x => <span className="row gap6"><Mark name={x.method} size="xs" />{t(x.method)}</span> },
-      { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550, color: x.kind === 'income' ? undefined : 'var(--tone-red)' }}>{x.kind === 'income' ? '' : '−'}{money(x.amount)}</b> },
+      { h: 'Payment', c: x => <span style={{ fontWeight: 550 }}>{t(x.kind === 'income' ? 'Payment for {0}' : 'Refund for {0}', x.ref)}</span>, s: x => x.ref },
+      { h: 'Date', c: x => <span className="muted num">{dayLabel(x.at)}, {clock(x.at)}</span>, s: x => x.at },
+      { h: 'Method', c: x => <span className="row gap6"><Mark name={x.method} size="xs" />{t(x.method)}</span>, s: x => t(x.method) },
+      { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550, color: x.kind === 'income' ? undefined : 'var(--tone-red)' }}>{x.kind === 'income' ? '' : '−'}{money(x.amount)}</b>, s: x => x.kind === 'income' ? x.amount : -x.amount },
     ]} /></Body>
   </Page>
 }
@@ -177,9 +180,9 @@ export function Services() {
   const [, tick] = useState(0)
   return <Page><div className="toolbar"><span className="muted">{t('What you sell next to goods: wrapping, engraving, printing. Demo: the list only, not yet added to orders.')}</span></div>
     <Body><Rows<Service> rows={SERVICES} id={s => s.id} none="No services yet" cols={[
-      { h: 'Service', c: s => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(s.name)}</span><span className="small muted">{t(s.note)}</span></span> },
-      { h: 'Price', right: true, c: s => s.price ? money(s.price) : t('Free') },
-      { h: 'Counted', c: s => <span className="muted">{t(s.unit)}</span> },
+      { h: 'Service', c: s => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(s.name)}</span><span className="small muted">{t(s.note)}</span></span>, s: s => t(s.name) },
+      { h: 'Price', right: true, c: s => s.price ? money(s.price) : t('Free'), s: s => s.price },
+      { h: 'Counted', c: s => <span className="muted">{t(s.unit)}</span>, s: s => t(s.unit) },
       { h: 'Offered', c: s => <button className={'switch' + (s.on ? ' on' : '')} role="switch" aria-checked={s.on} aria-label={t(s.name)} onClick={() => { s.on = !s.on; tick(n => n + 1) }} /> },
     ]} /></Body></Page>
 }
@@ -204,12 +207,12 @@ export function Forecast() {
     <div className="card" style={{ overflow: 'hidden' }}>
       <Tabs value={tab} onChange={setTab} items={[['all', 'In the forecast', f.rows.length], ['risk', 'At risk', f.atRisk.length], ['past', 'Past the expected day', f.pastDue.length]]} />
       <Rows<ForecastRow> rows={list} id={r => r.d.id} none="No deals here" cols={[
-        { h: 'Deal', c: r => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(r.d.title)}</span><span className="small muted">{customer(r.d.customerId).name}</span></span> },
-        { h: 'Manager', c: r => <Who id={r.d.managerId} /> },
-        { h: 'Stage', c: r => <span className="row gap6"><Badge tone="gray" dot={false}>{t(stageLabel(r.d.stage))}</Badge><span className="small muted num">{Math.round(r.prob * 100)}%</span></span> },
-        { h: 'Expected', c: r => r.pastDue ? <Badge tone="red">{dayLabel(r.close)}</Badge> : <span className="num muted">{dayLabel(r.close)}</span> },
-        { h: 'Amount', right: true, c: r => money(r.d.value) },
-        { h: 'Weighted', right: true, c: r => <b style={{ fontWeight: 550 }}>{money(r.weighted)}</b> },
+        { h: 'Deal', c: r => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(r.d.title)}</span><span className="small muted">{customer(r.d.customerId).name}</span></span>, s: r => t(r.d.title) },
+        { h: 'Manager', c: r => <Who id={r.d.managerId} />, s: r => whoName(r.d.managerId) },
+        { h: 'Stage', c: r => <span className="row gap6"><Badge tone="gray" dot={false}>{t(stageLabel(r.d.stage))}</Badge><span className="small muted num">{Math.round(r.prob * 100)}%</span></span>, s: r => r.prob },
+        { h: 'Expected', c: r => r.pastDue ? <Badge tone="red">{dayLabel(r.close)}</Badge> : <span className="num muted">{dayLabel(r.close)}</span>, s: r => r.close },
+        { h: 'Amount', right: true, c: r => money(r.d.value), s: r => r.d.value },
+        { h: 'Weighted', right: true, c: r => <b style={{ fontWeight: 550 }}>{money(r.weighted)}</b>, s: r => r.weighted },
       ]} /></div>
   </div></Body>
 }

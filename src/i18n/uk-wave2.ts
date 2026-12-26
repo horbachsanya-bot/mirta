@@ -254,6 +254,7 @@ export const W: Record<string, string> = {
   'Also in the Ctrl K search: type “theme”.': 'Є й у пошуку Ctrl K: наберіть «тема».',
   'Light': 'Світла',
   'Dark': 'Темна',
+  'Sort': 'Сортувати',
   'Import': 'Імпорт',
   'Import from another system': 'Імпорт з іншої системи',
   'Buyers': 'Покупці',

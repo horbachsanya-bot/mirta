@@ -945,3 +945,8 @@ export function managerResults(orders: Order[], period: PlanPeriod, plans: Recor
   return TEAM.flatMap(m => { const l = live.filter(o => o.managerId === m.id), plan = (plans[m.id] ?? 0) * days / 30, fact = l.reduce((s, o) => s + o.total, 0)
     return plan || l.length ? [{ id: m.id, fact, plan, orders: l.length, pct: plan ? Math.round(fact / plan * 100) : null }] : [] })
 }
+
+/** Rows in the order of one column: numbers by value, text by the alphabet of the interface. A copy; equal rows keep their order. */
+export function sortBy<T>(rows: T[], val: (r: T) => number | string, dir: 1 | -1 = 1, locale = 'en'): T[] {
+  return [...rows].sort((a, b) => { const x = val(a), y = val(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), locale)) * dir })
+}

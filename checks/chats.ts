@@ -350,6 +350,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const two = ['q', 'r'].map((id, i) => ({ id, customerId: d.CUSTOMERS[i].id, messages: [{ from: 'them', at: NOW - (i + 1) * 3600e3, text: '' }] }))
   const g = w.notifications([], two as never, [], []).filter((n: { kind: string }) => n.kind === 'chat')
   ok(g.length === 1 && g[0].args[0] === '2' && g[0].since === NOW - 2 * 3600e3 && g[0].late && g[0].open.route === 'chats', 'several waiting buyers are one line with the longest wait')
+  ok(d.sortBy([3, 1, 2], (x: number) => x).join() === '1,2,3' && d.sortBy([3, 1, 2], (x: number) => x, -1).join() === '3,2,1' && d.sortBy(['б', 'я', 'а'], (x: string) => x, 1, 'uk').join() === 'а,б,я', 'a column sorts numbers by value and text by the alphabet, both ways')
   const texts = [...w.TASKS.map((x: { title: string }) => x.title), ...w.SEQUENCES.flatMap((x: { name: string; goal: string; steps: [number, string][] }) => [x.name, x.goal, ...x.steps.map(y => y[1])]), ...w.CONTRACTS.map((x: { title: string }) => x.title), ...w.SERVICES.flatMap((x: { name: string; note: string; unit: string }) => [x.name, x.note, x.unit]), 'Tasks', 'Companies', 'Message sequences', 'Proposals', 'Contracts', 'Invoices', 'Forecast', 'Activity']
   ok(texts.every(x => L.t(x) !== x), 'texts of the new sections are translated: ' + texts.filter(x => L.t(x) === x).join('; '))
   L.setLocale('en')

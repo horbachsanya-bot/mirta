@@ -3,7 +3,7 @@ import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, P
 import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
 import { ME, clock } from '../data'
 import { useClinic } from '../clinicStore'
-import { useStore, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
+import { useSort, useStore, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
 import { ConsentField, IfBookable, VisitBadge } from './ClinicCalendar'
 import { t, tn } from '../i18n'
 
@@ -179,14 +179,15 @@ export function ClinicPatients() {
   const info = (p: Patient) => { const l = visits.filter(v => v.patientId === p.id).sort(byStart); return { l, came: l.filter(v => v.status === 'came').length, missed: l.filter(v => v.status === 'noshow').length, next: l.find(isUpcoming) } }
   const [tag, setTag] = useState('')
   const allTags = [...new Set([...P_TAG_PRESETS.map(x => x.name), ...patients.flatMap(p => p.tags ?? [])])]
-  const list = patients.filter(p => (!tag || p.tags?.includes(tag)) && (p.name + p.phone).toLowerCase().includes(q.trim().toLowerCase()))
+  const sort = useSort<Patient>({ name: p => p.name, came: p => info(p).came, missed: p => info(p).missed, next: p => info(p).next?.start ?? Infinity })
+  const list = sort.sorted(patients.filter(p => (!tag || p.tags?.includes(tag)) && (p.name + p.phone).toLowerCase().includes(q.trim().toLowerCase())))
   const sel = open && info(open)
   const missed = (k: number) => k ? <Badge tone="red" dot={false}>{n(k, 'no-show')}</Badge> : null
   return (
     <div>
       <div className="toolbar"><label className="field grow" style={{ maxWidth: 360 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search by name or phone')} aria-label={t('Search patients')} /></label>
         <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select></div>
-      <table className="table"><thead><tr><th>{t('Patient')}</th><th>{t('Phone')}</th><th>{t('Reminders')}</th><th>{t('Came')}</th><th>{t('No-shows')}</th><th>{t('Next visit')}</th></tr></thead>
+      <table className="table"><thead><tr>{sort.th('name', t('Patient'))}<th>{t('Phone')}</th><th>{t('Reminders')}</th>{sort.th('came', t('Came'))}{sort.th('missed', t('No-shows'))}{sort.th('next', t('Next visit'))}</tr></thead>
         <tbody>{list.map(p => { const i = info(p); return <tr key={p.id} onClick={() => setOpen(p)}><td><button className="row"><Avatar name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{p.name}</b>{p.tags?.map(x => <Tag key={x} t={x} presets={P_TAG_PRESETS} />)}</button></td><td>{p.phone}</td><td>{p.consent ? VIA[p.via] : <span className="faint">{t('No consent')}</span>}</td><td>{i.came}</td><td>{missed(i.missed) ?? '0'}</td><td>{i.next ? when(i.next.start) : <span className="faint">{t('None')}</span>}</td></tr> })}</tbody></table>
       <div className="mlist">{list.map(p => { const i = info(p); return <button key={p.id} className="mrow" onClick={() => setOpen(p)}><Avatar name={p.name} hue={p.hue} size="lg" /><span className="grow"><b style={{ fontWeight: 550 }}>{p.name}</b><span className="small muted" style={{ display: 'block' }}>{i.next ? t('Next: {0}', when(i.next.start)) : t('No upcoming visits')}</span></span>{missed(i.missed)}</button> })}</div>
       {list.length === 0 && <div className="empty">{t('No patient matches “{0}”.', q)}</div>}
