@@ -576,3 +576,12 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 .board.six { grid-auto-columns: minmax(184px, 1fr); }   /* six columns with Lost still fit a laptop */
 .deal { cursor: pointer; }
 @media (max-width: 860px) { .board.six { grid-auto-columns: minmax(272px, 1fr); } }
+@media (max-width: 860px) { .deal-head { flex-wrap: wrap; } .deal-head > .grow { flex: 1 1 calc(100% - 52px); order: 1; } .deal-head > button { order: 2; } .deal-head > select { order: 3; } }   /* phone: the deal title takes the row, the stage goes under it */
+/* Chats: below 1180 px the buyer panel has no column of its own, so a button in the chat header slides it over the thread */
+.only-narrow { display: none !important; }
+@media (max-width: 1180px) {
+  .only-narrow { display: flex !important; } .btn.only-narrow { display: inline-flex !important; }
+  .chats { position: relative; }
+  .chats.has-open.info-open > .c-info { display: flex; position: absolute; top: 0; right: 0; bottom: 0; width: min(340px, 100%); background: var(--surface); border-left: 1px solid var(--line); box-shadow: -18px 0 40px rgba(0, 0, 0, .14); z-index: 5; }
+}
+@media (max-width: 860px) { .chats.has-open.info-open > .c-info { width: 100%; border-left: 0; box-shadow: none; } }

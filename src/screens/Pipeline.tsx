@@ -52,7 +52,7 @@ export default function Pipeline() {
                     <div className="row between" style={{ alignItems: 'flex-start' }}><b style={{ fontWeight: 550 }}>{dealTitle(d)}</b><Channel id={d.channel} label={false} /></div>
                     <div className="small muted">{c.name}, {agoText(d.createdAt)}</div>
                     <div className="row small muted gap6"><CalendarClock size={13} /><span className="ellipsis">{t(d.next)}</span></div>
-                    <div className="row between deal-foot">{d.value ? <span className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(d.value)}</span> : <span className="small faint">{t('No amount yet')}</span>}
+                    <div className="row between deal-foot">{d.value ? <span className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(d.value)}</span> : <span className="small faint ellipsis" style={{ minWidth: 0 }} title={t('No amount yet')}>{t('No amount yet')}</span>}
                       <span className="row gap6"><select className="btn sm only-m" value={d.stage} onClick={e => e.stopPropagation()} onChange={e => moveDeal(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select>{d.chatId && <button className="btn sm ghost icon" title={t('Open chat')} aria-label={t('Open chat')} onClick={e => { e.stopPropagation(); openChat(d.chatId!) }}><MessageCircle size={14} /></button>}{m ? <span title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></span> : <span className="no-owner" title={t('Unassigned')} aria-label={t('Unassigned')}>?</span>}</span></div>
                   </article>) })}
                 {ds.length === 0 && <p className="small faint" style={{ padding: '18px 8px', textAlign: 'center' }}>{t('Drag a request here')}</p>}
@@ -71,7 +71,7 @@ export default function Pipeline() {
       )}
       {shown && (() => { const d = shown, c = customer(d.customerId), m = member(d.managerId); return (
         <Drawer onClose={() => setOpenId(null)}>
-          <div className="sec row" style={{ alignItems: 'flex-start' }}>
+          <div className="sec row deal-head" style={{ alignItems: 'flex-start' }}>
             <div className="grow" style={{ minWidth: 0 }}><h1 style={{ overflowWrap: 'anywhere' }}>{dealTitle(d)}</h1><div className="small muted row gap6" style={{ marginTop: 4 }}><Channel id={d.channel} /><span>{t('created {0}', agoText(d.createdAt))}</span></div></div>
             <select className={'badge t-' + col(d.stage).tone} value={d.stage} onChange={e => moveDeal(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(x => <option key={x.id} value={x.id}>{t(x.label)}</option>)}</select>
             <button className="btn ghost icon" onClick={() => setOpenId(null)} aria-label={t('Close')}><X size={18} /></button>

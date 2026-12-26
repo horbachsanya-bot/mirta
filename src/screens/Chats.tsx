@@ -7,6 +7,7 @@ import { t, getLocale, forBuyer } from '../i18n'
 
 export default function Chats() {
   const { chats, orders, deals, go, focusChat, custEdits, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast, sendPayLink } = useStore()
+  const [info, setInfo] = useState(false)   // the buyer panel on a screen too narrow for the third column
   const [id, setId] = useState<string | null>(() => focusChat ?? (window.matchMedia('(max-width: 860px)').matches ? null : chats[0].id))
   const [owner, setOwner] = useState<'all' | 'mine' | 'none'>('all')
   const [filter, setFilter] = useState<'all' | 'unread'>('all')
@@ -38,7 +39,7 @@ export default function Chats() {
   const foreign = chat ? chat.lang !== 'en' && chat.lang !== getLocale() : false   // a Ukrainian chat needs no translation in the Ukrainian interface
 
   return (
-    <div className={'chats' + (chat ? ' has-open' : '')}>
+    <div className={'chats' + (chat ? ' has-open' : '') + (info ? ' info-open' : '')}>
       <div className="c-list">
         <div className="toolbar">
           <label className="field" style={{ flex: '1 0 100%' }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search chats')} aria-label={t('Search chats')} /></label>
@@ -65,6 +66,7 @@ export default function Chats() {
           <div className="row" style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
             <button className="btn ghost icon only-m" onClick={() => setId(null)} aria-label={t('Back to chats')}><ArrowLeft size={18} /></button>
             <Avatar name={cu.name} hue={cu.hue} /><div className="grow"><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{foreign ? t('via {0}, writes in {1}', t(CHANNELS[chat.channel].name), LANGS[chat.lang]) : t('via {0}', t(CHANNELS[chat.channel].name))}</div></div>
+            <button className={'btn icon only-narrow' + (info ? ' on' : '')} onClick={() => setInfo(v => !v)} aria-pressed={info} aria-label={t('About the buyer')} title={t('About the buyer')}><UserRound size={16} /></button>
             <button className="btn" onClick={() => newOrder(cu.id)}><Plus size={15} /><span className="only-d">{t('Create order')}</span></button>
           </div>
           <div className="row wrap gap6" style={{ padding: '8px 16px', borderBottom: '1px solid var(--line)' }}>
@@ -134,6 +136,7 @@ export default function Chats() {
 
       <div className="c-info">
         {cu && <div className="grow" style={{ overflowY: 'auto' }}>
+          <div className="row between only-narrow" style={{ padding: '10px 12px 0 16px' }}><b>{t('About the buyer')}</b><button className="btn ghost icon sm" onClick={() => setInfo(false)} aria-label={t('Close')}><X size={16} /></button></div>
           <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={cu.name} hue={cu.hue} size="lg" /><div><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{place(cu)}</div></div>
             <div className="row wrap gap6" style={{ justifyContent: 'center' }}>{(custEdits[cu.id]?.tags ?? cu.tags).map(x => <Tag key={x} t={x} presets={TAG_PRESETS} />)}</div>{custEdits[cu.id]?.note && <p className="small muted">{custEdits[cu.id]!.note}</p>}</div>
           <div className="sec kv" style={{ gridTemplateColumns: '80px 1fr' }}><span>{t('Phone')}</span><span className="num">{cu.phone}</span><span>{t('Email')}</span><span className="ellipsis">{cu.email}</span><span>{t('Orders')}</span><span className="num">{theirOrders.length ? cu.orders : 0}</span><span>{t('Spent')}</span><span className="num">{money(cu.spent)}</span></div>
