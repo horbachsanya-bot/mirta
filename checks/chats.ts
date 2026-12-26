@@ -315,4 +315,35 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   for (const k of ['Managers: sales against the plan, {0}', '{0} left to the plan', 'Sales plans', 'no plan']) ok(k in W, 'no Ukrainian for: ' + k)
 }
 
+// --- Sections from the reference menu (src/work.ts)
+{
+  const w = await import('../src/work.ts')
+  const d = await import('../src/data.ts'), L = await import('../src/i18n.ts')
+  const day = 864e5, mk = (o: object) => ({ id: 'x', title: 'x', kind: 'todo', due: NOW, managerId: 'm1', ...o }) as never
+  ok(w.taskBucket(mk({ due: NOW - 2 * day })) === 'overdue' && w.taskBucket(mk({ due: NOW + 60e3 })) === 'today' && w.taskBucket(mk({ due: NOW + 2 * day })) === 'upcoming', 'a task is late, due today or ahead')
+  ok(w.taskBucket(mk({ due: NOW - 2 * day, done: NOW })) === 'done', 'a ticked task is done even when it was late')
+  ok(w.taskBucket(mk({ due: NOW - 3 * 3600e3 })) === 'today', 'a task due earlier today is still for today, not late')
+  const deal = (stage: string, value: number, age: number) => ({ id: stage, title: '', customerId: 'c1', channel: 'instagram', value, stage, managerId: 'm1', createdAt: NOW - age * day, next: '' }) as never
+  const f = w.forecast([deal('offer', 1000, 2), deal('new', 500, 40), deal('won', 9000, 1), deal('lost', 700, 1)])
+  ok(f.rows.length === 2 && f.pipeline === 1500, 'won and lost deals are not in the forecast')
+  ok(Math.round(f.weighted) === 650, 'weighted forecast is amount times the chance of the stage')
+  ok(f.pastDue.length === 1 && f.pastDue[0].d.stage === 'new' && f.atRisk.length === 1, 'an old deal is past its day and at risk')
+  ok(f.weeks.reduce((s: number, x: { count: number }) => s + x.count, 0) === 2 && f.weeks[0].count === 1, 'every open deal falls into one week, a late one into this week')
+  const inv = w.invoices([{ id: 'a', num: 1, status: 'new', pay: 'unpaid', createdAt: NOW - 5 * day, total: 10 }, { id: 'b', num: 2, status: 'cancelled', pay: 'unpaid', createdAt: NOW, total: 5 }, { id: 'c', num: 3, status: 'new', pay: 'unpaid', createdAt: NOW - day, total: 5 }] as never)
+  ok(inv.length === 2 && inv[0].overdue && !inv[1].overdue && inv[0].no === 'INV-1', 'no invoice for a cancelled order, unpaid for over 3 days is overdue')
+  ok(w.payments(d.TXNS).every((x: { kind: string; category: string }) => x.kind === 'income' || x.category === 'Refund') && w.payments(d.TXNS).length > 0, 'payments are money in and refunds only')
+  const co = w.COMPANIES[0], st = w.companyStats(co, d.ORDERS, d.DEALS)
+  ok(st.orders === d.ORDERS.filter((o: { customerId: string; status: string }) => co.contacts.includes(o.customerId) && o.status !== 'cancelled' && o.status !== 'returned').length, 'a company counts the orders of its people')
+  ok(w.COMPANIES.every((c: { contacts: string[] }) => c.contacts.every(id => d.CUSTOMERS.some((x: { id: string }) => x.id === id))) && w.CONTRACTS.every((c: { companyId: string }) => w.COMPANIES.some((x: { id: string }) => x.id === c.companyId)), 'company people and contract companies exist')
+  ok(w.endsSoon({ status: 'signed', to: NOW + 10 * day } as never) && !w.endsSoon({ status: 'signed', to: NOW + 90 * day } as never) && !w.endsSoon({ status: 'ended', to: NOW + 10 * day } as never), 'only a signed contract that ends within 30 days is marked')
+  const cal = w.calendarItems(w.TASKS, CHATS, d.ORDERS)
+  ok(cal.length >= w.TASKS.length && cal.every((x: { at: number }, i: number) => !i || cal[i - 1].at <= x.at), 'the calendar holds every task, in order of time')
+  ok(cal.filter((x: { kind: string }) => x.kind === 'delivery').length === d.ORDERS.filter((o: { customerId: string; status: string }) => o.status === 'shipped').length, 'every shipped order has its delivery day')
+  const act = w.activity(d.ORDERS, CHATS, w.TASKS, [])
+  ok(act.length > 0 && act.every((x: { at: number }, i: number) => !i || act[i - 1].at >= x.at), 'the activity feed is newest first')
+  L.setLocale('uk')
+  const texts = [...w.TASKS.map((x: { title: string }) => x.title), ...w.SEQUENCES.flatMap((x: { name: string; goal: string; steps: [number, string][] }) => [x.name, x.goal, ...x.steps.map(y => y[1])]), ...w.CONTRACTS.map((x: { title: string }) => x.title), ...w.SERVICES.flatMap((x: { name: string; note: string; unit: string }) => [x.name, x.note, x.unit]), 'Tasks', 'Companies', 'Message sequences', 'Proposals', 'Contracts', 'Invoices', 'Forecast', 'Activity']
+  ok(texts.every(x => L.t(x) !== x), 'texts of the new sections are translated: ' + texts.filter(x => L.t(x) === x).join('; '))
+  L.setLocale('en')
+}
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
-import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope } from 'lucide-react'
+import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Activity as Pulse } from 'lucide-react'
 import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, dayLabel, product, REFUND_TEXT, customer, money, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, Avatar, Modal, Seg, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
@@ -18,18 +18,31 @@ import ClinicSettings from './screens/ClinicSettings'
 import ClinicChats from './screens/ClinicChats'
 import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats } from './automations'
+import { TASKS, taskBucket } from './work'
+import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
 type NavItem = { id: Route; label: string; icon: typeof LayoutGrid; group?: string }
 const SHOP_NAV: NavItem[] = [
   { id: 'home', label: 'Today', icon: LayoutGrid },
-  { id: 'orders', label: 'Orders', icon: ShoppingBag },
-  { id: 'pipeline', label: 'Pipeline', icon: Kanban },
   { id: 'chats', label: 'Chats', icon: MessageCircle },
-  { id: 'customers', label: 'Customers', icon: Users, group: 'Catalog' },
+  { id: 'tasks', label: 'Tasks', icon: ListChecks },
+  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'orders', label: 'Orders', icon: ShoppingBag, group: 'Sales' },
+  { id: 'pipeline', label: 'Pipeline', icon: Kanban },
+  { id: 'companies', label: 'Companies', icon: Building2 },
+  { id: 'customers', label: 'Customers', icon: Users },
   { id: 'products', label: 'Products and stock', icon: Package },
-  { id: 'finance', label: 'Money', icon: Wallet, group: 'Insights' },
+  { id: 'sequences', label: 'Message sequences', icon: Send },
+  { id: 'proposals', label: 'Proposals', icon: FileText, group: 'Documents' },
+  { id: 'contracts', label: 'Contracts', icon: FileSignature },
+  { id: 'invoices', label: 'Invoices', icon: Receipt },
+  { id: 'payments', label: 'Payments', icon: CreditCard },
+  { id: 'services', label: 'Services', icon: ConciergeBell },
+  { id: 'forecast', label: 'Forecast', icon: TrendingUp, group: 'Insights' },
+  { id: 'finance', label: 'Money', icon: Wallet },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+  { id: 'activity', label: 'Activity', icon: Pulse },
 ]
 const CLINIC_NAV: NavItem[] = [
   { id: 'c-home', label: 'Today', icon: LayoutGrid },
@@ -39,7 +52,7 @@ const CLINIC_NAV: NavItem[] = [
   { id: 'c-reminders', label: 'Reminders', icon: AlarmClock },
   { id: 'c-patients', label: 'Patients', icon: Users },
 ]
-const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products and stock', finance: 'Money', analytics: 'Analytics', settings: 'Settings', 'c-home': 'Today', 'c-chats': 'Messages', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
+const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products and stock', finance: 'Money', analytics: 'Analytics', settings: 'Settings', tasks: 'Tasks', calendar: 'Calendar', companies: 'Companies', sequences: 'Message sequences', proposals: 'Proposals', contracts: 'Contracts', invoices: 'Invoices', payments: 'Payments', services: 'Services', forecast: 'Forecast', activity: 'Activity', 'c-home': 'Today', 'c-chats': 'Messages', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
 
 function readTheme(): 'dark' | 'light' {
   // the key changed with the new look, so the light theme is what everyone sees first
@@ -56,6 +69,7 @@ export default function App() {
   const switchLocale = () => { const l = locale === 'uk' ? 'en' : 'uk'; setLocale(l); setLoc(l) }
   useEffect(() => { document.documentElement.lang = locale }, [locale])
   const [route, setRoute] = useState<Route>(initialRoute)
+  const [tasks, setTasks] = useState(TASKS)
   const [collapsed, setCollapsed] = useState(true)
   const [menu, setMenu] = useState(false)
   const [orders, setOrders] = useState(ORDERS)
@@ -209,6 +223,8 @@ export default function App() {
       setChats(cs => cs.map(c => c.id === id && c.unread ? { ...c, unread: 0 } : c)) },
     // stage and owner of a live chat are saved; reminders, notes and lost reasons stay in memory for now
     addChat: c => setChats(cs => [c, ...cs]), routeNow: () => setRouteTick(n => n + 1),
+    tasks, toggleTask: id => setTasks(l => l.map(x => x.id === id ? { ...x, done: x.done ? undefined : NOW } : x)),
+    addTask: title => setTasks(l => [{ id: 'tn' + l.length, title, kind: 'todo', due: NOW + 20 * 60e3, managerId: ME.id }, ...l]),
     patchChat: (id, patch) => { if (isLive(id)) { setLive(id, c => ({ ...c, ...patch })); if ('stage' in patch || 'managerId' in patch) patchLiveChat(id, { ...('stage' in patch ? { stage: patch.stage } : {}), ...('managerId' in patch ? { manager_id: patch.managerId ?? null } : {}) }); return }
       setChats(cs => cs.map(c => c.id === id ? { ...c, ...patch } : c)) },
     openChat: id => { go('chats'); setFocusChat(id) },
@@ -216,19 +232,20 @@ export default function App() {
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
     }
     return store
-  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go])
+  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go, tasks])
 
   const counts: Partial<Record<Route, number>> = {
     orders: orders.filter(o => o.status === 'new').length,
     chats: chats.reduce((s, c) => s + c.unread, 0),
     pipeline: allDeals.filter(d => d.stage !== 'won').length,
+    tasks: tasks.filter(x => ['today', 'overdue'].includes(taskBucket(x))).length,
     'c-chats': clinic.chats.filter(c => waitsSince(c) !== null).length,
     'c-requests': clinic.requests.filter(r => r.status === 'new').length + clinic.waiting.filter(w => offerFor(clinic.cfg, clinic.visits, w)).length,
     'c-reminders': clinic.visits.filter(v => isUpcoming(v) && v.status === 'booked' && v.msgs.length > 0).length,
   }
   const visit = clinic.visits.find(v => v.id === clinic.openVisit)
   const open = openId ? orders.find(o => o.id === openId) : null
-  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
+  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, tasks: Tasks, calendar: Calendar, companies: Companies, sequences: Sequences, proposals: Proposals, contracts: Contracts, invoices: Invoices, payments: Payments, services: Services, forecast: Forecast, activity: Activity, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
 
   return (
     <StoreCtx.Provider value={store}><ClinicCtx.Provider value={clinic}>
