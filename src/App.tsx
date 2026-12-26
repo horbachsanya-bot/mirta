@@ -222,7 +222,7 @@ export default function App() {
     },
     // the id is either a deal or a chat shown as a card
     moveDeal: (id, stage) => { if (isLive(id)) { setLive(id, c => ({ ...c, stage, lostReason: undefined })); patchLiveChat(id, { stage }); return }
-      setDeals(ds => ds.map(d => d.id === id ? { ...d, stage } : d)); setChats(cs => cs.map(c => c.id === id ? { ...c, stage, lostReason: undefined } : c)) },
+      setDeals(ds => ds.map(d => d.id === id ? { ...d, stage, lostReason: undefined } : d)); setChats(cs => cs.map(c => c.id === id ? { ...c, stage, lostReason: undefined } : c)) },
     // a reply makes an unowned chat mine, starts the conversation stage and settles the reminder to write again
     sendMessage: (chatId, text, tr) => isLive(chatId) ? void (() => {
       const c = chats.find(x => x.id === chatId); if (!c) return
@@ -237,6 +237,8 @@ export default function App() {
     addChat: c => setChats(cs => [c, ...cs]), routeNow: () => setRouteTick(n => n + 1),
     tasks, toggleTask: id => setTasks(l => l.map(x => x.id === id ? { ...x, done: x.done ? undefined : NOW } : x)),
     addTask: title => setTasks(l => [{ id: 'tn' + l.length, title, kind: 'todo', due: NOW + 20 * 60e3, managerId: ME.id }, ...l]),
+    patchDeal: (id, patch) => setDeals(ds => ds.map(d => d.id === id ? { ...d, ...patch } : d)),
+    addDeal: d => setDeals(ds => [{ ...d, id: 'h' + ds.length, createdAt: NOW }, ...ds]),
     patchChat: (id, patch) => { if (isLive(id)) { setLive(id, c => ({ ...c, ...patch })); if ('stage' in patch || 'managerId' in patch) patchLiveChat(id, { ...('stage' in patch ? { stage: patch.stage } : {}), ...('managerId' in patch ? { manager_id: patch.managerId ?? null } : {}) }); return }
       setChats(cs => cs.map(c => c.id === id ? { ...c, ...patch } : c)) },
     openChat: id => { go('chats'); setFocusChat(id) },

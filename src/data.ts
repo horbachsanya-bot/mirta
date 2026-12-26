@@ -73,7 +73,7 @@ export interface Order {
   /** Money given back so far; the order is 'refunded' once it reaches the total. */
   refunded?: number
 }
-export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string; chatId?: string }
+export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string; chatId?: string; /** Why a hand-made deal was lost; a chat keeps its own reason. */ lostReason?: string }
 export interface Message { id: string; from: 'them' | 'us'; text: string; at: number; tr?: string }
 export type Lang = 'en' | 'de' | 'es' | 'fr' | 'pt' | 'uk'
 export const LANGS: Record<Lang, string> = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', pt: 'Português', uk: 'Українська' }

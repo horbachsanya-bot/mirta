@@ -50,6 +50,9 @@ export interface Store {
   /** Gives money back; false when the amount is not allowed. */
   refundOrder: (orderId: string, amount: number, reason: string) => boolean
   moveDeal: (id: string, stage: string) => void
+  /** Changes a hand-made deal; a chat deal is changed through its chat. */
+  patchDeal: (id: string, patch: Partial<Deal>) => void
+  addDeal: (d: Omit<Deal, 'id' | 'createdAt'>) => void
   sendMessage: (chatId: string, text: string, tr?: string) => void
   readChat: (chatId: string) => void
   patchChat: (chatId: string, patch: Partial<Chat>) => void
