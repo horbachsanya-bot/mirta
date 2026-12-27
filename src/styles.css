@@ -598,3 +598,12 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
   .orders-t th:last-child, .orders-t td:last-child { padding-left: 5px; padding-right: 12px; }
   .orders-t .thumb { display: none; }   /* nine columns: the letter tile gives its place to the product name */
 }
+/* No room for a table (a narrow window, or the wide menu open next to it): the same rows as on a phone. */
+@media (max-width: 1020px) { .table { display: none; } .mlist { display: block; } }
+@media (max-width: 1364px) {   /* the wide menu takes 184 px more than the rail: the same dense orders table starts that much earlier */
+  .app:not(.collapsed) .table .o-cell .ellipsis { white-space: normal; overflow: visible; }
+  .app:not(.collapsed) .orders-t :is(th, td):not(:first-child, :last-child) { padding-left: 5px; padding-right: 5px; }
+  .app:not(.collapsed) .orders-t :is(th, td):last-child { padding-left: 5px; padding-right: 12px; }
+  .app:not(.collapsed) .orders-t .thumb { display: none; }
+}
+@media (max-width: 1210px) { .app:not(.collapsed) .table { display: none; } .app:not(.collapsed) .mlist { display: block; } }
