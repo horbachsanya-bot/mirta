@@ -79,8 +79,8 @@ export const splitStock = (products: Product[]): Extra => Object.fromEntries(pro
 export const qtyAt = (p: Product, wh: string, extra: Extra): number => { const e = extra[p.id] ?? {}; return wh === MAIN ? p.stock - Object.values(e).reduce((s, n) => s + n, 0) : e[wh] ?? 0 }
 export const whStats = (wh: string, products: Product[], extra: Extra) => products.reduce((s, p) => { const n = qtyAt(p, wh, extra); return n > 0 ? { skus: s.skus + 1, units: s.units + n, value: s.value + n * p.cost } : s }, { skus: 0, units: 0, value: 0 })
 
-/** `cost`: what the supplier took for a unit, dollars; the cost on the product card when missing. */
-export interface Line { productId: string; qty: number; cost?: number }
+/** `cost`: what the supplier took for a unit, dollars; the cost on the product card when missing. `was`: the cost on the card before the purchase. */
+export interface Line { productId: string; qty: number; cost?: number; was?: number }
 /** Moves units between two warehouses: the new map, or the reason it cannot be done. A product's total does not change. */
 export function moveStock(products: Product[], extra: Extra, from: string, to: string, lines: Line[]): Extra | string {
   if (from === to) return 'Pick two different warehouses'
@@ -133,7 +133,18 @@ export function applyCount(products: Product[], extra: Extra, wh: string, lines:
 }
 export const countDiff = (lines: CountLine[]) => ({ changed: lines.filter(l => l.counted !== l.was).length, net: lines.reduce((s, l) => s + l.counted - l.was, 0) })
 
-export interface Transfer { id: string; num: number; at: number; from: string; to: string; lines: Line[]; by: string }
+export interface Transfer { id: string; num: number; at: number; from: string; to: string; lines: Line[]; by: string; /** Undone: stays in the list, moved nothing in the end. */ undone?: boolean }
+/** The purchase that can still be undone: only when nothing was moved or received after it. */
+export const lastPurchase = (transfers: Transfer[]) => { const x = transfers.find(y => !y.undone); return x?.from === 'purchase' ? x : undefined }
+/** Takes a purchase back: units off the warehouse and the cost on the card as it was. The new map, or the reason as text. Changes the products in place (demo data). */
+export function undoPurchase(products: Product[], extra: Extra, x: Pick<Transfer, 'to' | 'lines'>): Extra | string {
+  const of = (l: Line) => products.find(p => p.id === l.productId)
+  if (x.lines.some(l => { const p = of(l); return !p || qtyAt(p, x.to, extra) < l.qty })) return 'Some of these goods have already left the warehouse'
+  const next = { ...extra }
+  for (const l of x.lines) { const p = of(l)!; p.stock -= l.qty; if (l.was !== undefined) p.cost = l.was
+    if (x.to !== MAIN) next[p.id] = { ...next[p.id], [x.to]: (next[p.id]?.[x.to] ?? 0) - l.qty } }
+  return next
+}
 export interface StockCount { id: string; num: number; at: number; wh: string; lines: CountLine[]; by: string }
 const P = (i: number) => PRODUCTS[i].id
 // history before the demo starts: already inside the numbers above

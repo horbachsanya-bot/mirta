@@ -66,7 +66,7 @@ export interface Store {
   /** Promotions (src/stock.ts). `addPromo` gives the reason when it cannot be started. */
   promos: Promo[]; addPromo: (x: Omit<Promo, 'id'>) => string | null; endPromo: (id: string) => void
   codes: PromoCode[]; addCode: (x: { code: string; pct: number; to?: number; limit?: number; min?: number }) => string | null; removeCode: (code: string) => void; spendCode: (code: string) => void
-  extra: Extra; transfers: Transfer[]; stockCounts: StockCount[]; moveStock: (from: string, to: string, lines: Line[]) => string | null; countStock: (wh: string, lines: CountLine[]) => void
+  extra: Extra; transfers: Transfer[]; stockCounts: StockCount[]; moveStock: (from: string, to: string, lines: Line[]) => string | null; undoPurchase: () => string | null; countStock: (wh: string, lines: CountLine[]) => void
   openChat: (chatId: string) => void
   openOrder: (id: string | null) => void
   newOrder: (customerId?: string, preset?: OrderPreset) => void

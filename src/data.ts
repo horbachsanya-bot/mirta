@@ -100,7 +100,7 @@ export interface Chat { id: string; customerId: string; channel: ChannelId; unre
 /** `after` is how many messages the chat had when the note was written, so it stays in its place in the thread. */
 export interface Note { id: string; at: number; by: string; text: string; after: number }
 export interface Template { id: string; text: string; group?: string }
-export interface Txn { id: string; at: number; kind: 'income' | 'expense'; category: string; amount: number; method: string; ref: string }
+export interface Txn { /** The transfer (src/stock.ts) this supplier payment is for: undoing the purchase takes the line away. */ transfer?: string; id: string; at: number; kind: 'income' | 'expense'; category: string; amount: number; method: string; ref: string }
 
 // --- seeded random so the demo looks the same on every load
 let seed = 20261225

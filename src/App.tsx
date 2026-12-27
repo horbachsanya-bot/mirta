@@ -20,7 +20,7 @@ import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, SOURCES, applyCount, addPromo, endPromo, priceNow, addCode, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, lastPurchase, undoPurchase, SOURCES, applyCount, addPromo, endPromo, priceNow, addCode, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -75,6 +75,7 @@ const C_MAKE: typeof MAKE = [['visit', 'Visit', CalendarDays, 'c-calendar'], ['p
 const MAKE_SAY: Record<string, string> = { deal: 'New deal', customer: 'New customer', task: 'New task', product: 'New product', expense: 'New expense', patient: 'New patient' }
 const initialRoute = (): Route => { const raw = location.hash.slice(1); const h = (raw === 'store-settings' ? 'settings' : raw) as Route; return h in TITLES ? h : 'home' }
 
+let booked = 0   // ids of the lines written to Money while the app is open
 export default function App() {
   const [theme, setTheme] = useState(readTheme)
   const [locale, setLoc] = useState(getLocale)
@@ -149,7 +150,7 @@ export default function App() {
     const stock = (o: Order, to: OrderStatus) => { const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
     const custom = (next: Order) => { const st = runCustom(next); if (st && stock(next, st)) setOrders(os => os.map(x => x.id === next.id ? { ...withStatus(x, st), events: [...x.events, { at: NOW, text: `Automation: status changed to ${STATUSES[st].label}` }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
-    const book = (t: Omit<Txn, 'id' | 'at'>) => setTxns(l => [{ ...t, id: 'x' + l.length, at: NOW }, ...l])
+    const book = (t: Omit<Txn, 'id' | 'at'>) => { const id = 'x' + ++booked; setTxns(l => [{ ...t, id, at: NOW }, ...l]) }
     const store: Store = {
     orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns, addTxn: book, listings,
     setListing: (pid, ch, l) => setListings(all => { const row = { ...all[pid] }; if (l) row[ch] = l; else delete row[ch]; return { ...all, [pid]: row } }),
@@ -263,9 +264,12 @@ export default function App() {
     removeCode: code => setCodes(l => l.filter(c => c.code !== code)), spendCode: code => setCodes(l => l.map(c => c.code === code ? { ...c, used: c.used + 1 } : c)),
     moveStock: (from, to, lines) => { const costs = from === 'purchase' ? lines.flatMap(l => { const p = PRODUCTS.find(x => x.id === l.productId); return p ? [{ p, was: p.cost, now: averageCost(p, l.qty, l.cost ?? p.cost) }] : [] }) : []
       const r = from in SOURCES ? receiveStock(PRODUCTS, extra, to, lines) : moveStock(PRODUCTS, extra, from, to, lines); if (typeof r === 'string') return r
-      if (from === 'purchase') purchaseTxns(PRODUCTS, transfers.length + 1, lines).forEach(book)
+      if (from === 'purchase') purchaseTxns(PRODUCTS, transfers.length + 1, lines).forEach(x => book({ ...x, transfer: 'tr' + (transfers.length + 1) }))
       costs.filter(c => c.now !== c.was).forEach(({ p, was, now }) => { setOrders(os => keepCost(os, { id: p.id, cost: was })); p.cost = now })
-      setExtra(r); setTransfers(l => [{ id: 'tr' + (l.length + 1), num: l.length + 1, at: NOW, from, to, lines, by: ME.name }, ...l]); return null },
+      setExtra(r); setTransfers(l => [{ id: 'tr' + (l.length + 1), num: l.length + 1, at: NOW, from, to, lines: costs.length ? lines.map((x, i) => ({ ...x, was: costs[i]?.was })) : lines, by: ME.name }, ...l]); return null },
+    undoPurchase: () => { const x = lastPurchase(transfers); if (!x) return 'There is no purchase to undo'
+      const r = undoPurchase(PRODUCTS, extra, x); if (typeof r === 'string') return r
+      setExtra(r); setTransfers(l => l.map(y => y.id === x.id ? { ...y, undone: true } : y)); setTxns(l => l.filter(y => y.transfer !== x.id)); return null },
     countStock: (wh, lines) => { setExtra(applyCount(PRODUCTS, extra, wh, lines)); setStockCounts(l => [{ id: 'sc' + (l.length + 1), num: l.length + 1, at: NOW, wh, lines, by: ME.name }, ...l]) },
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
     }

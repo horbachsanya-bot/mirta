@@ -371,6 +371,11 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       ok(k.averageCost({ stock: 10, cost: 5 }, 10, 7) === 6 && k.averageCost({ stock: 0, cost: 5 }, 3, 7) === 7 && k.averageCost({ stock: 4, cost: 0 }, 3, 7) === 7 && k.averageCost({ stock: 10, cost: 5 }, 10, 0) === 5, 'a purchase moves the cost to the average over the stock')
       const os = ['delivered', 'packing'].map(status => ({ ...d.ORDERS[0], status, items: [{ productId: d.PRODUCTS[0].id, qty: 1, price: 50 }] })) as typeof d.ORDERS, kept = k.keepCost(os, { id: d.PRODUCTS[0].id, cost: 99 }), twice = k.keepCost(kept, { id: d.PRODUCTS[0].id, cost: 1 })
       ok(twice[0].items[0].cost === 99 && twice[1].items[0].cost === undefined && d.orderProfit(twice[0]).goods === 99, 'a shipped order keeps the cost it was sold at')
+      const u = [{ id: 'z', stock: 13, cost: 6 }] as never[], buy = { to: 'shop', lines: [{ productId: 'z', qty: 3, cost: 7, was: 5 }] }, z = u[0] as { stock: number; cost: number }
+      ok(typeof k.undoPurchase(u, { z: { shop: 2 } }, buy) === 'string' && z.stock === 13 && z.cost === 6, 'a purchase whose goods have left cannot be undone')
+      const un = k.undoPurchase(u, { z: { shop: 4 } }, buy) as Record<string, Record<string, number>>; ok(un.z.shop === 1 && z.stock === 10 && z.cost === 5, 'an undone purchase takes its units and its cost back')
+      const tr = (from: string, undone?: boolean) => ({ from, undone }) as never
+      ok(!k.lastPurchase([tr('main'), tr('purchase')]) && !k.lastPurchase([tr('return')]) && !!k.lastPurchase([tr('purchase', true), tr('purchase')]), 'only the newest move can be undone, and only a purchase')
       const uk = L.t(x.ref); ok(uk.startsWith('Закупівля № 4') && !uk.includes('Linen'), 'the purchase line in Money is translated: ' + uk) }
     const c1 = k.applyCount(ps, m1, 'shop', [{ productId: 'a', was: 4, counted: 3 }]) as never
     ok(k.qtyAt(ps[0], 'shop', c1) === 3 && k.qtyAt(ps[0], k.MAIN, c1) === 6 && (ps[0] as { stock: number }).stock === 9, 'a count in a side warehouse changes it and the total, not the main one')
