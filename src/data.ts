@@ -70,6 +70,8 @@ export interface Order {
   events: OrderEvent[]; delivery?: Delivery; eta?: number
   /** The warehouse it ships from (ids in src/stock.ts); the main one when missing. */
   warehouse?: string
+  /** The warehouse that took the goods of a returned order back; cleared when the status changes. */
+  received?: string
   /** The promo code that gave `discount`, when there was one. */
   promoCode?: string
   /** The pay link sent to the buyer: when it went out, was opened and was paid. */

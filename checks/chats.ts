@@ -436,7 +436,11 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       const e2 = k.stockFor(ord('shipped', 'shop'), 'packing', ps, e1) as never; ok(at(e2) === '10,3,4,6', 'a status set back returns units and reserve')
       const e3 = k.stockFor(ord('new'), 'shipped', ps, e2) as never; ok(at(e3) === '8,1,4,4', 'without a warehouse the main one ships')
       const e4 = k.stockFor(ord('shipped'), 'cancelled', ps, e3) as never; ok(at(e4) === '10,1,4,6', 'a cancelled shipment returns to stock without a reserve')
-      ok(at(k.stockFor(ord('new'), 'cancelled', ps, e4) as never) === '10,0,4,6', 'a cancelled order frees its reserve, never below zero') }
+      ok(at(k.stockFor(ord('new'), 'cancelled', ps, e4) as never) === '10,0,4,6', 'a cancelled order frees its reserve, never below zero')
+      const back = { ...ord('returned'), received: 'shop' }, now = at(e4)
+      ok(k.toReceive(ord('returned')) && !k.toReceive(back) && !k.toReceive(ord('delivered')) && !k.toReceive(ord('returned', undefined, 2, 'imp1')), 'goods are taken back once, only for a returned order of ours')
+      ok(k.stockFor(back, 'returned', ps, e4) === e4 && k.stockFor(back, 'cancelled', ps, e4) === e4 && at(e4) === now, 'goods taken back are not returned twice')
+      const e5 = k.stockFor(back, 'shipped', ps, e4) as never; ok(p.stock === 8 && k.withStatus(back, 'shipped').received === undefined && k.withStatus(back, 'returned').received === 'shop' && at(k.stockFor(ord('shipped'), 'packing', ps, e5) as never).startsWith('10,2'), 'an order sent again takes its goods off the stock again') }
     ok(!k.codeFits(lim[1], 29.99) && k.codeFits(lim[1], 30) && k.codeFits(lim[0], 0), 'a promo code with a least total works from that total of goods')
     ok(typeof k.addCode(lim, { code: 'NEW', pct: 5, limit: 0 }, 1000) === 'string' && typeof k.addCode(lim, { code: 'NEW', pct: 5, limit: 1.5 }, 1000) === 'string' && typeof k.addCode(lim, { code: 'NEW', pct: 5, min: -1 }, 1000) === 'string'
       && (k.addCode(lim, { code: 'NEW', pct: 5, limit: 3, min: 0 }, 1000) as { limit?: number; min?: number }[])[0].limit === 3, 'a new promo code needs a sane limit and least total')

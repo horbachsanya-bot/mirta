@@ -37,17 +37,21 @@ export const notShipped = (o: Pick<Order, 'status'>) => o.status === 'new' || o.
 /** Products of the order the warehouse does not hold enough of. */
 export const shortAt = (items: Pick<OrderItem, 'productId' | 'qty'>[], wh: string, products: Product[], extra: Extra) =>
   products.filter(p => { const need = items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, 0); return need > 0 && need > qtyAt(p, wh, extra) })
-type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse'>
+type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse' | 'received'>
 const imported = (o: Pick<Order, 'id'>) => o.id.startsWith('imp')   // orders from another system touch no stock (src/importer.ts)
 /** Goods an order that has not shipped yet lacks in its warehouse. */
 export const lacking = (o: StockOrder, products: Product[], extra: Extra) => notShipped(o) && !imported(o) ? shortAt(o.items, o.warehouse ?? MAIN, products, extra) : []
-/** What an order holds: units in reserve until it ships, units gone after it (a return does not bring them back by itself: a count does), nothing when cancelled. */
+/** A returned order whose goods have not been taken back yet. */
+export const toReceive = (o: StockOrder) => o.status === 'returned' && !o.received && !imported(o)
+/** The order in another status: goods taken back count only while it stays returned. */
+export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, received: status === o.status ? o.received : undefined })
+/** What an order holds: units in reserve until it ships, units gone after it (a return does not bring them back by itself: the button in the order does, see `received`), nothing when cancelled. */
 const holds = (s: OrderStatus) => notShipped({ status: s }) ? 'reserve' : s === 'cancelled' ? 'none' : 'gone'
 /** Moves stock and reserve when an order goes to a new status: the new map, or the reason it cannot ship. Works both ways, so a status set by mistake can be set back. Changes the products in place (demo data).
  *  shortcut: goes by the old status; an order cancelled while the rule "goods returned to stock" is off keeps its reserve, and reopening it reserves twice. Keep the hold on the order when that matters. */
 export function stockFor(o: StockOrder, to: OrderStatus, products: Product[], extra: Extra): Extra | string {
-  const was = holds(o.status), now = holds(to)
-  if (was === now || imported(o)) return extra
+  const was = o.received ? 'none' : holds(o.status), now = holds(to)
+  if (o.status === to || was === now || imported(o)) return extra
   if (now === 'gone' && shortAt(o.items, o.warehouse ?? MAIN, products, extra).length) return 'Not enough goods in the warehouse'
   const wh = whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN, next = { ...extra }
   for (const l of o.items) { const p = products.find(x => x.id === l.productId); if (!p) continue
