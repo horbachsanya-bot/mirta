@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, Percent } from 'lucide-react'
 import { t, tn } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
-import { useStore, Badge } from '../ui'
-import { WAREHOUSES, MAIN, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
+import { useStore, Badge, Seg } from '../ui'
+import { WAREHOUSES, MAIN, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const wh = (id: string) => WAREHOUSES.find(w => w.id === id)!
@@ -106,7 +106,36 @@ const iso = (at: number) => { const d = new Date(at), two = (n: number) => Strin
 const dayStart = (s: string) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d).getTime() }
 const PROMO_STATE = { on: ['On now', 'green'], soon: ['Planned', 'blue'], over: ['Over', 'gray'] } as const
 
+type PromoView = 'promos' | 'codes'
+const PromoSwitch = ({ view, set }: { view: PromoView; set: (v: PromoView) => void }) => <Seg value={view} onChange={set} options={[{ value: 'promos', label: t('Promotions') }, { value: 'codes', label: t('Promo codes') }]} />
+
+function PromoCodes({ view, set }: { view: PromoView; set: (v: PromoView) => void }) {
+  const { codes, addCode, removeCode, toast } = useStore()
+  const [code, setCode] = useState(''), [pct, setPct] = useState(''), [to, setTo] = useState('')
+  const save = () => { const err = addCode({ code, pct: Number(pct), to: to ? dayStart(to) + DAY - 1 : undefined }); if (err) return toast(t(err))
+    toast(t('Promo code saved: {0}, −{1}%', code.trim().toUpperCase(), pct)); setCode(''); setPct(''); setTo('') }
+  return <Page><div className="toolbar"><PromoSwitch view={view} set={set} />
+    <label className="field" style={{ width: 230 }}><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder={t('Code, for example SPRING10')} aria-label={t('Code')} autoComplete="off" /></label>
+    <label className="field" style={{ width: 120 }}><input type="number" min={1} max={90} value={pct} onChange={e => setPct(e.target.value)} placeholder={t('Discount, %')} aria-label={t('Discount, %')} /></label>
+    <label className="field" style={{ width: 150 }} title={t('Last day, empty: no end')}><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label={t('Last day, empty: no end')} /></label>
+    <button className="btn primary" onClick={save} disabled={!code.trim() || !pct}><Percent size={15} />{t('Save the code')}</button>
+    <span className="grow" /><Demo>Demo: the manager types the code in a new order made by hand. Shops and marketplaces do not know these codes.</Demo></div>
+    <Body><Rows<PromoCode> rows={codes} id={x => x.code} none="No promo codes yet" cols={[
+      { h: 'Code', c: x => <b className="num" style={{ fontWeight: 550 }}>{x.code}</b>, s: x => x.code },
+      { h: 'Discount', right: true, c: x => <b className="num" style={{ fontWeight: 550 }}>−{x.pct}%</b>, s: x => x.pct },
+      { h: 'Last day', lab: true, c: x => <span className="muted num">{x.to ? dayLabel(x.to) : t('No end')}</span>, s: x => x.to ?? Infinity },
+      { h: 'Used', right: true, lab: true, c: x => <span className="num">{x.used} {tn(x.used, 'order', 'orders')}</span>, s: x => x.used },
+      { h: 'State', c: x => codeOver(x) ? <Badge tone="gray">{t('Over')}</Badge> : <Badge tone="green">{t('Works')}</Badge>, s: x => codeOver(x) ? 1 : 0 },
+      { h: '', right: true, c: x => <button className="btn sm" onClick={() => { removeCode(x.code); toast(t('Promo code {0} is deleted', x.code)) }}>{t('Delete')}</button> },
+    ]} /></Body></Page>
+}
+
 export function Promos() {
+  const [view, setView] = useState<PromoView>('promos')
+  return view === 'codes' ? <PromoCodes view={view} set={setView} /> : <PromoList view={view} set={setView} />
+}
+
+function PromoList({ view, set }: { view: PromoView; set: (v: PromoView) => void }) {
   const { promos, addPromo, endPromo, toast } = useStore()
   const [pid, setPid] = useState(''), [pct, setPct] = useState(''), [from, setFrom] = useState(iso(NOW)), [to, setTo] = useState(iso(NOW + 7 * DAY))
   // the list holds products and whole categories: a category is 'cat:' plus its name
@@ -118,7 +147,7 @@ export function Promos() {
   // for a category the price and what is left are those of its cheapest and its thinnest product
   const priceOf = (x: Promo) => Math.min(...promoProducts(x).map(y => promoPrice(y.price, x.pct)))
   const left = (x: Promo) => Math.min(...promoProducts(x).map(y => promoPrice(y.price, x.pct) - y.cost))
-  return <Page><div className="toolbar">
+  return <Page><div className="toolbar"><PromoSwitch view={view} set={set} />
     <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option><optgroup label={t('Whole category')}>{[...new Set(PRODUCTS.map(x => x.category))].map(c => <option key={c} value={'cat:' + c}>{t(c)}, {count(PRODUCTS.filter(x => x.category === c).length)}</option>)}</optgroup><optgroup label={t('One product')}>{PRODUCTS.map(x => <option key={x.id} value={x.id}>{t(x.name)} — {money(x.price)}</option>)}</optgroup></select>
     <label className="field" style={{ width: 120 }}><input type="number" min={1} max={90} value={pct} onChange={e => setPct(e.target.value)} placeholder={t('Discount, %')} aria-label={t('Discount, %')} /></label>
     <label className="field" style={{ width: 150 }}><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label={t('First day')} /></label>

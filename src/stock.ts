@@ -91,3 +91,28 @@ export const PROMOS: Promo[] = [
   { id: 'pr2', productId: P(2), pct: 15, from: day0(NOW - 3 * DAY), to: day0(NOW + 4 * DAY) + DAY - 1 },
   { id: 'pr1', productId: P(8), pct: 10, from: day0(NOW - 20 * DAY), to: day0(NOW - 13 * DAY) + DAY - 1 },
 ]
+
+// Promo codes: a percent off a whole order, typed by the manager in the new order form. Demo only: no shop or marketplace knows them.
+export interface PromoCode { code: string; pct: number; /** end of the last day; none: no end */ to?: number; used: number }
+export const codeOver = (c: PromoCode, now = NOW) => c.to !== undefined && now > c.to
+/** The code for what was typed, or the reason as text. */
+export function readCode(codes: PromoCode[], text: string, now = NOW): PromoCode | string {
+  const c = codes.find(x => x.code === text.trim().toUpperCase())
+  return !c ? 'There is no such promo code' : codeOver(c, now) ? 'This promo code is over' : c
+}
+/** Money off an order: the percent of the goods, to the cent. */
+export const codeOff = (sub: number, pct: number) => Math.round(sub * pct) / 100
+/** Returns the new list, or the reason as text. */
+export function addCode(codes: PromoCode[], x: { code: string; pct: number; to?: number }, now = NOW): PromoCode[] | string {
+  const code = x.code.trim().toUpperCase()
+  if (!/^[A-Z0-9]{3,20}$/.test(code)) return 'A code is 3 to 20 Latin letters and digits'
+  if (!Number.isInteger(x.pct) || x.pct < 1 || x.pct > 90) return 'The discount is a whole number from 1 to 90'
+  if (x.to !== undefined && x.to < now) return 'These days have already passed'
+  if (codes.some(c => c.code === code)) return 'There is already such a code'
+  return [{ code, pct: x.pct, to: x.to, used: 0 }, ...codes]
+}
+export const CODES: PromoCode[] = [
+  { code: 'WELCOME10', pct: 10, used: 34 },
+  { code: 'XMAS15', pct: 15, to: day0(NOW + 6 * DAY) + DAY - 1, used: 12 },
+  { code: 'AUTUMN20', pct: 20, to: day0(NOW - 25 * DAY) + DAY - 1, used: 57 },
+]

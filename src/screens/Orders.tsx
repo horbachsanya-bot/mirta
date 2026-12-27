@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { priceNow } from '../stock'
+import { priceNow, readCode, codeOff, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
@@ -160,7 +160,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
 }
 
 export function NewOrder({ customerId, preset, onClose }: { customerId?: string; preset?: OrderPreset; onClose: () => void }) {
-  const { addOrder, orders, openOrder, go, sendMessage, chats, promos } = useStore()
+  const { addOrder, orders, openOrder, go, sendMessage, chats, promos, codes, spendCode } = useStore()
   const priceOf = (id: string) => priceNow(promos, product(id))   // the promo price while a promotion is on
   const [cust, setCust] = useState(customerId ?? CUSTOMERS[0].id)
   const [chan, setChan] = useState<ChannelId>(chats.find(c => c.id === preset?.chatId)?.channel ?? (customerId ? customer(customerId).channel : 'instagram'))
@@ -173,17 +173,22 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const [carrier, setCarrier] = useState(preset?.carrier ?? 'DPD')
   const pickCustomer = (id: string) => { setCust(id); const c = customer(id); setRecipient(c.name); setPhone(c.phone); setAddress(place(c)) }
   const sub = items.reduce((s, i) => s + i.qty * i.price, 0)
+  // a promo code takes its percent off the goods, on top of promo prices
+  const [codeText, setCodeText] = useState(''), [code, setCode] = useState<PromoCode | null>(null), [codeErr, setCodeErr] = useState('')
+  const off = code ? codeOff(sub, code.pct) : 0, total = Math.round((sub - off) * 100) / 100
+  const applyCode = () => { const r = readCode(codes, codeText); if (typeof r === 'string') { setCode(null); setCodeErr(r) } else { setCode(r); setCodeErr(''); setCodeText('') } }
   const setItem = (n: number, patch: Partial<OrderItem>) => setItems(l => l.map((it, i) => i === n ? { ...it, ...patch } : it))
   const save = () => {
-    const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: 'new', pay, items, shipping: 0, discount: 0, total: sub,
-      carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }] }
+    const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: 'new', pay, items, shipping: 0, discount: off, total, promoCode: code?.code,
+      carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(code ? [{ at: NOW, text: `Promo code ${code.code} applied, −${code.pct}%`, by: ME.name }] : [])] }
+    if (code) spendCode(code.code)
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
     addOrder(o, preset?.chatId); onClose()
     if (preset?.chatId) {
       // order drafted from a chat: stay in the conversation and confirm to the buyer
       const uk = chats.find(c => c.id === preset.chatId)?.lang === 'uk', list = () => items.map(it => `${uk ? t(product(it.productId).name) : product(it.productId).name} × ${it.qty}`).join(', ')
-      const text = uk ? forBuyer(() => `Готово! Замовлення #${o.num} створено: ${list()}. Разом ${money(sub, 2)}. Відклала його для вас.` + (pay === 'unpaid' ? ` Оплатити можна тут: pay.mirta.example/${o.num}` : '') + ` Доставка: ${carrier}, очікуємо ${dayLabel(etaOf(carrier)).replace(/\.$/, '')}.`, 'uk')
-        : forBuyer(() => `Done! Order #${o.num} is created: ${items.map(it => `${product(it.productId).name} × ${it.qty}`).join(', ')}. Total ${money(sub, 2)}. I’ve reserved it for you.` + (pay === 'unpaid' ? ` You can pay here: pay.mirta.example/${o.num}` : '') + ` Delivery with ${carrier}, expected ${dayLabel(etaOf(carrier))}.`)
+      const text = uk ? forBuyer(() => `Готово! Замовлення #${o.num} створено: ${list()}. Разом ${money(total, 2)}. Відклала його для вас.` + (pay === 'unpaid' ? ` Оплатити можна тут: pay.mirta.example/${o.num}` : '') + ` Доставка: ${carrier}, очікуємо ${dayLabel(etaOf(carrier)).replace(/\.$/, '')}.`, 'uk')
+        : forBuyer(() => `Done! Order #${o.num} is created: ${items.map(it => `${product(it.productId).name} × ${it.qty}`).join(', ')}. Total ${money(total, 2)}. I’ve reserved it for you.` + (pay === 'unpaid' ? ` You can pay here: pay.mirta.example/${o.num}` : '') + ` Delivery with ${carrier}, expected ${dayLabel(etaOf(carrier))}.`)
       if (chats.some(c => c.id === preset.chatId) && fire('When an order is created from a chat', `Confirmation of order #${o.num} sent to the buyer`, '#' + o.num)) sendMessage(preset.chatId, text)
     } else { go('orders'); openOrder(o.id) }
   }
@@ -197,7 +202,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
         </div>
         <div><span className="label">{t('Items')}</span>
           <div className="col" style={{ gap: 8 }}>{items.map((it, n) => <div key={n} className="row">
-            <select className="btn grow" style={{ minWidth: 0 }} value={it.productId} aria-label={t('Product')} onChange={e => setItem(n, { productId: e.target.value, price: priceOf(e.target.value) })}>{PRODUCTS.map(p => <option key={p.id} value={p.id}>{t(p.name)} — {priceOf(p.id) < p.price ? money(priceOf(p.id), 2) + ' (' + t('promo') + ')' : money(p.price)}</option>)}</select>
+            <select className="btn grow" style={{ minWidth: 0, flex: '1 1 0' }} value={it.productId} aria-label={t('Product')} onChange={e => setItem(n, { productId: e.target.value, price: priceOf(e.target.value) })}>{PRODUCTS.map(p => <option key={p.id} value={p.id}>{t(p.name)} — {priceOf(p.id) < p.price ? money(priceOf(p.id), 2) + ' (' + t('promo') + ')' : money(p.price)}</option>)}</select>
             <div className="seg"><button onClick={() => setItem(n, { qty: Math.max(1, it.qty - 1) })} aria-label={t('Less')}><Minus size={13} /></button><span className="num" style={{ width: 24, textAlign: 'center', lineHeight: '26px' }}>{it.qty}</span><button onClick={() => setItem(n, { qty: it.qty + 1 })} aria-label={t('More')}><Plus size={13} /></button></div>
             {items.length > 1 && <button className="btn ghost icon" onClick={() => setItems(l => l.filter((_, i) => i !== n))} aria-label={t('Remove item')}><Trash2 size={15} /></button>}</div>)}</div>
           <button className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setItems(l => [...l, { productId: PRODUCTS[l.length % PRODUCTS.length].id, qty: 1, price: priceOf(PRODUCTS[l.length % PRODUCTS.length].id) }])}><Plus size={14} />{t('Add another item')}</button></div>
@@ -213,7 +218,11 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
           <label className="grow"><span className="label">{t('Note for the warehouse')}</span><span className="field"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Optional')} /></span></label>
         </div>
       </div>
-      <div className="sec row"><span className="muted">{t('Total')}</span><b className="num" style={{ fontSize: 18 }}>{money(sub, 2)}</b><span className="grow" /><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" onClick={save}>{t('Create order')}</button></div>
+      <div className="sec row" style={{ flexWrap: 'wrap' }} data-testid="order-code">
+        {code ? <><Badge tone="green" dot={false}>{code.code}, −{code.pct}%</Badge><span className="small muted num">−{money(off, 2)}</span><button className="btn sm ghost" onClick={() => setCode(null)}>{t('Remove')}</button></>
+          : <><label className="field" style={{ width: 170 }}><input value={codeText} onChange={e => { setCodeText(e.target.value); setCodeErr('') }} onKeyDown={e => { if (e.key === 'Enter' && codeText.trim()) applyCode() }} placeholder={t('Promo code')} aria-label={t('Promo code')} autoComplete="off" /></label><button className="btn" disabled={!codeText.trim()} onClick={applyCode}>{t('Apply')}</button></>}
+        {codeErr && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(codeErr)}</span>}</div>
+      <div className="sec row" style={{ flexWrap: 'wrap' }}><span className="muted">{t('Total')}</span>{off > 0 && <s className="faint small num" style={{ whiteSpace: 'nowrap' }}>{money(sub, 2)}</s>}<b className="num" style={{ fontSize: 18, whiteSpace: 'nowrap' }}>{money(total, 2)}</b><span className="grow" /><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" onClick={save}>{t('Create order')}</button></div>
     </Modal>
   )
 }

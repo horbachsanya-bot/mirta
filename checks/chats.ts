@@ -393,6 +393,15 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(d.draftFromChat(d.CHATS[0], (p: { price: number }) => p.price / 2)!.items[0].price === d.draftFromChat(d.CHATS[0])!.items[0].price / 2 && d.chatDeal(d.CHATS[0], [], (p: { price: number }) => p.price / 2)!.value === d.chatDeal(d.CHATS[0], [])!.value / 2, 'an order drafted from a chat and its deal take the promo price')
     ok(k.PROMOS.filter((x: never) => k.promoState(x) === 'on').length === 1 && k.PROMOS.every((x: { productId: string; pct: number }) => { const pr = d.PRODUCTS.find((y: { id: string }) => y.id === x.productId)!; return k.promoPrice(pr.price, x.pct) > pr.cost }), 'the demo has one running promotion and none sells below cost')
   }
+  { // Promo codes (src/stock.ts)
+    const k = await import('../src/stock.ts')
+    const codes = [{ code: 'A10', pct: 10, used: 0 }, { code: 'OLD', pct: 20, to: 500, used: 3 }]
+    ok((k.readCode(codes, ' a10 ', 1000) as { pct: number }).pct === 10 && typeof k.readCode(codes, 'OLD', 1000) === 'string' && typeof k.readCode(codes, 'NOPE', 1000) === 'string', 'a promo code is read in any case, an ended or unknown one is refused')
+    ok(k.codeOff(19.99, 15) === 3 && k.codeOff(100, 10) === 10, 'a promo code takes its percent off the goods, to the cent')
+    ok(typeof k.addCode(codes, { code: 'a10', pct: 5 }, 1000) === 'string' && typeof k.addCode(codes, { code: 'ab', pct: 5 }, 1000) === 'string' && typeof k.addCode(codes, { code: 'NEW', pct: 95 }, 1000) === 'string'
+      && typeof k.addCode(codes, { code: 'NEW', pct: 5, to: 900 }, 1000) === 'string' && (k.addCode(codes, { code: 'new5', pct: 5 }, 1000) as { code: string }[])[0].code === 'NEW5', 'a new promo code needs a sane name, discount and last day, and no twin')
+    ok(k.CODES.some((c: never) => !k.codeOver(c)) && k.CODES.some((c: never) => k.codeOver(c)), 'the demo has a working promo code and an ended one')
+  }
   const texts = [...w.TASKS.map((x: { title: string }) => x.title), ...w.SEQUENCES.flatMap((x: { name: string; goal: string; steps: [number, string][] }) => [x.name, x.goal, ...x.steps.map(y => y[1])]), ...w.CONTRACTS.map((x: { title: string }) => x.title), ...w.SERVICES.flatMap((x: { name: string; note: string; unit: string }) => [x.name, x.note, x.unit]), 'Tasks', 'Companies', 'Message sequences', 'Proposals', 'Contracts', 'Invoices', 'Forecast', 'Activity']
   ok(Object.values(d.LOST_REASONS).every(r => !/[a-z]{3}/.test(L.t('Lost: ' + r))), 'a lost reason is translated whole: ' + Object.values(d.LOST_REASONS).map(r => L.t('Lost: ' + r)).join('; '))
   ok(texts.every(x => L.t(x) !== x), 'texts of the new sections are translated: ' + texts.filter(x => L.t(x) === x).join('; '))

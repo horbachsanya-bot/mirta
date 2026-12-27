@@ -6,7 +6,7 @@ import { t, getLocale } from './i18n'
 import { CHANNELS, STATUSES, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
 
 import type { Task } from './work'
-import type { Extra, Transfer, Promo, StockCount, Line, CountLine } from './stock'
+import type { Extra, Transfer, Promo, PromoCode, StockCount, Line, CountLine } from './stock'
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
   | 'tasks' | 'calendar' | 'companies' | 'sequences' | 'proposals' | 'contracts' | 'invoices' | 'payments' | 'services' | 'forecast' | 'activity' | 'stock' | 'warehouses' | 'stocktake' | 'transfers' | 'promos'   // src/work.ts
   | 'c-home' | 'c-chats' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients' | 'c-settings'   // clinic workspace
@@ -65,6 +65,7 @@ export interface Store {
   /** Catalog (src/stock.ts): units outside the main warehouse, the history of transfers and counts. `moveStock` gives the reason when it cannot be done. */
   /** Promotions (src/stock.ts). `addPromo` gives the reason when it cannot be started. */
   promos: Promo[]; addPromo: (x: Omit<Promo, 'id'>) => string | null; endPromo: (id: string) => void
+  codes: PromoCode[]; addCode: (x: { code: string; pct: number; to?: number }) => string | null; removeCode: (code: string) => void; spendCode: (code: string) => void
   extra: Extra; transfers: Transfer[]; stockCounts: StockCount[]; moveStock: (from: string, to: string, lines: Line[]) => string | null; countStock: (wh: string, lines: CountLine[]) => void
   openChat: (chatId: string) => void
   openOrder: (id: string | null) => void
