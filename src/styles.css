@@ -368,16 +368,13 @@ svg text { font-family: var(--font); }
 .lst-p { height: 28px; padding: 0 8px; gap: 4px; } .lst-p input { width: 100%; min-width: 0; }
 @media (max-width: 860px) { .lst-r, .lst-r.imp { grid-template-columns: minmax(0, 1fr) auto; } }
 
-/* Today as a bento grid: the main column and a rail of what needs the seller */
-.bento { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
-.bento-main, .bento-rail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
 .huge { font-size: 38px; font-weight: 600; letter-spacing: -.035em; line-height: 1.1; }
 .kpi-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .kpi-card { padding: 14px 16px; }
 .pill { font-size: 12px; font-weight: 550; padding: 2px 9px; border-radius: 999px; background: var(--raised); color: var(--text-2); white-space: nowrap; flex: none; }
-.bento .q-row, .today .q-row { align-items: flex-start; }
-.bento .flow-legend, .today .flow-legend { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-@media (max-width: 1100px) { .bento { grid-template-columns: minmax(0, 1fr); } .bento-rail { order: -1; } .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.today .q-row { align-items: flex-start; }
+.today .flow-legend { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+@media (max-width: 1100px) { .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .huge { font-size: 30px; } }
 
 /* New look, stage 3: lists. Pill tabs and filters, quieter tables, figures as separate cards */

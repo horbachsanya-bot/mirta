@@ -1,5 +1,5 @@
-// The shop menu. The widget chooser on Today lists the same sections.
-import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, CalendarDays, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Boxes, Warehouse, ClipboardCheck, ArrowLeftRight, Percent, Activity as Pulse } from 'lucide-react'
+// The menus of the shop and of the clinic. The widget chooser on Today lists the same sections.
+import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, CalendarDays, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Boxes, Warehouse, ClipboardCheck, ArrowLeftRight, Percent, Inbox, AlarmClock, Activity as Pulse } from 'lucide-react'
 import type { Route } from './ui'
 
 export type NavItem = { id: Route; label: string; icon: typeof LayoutGrid; group?: string }
@@ -28,4 +28,12 @@ export const SHOP_NAV: NavItem[] = [
   { id: 'finance', label: 'Money', icon: Wallet },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'activity', label: 'Activity', icon: Pulse },
+]
+export const CLINIC_NAV: NavItem[] = [
+  { id: 'c-home', label: 'Today', icon: LayoutGrid },
+  { id: 'c-calendar', label: 'Calendar', icon: CalendarDays },
+  { id: 'c-chats', label: 'Messages', icon: MessageCircle },
+  { id: 'c-requests', label: 'Requests', icon: Inbox },
+  { id: 'c-reminders', label: 'Reminders', icon: AlarmClock },
+  { id: 'c-patients', label: 'Patients', icon: Users },
 ]

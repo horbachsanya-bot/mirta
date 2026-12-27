@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
-import { SHOP_NAV, type NavItem } from './nav'
+import { SHOP_NAV, CLINIC_NAV } from './nav'
 import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
@@ -25,14 +25,6 @@ import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
-const CLINIC_NAV: NavItem[] = [
-  { id: 'c-home', label: 'Today', icon: LayoutGrid },
-  { id: 'c-calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'c-chats', label: 'Messages', icon: MessageCircle },
-  { id: 'c-requests', label: 'Requests', icon: Inbox },
-  { id: 'c-reminders', label: 'Reminders', icon: AlarmClock },
-  { id: 'c-patients', label: 'Patients', icon: Users },
-]
 const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products', stock: 'Stock levels', warehouses: 'Warehouses', stocktake: 'Stock-taking', transfers: 'Transfers', promos: 'Promotions', finance: 'Money', analytics: 'Analytics', settings: 'Settings', tasks: 'Tasks', calendar: 'Calendar', companies: 'Companies', sequences: 'Message sequences', proposals: 'Proposals', contracts: 'Contracts', invoices: 'Invoices', payments: 'Payments', services: 'Services', forecast: 'Forecast', activity: 'Activity', 'c-home': 'Today', 'c-chats': 'Messages', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
 
 function readTheme(): 'dark' | 'light' {
@@ -122,7 +114,7 @@ export default function App() {
     // the user's own rules look at an order after every change; a status they ask for is set here
     let map = extra   // several orders may move in one go
     const stock = (o: Order, to: OrderStatus) => { const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
-    const custom = (next: Order) => { const st = runCustom(next); if (!st) return; const moved = stock(next, st)
+    const custom = (next: Order) => { let moved = true; const st = runCustom(next, x => moved = stock(next, x)); if (!st) return
       setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => { const id = 'x' + ++booked; setTxns(l => [{ ...t, id, at: NOW }, ...l]) }

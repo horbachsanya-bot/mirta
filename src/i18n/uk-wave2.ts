@@ -298,6 +298,8 @@ export const W: Record<string, string> = {
   'There is no purchase to undo': 'Немає закупівлі, яку можна скасувати', 'Some of these goods have already left the warehouse': 'Частина цього товару вже пішла зі складу',
   'Remove {0}': 'Прибрати: {0}', 'no price': 'без ціни', 'One more product': 'Ще товар',
   'Late deliveries from suppliers': 'Запізнення постачальників', 'Goods from the supplier are late: {0} units': 'Товар від постачальника запізнюється, одиниць: {0}', 'Expected on': 'Очікувана дата приїзду',
+  'Doctors today': 'Лікарі сьогодні', 'Sections': 'Розділи', 'Waiting for a reply: {0}': 'Чекають на відповідь: {0}', 'New: {0}, waiting for a time: {1}': 'Нових: {0}, чекають на час: {1}', 'Did not come and have no new time: {0}': 'Не прийшли й не мають нового запису: {0}',
+  'Stopped: the warehouse lacks goods, the status is not changed. The rule tries again after the next change of the order.': 'Зупинено: на складі не вистачає товару, статус не змінено. Правило спробує ще раз після наступної зміни замовлення.',
   'Make wide: {0}': 'Зробити широким: {0}', 'Make narrow: {0}': 'Зробити вузьким: {0}', 'Make it wide': 'Зробити широким', 'Make it narrow': 'Зробити вузьким',
   'See all': 'Відкрити',   'Demo: nothing is sent': 'Демо: нічого не надсилається',
   'Drag onto another widget to swap them': 'Перетягніть на інший віджет, щоб поміняти їх місцями',

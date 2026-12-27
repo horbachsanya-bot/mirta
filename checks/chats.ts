@@ -277,6 +277,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const big = { ...OS[0], id: 'big', pay: 'paid' as const, status: 'confirmed' as const, total: 300 }
   ok(runCustom({ ...big, total: 100 }) === undefined && runCustom(big) === 'packing' && AUTO_LOG[0].custom?.then.includes('move to Packing') === true, 'the user rule moves a matching order and is logged')
   ok(runCustom(big) === undefined, 'a rule touches an order once')
+  const poor = { ...big, id: 'poor' }
+  ok(runCustom(poor, () => false) === 'packing' && AUTO_LOG[0].blocked === true && runCustom(poor) === 'packing' && !AUTO_LOG[0].blocked, 'a rule stopped by a lack of goods is logged as stopped and tries again later')
   CUSTOM[0].on = false; ok(runCustom({ ...big, id: 'big2' }) === undefined, 'a rule that is off does not run'); CUSTOM.length = 0
   const three = [1, 2, 3].map(i => ({ ...OS[0], id: 'r' + i, customerId: 'rep' }))
   ok(earnsRepeat('rep', three, []) && !earnsRepeat('rep', three, ['Repeat']) && !earnsRepeat('rep', three.slice(1), []), 'the third order earns the Repeat tag once')

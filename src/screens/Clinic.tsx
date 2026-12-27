@@ -1,18 +1,23 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, Phone, Search, Send, UserCheck, UserPlus, X } from 'lucide-react'
-import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
+import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, cChatQueue, chatLate, CHAT_VIA, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
 import { ME, clock } from '../data'
 import { useClinic } from '../clinicStore'
 import { useQuick, useSort, useStore, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
 import { ConsentField, IfBookable, VisitBadge } from './ClinicCalendar'
 import { t, tn } from '../i18n'
+import { CLINIC_NAV } from '../nav'
+import { ListWidget, WidgetScreen, useWidgets, type Line } from './Widgets'
 
 const n = (k: number, one: string, many = one + 's') => `${k} ${tn(k, one, many)}`
 const byStart = (a: Visit, b: Visit) => a.start - b.start
 
+type Widget = 'kpi' | 'load' | 'queue' | 'c-calendar' | 'c-chats' | 'c-requests' | 'c-reminders' | 'c-patients'
+const GROUPS: { label: string; items: [Widget, string][] }[] = [{ label: 'Today', items: [['kpi', 'Figures of the day'], ['load', 'Doctors today'], ['queue', 'What to do now']] }, { label: 'Sections', items: CLINIC_NAV.slice(1).map(x => [x.id as Widget, x.label]) }]
+
 export function ClinicToday() {
-  const { cfg, visits, requests, waiting, chats, patient, doctor, service, setOpenVisit, setRequestsTab, mark, remind } = useClinic()
-  const { go } = useStore()
+  const { cfg, visits, requests, waiting, chats, patient, doctor, service, setOpenVisit, setRequestsTab, setChatFocus, mark, remind } = useClinic()
+  const { go } = useStore(), set = useWidgets<Widget>('mirta-c-widgets', GROUPS, ['kpi', 'load', 'queue', 'c-calendar', 'c-chats'], ['kpi', 'load', 'c-calendar'])
   const today = visits.filter(v => dayStart(v.start) === dayStart(C_NOW) && v.status !== 'cancelled').sort(byStart)
   const fresh = requests.filter(r => r.status === 'new')
   const ended = visits.filter(v => isLive(v) && endOf(v) <= C_NOW)
@@ -32,10 +37,12 @@ export function ClinicToday() {
   ].filter(Boolean) as { icon: typeof Inbox; tone: string; text: string; sub: string; btn: string; run: () => void }[]
   const ahead = today.filter(v => v.start > C_NOW), next = ahead[0]
   const kpis = [['Visits today', today.length, t('{0} still ahead', ahead.length)], ['Confirmed today', today.filter(v => v.status !== 'booked' && v.status !== 'noshow').length, `${t('of')} ${today.length}`], ['New requests', fresh.length, t('From the website')], ['No-show rate', Math.round(missed.length / (past.length || 1) * 100) + '%', t('{0} of {1} visits', missed.length, past.length)]] as const
-  return (
-    <div className="pad bento">
-      <div className="bento-main">
-        <section className="card hero">
+  // patients who missed a visit and have no new time
+  const lost = [...missed].sort((a, b) => b.start - a.start).filter((v, i, l) => l.findIndex(x => x.patientId === v.patientId) === i && !visits.some(x => x.patientId === v.patientId && isUpcoming(x)))
+  const coming = visits.flatMap(v => scheduled(cfg, v, patient(v.patientId)).map(r => ({ v, ...r }))).sort((a, b) => a.at - b.at)
+  const list = (id: Widget, sub: string, rows: Line[], open = () => go(id as 'c-chats')) => <ListWidget id={id} title={t(set.names[id])} sub={sub} rows={rows} go={open} />
+  const cards: Record<Widget, ReactNode> = {
+        load: <section className="card hero">
           <div className="card-h between wrap"><div style={{ flex: '1 1 200px', minWidth: 0 }}><div className="small muted">{t('Today at the clinic, {0} now', clock(C_NOW))}</div>
             <div className="huge num" style={{ marginTop: 4 }}>{n(today.length, 'visit')}</div>
             <div className="small muted" style={{ marginTop: 2 }}>{next ? t('Next: {0}, {1}, {2}', clock(next.start), patient(next.patientId).name, doctor(next.doctorId).name) : t('No more visits today')}</div></div>
@@ -46,29 +53,31 @@ export function ClinicToday() {
                 <div className="grow" style={{ minWidth: 0 }}><div className="row between"><span className="ellipsis" style={{ fontWeight: 500 }}>{d.name}</span><span className="small muted num" style={{ flex: 'none' }}>{l.length ? t('{0} of {1} started', done, l.length) : t('No visits today')}</span></div>
                   <div className="bar" style={{ marginTop: 6 }}><i style={{ width: (l.length ? done / l.length * 100 : 0) + '%' }} /></div></div></div>) })}
           </div>
-        </section>
+        </section>,
 
-        <div className="kpi-cards">
+        kpi: <div className="kpi-cards">
           {kpis.map(([l, v, s], i) => <button key={l} className="card kpi-card" onClick={() => go((['c-calendar', 'c-calendar', 'c-requests', 'c-patients'] as const)[i])}><div className="small muted">{t(l)}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{v}</div><span className="small faint">{s}</span></button>)}
-        </div>
+        </div>,
 
-        <section className="card"><div className="card-h between"><h2>{t('Today’s visits')}</h2><span className="pill">{t('{0} ahead', ahead.length)}</span></div>
+        'c-calendar': <section className="card"><div className="card-h between"><h2>{t('Today’s visits')}</h2><span className="pill">{t('{0} ahead', ahead.length)}</span></div>
           <div style={{ marginTop: 8 }}>
             {today.map(v => <button key={v.id} className={'attn' + (v.start <= C_NOW ? ' gone' : '')} onClick={() => setOpenVisit(v.id)}><b className="num" style={{ width: 44, flex: 'none' }}>{clock(v.start)}</b><span className="grow" style={{ minWidth: 0 }}><span className="ellipsis" style={{ display: 'block', fontWeight: 550 }}>{patient(v.patientId).name}</span><span className="small muted ellipsis" style={{ display: 'block' }}>{t(service(v.serviceId).name)}, {doctor(v.doctorId).name}</span></span><VisitBadge s={v.status} /></button>)}
             {today.length === 0 && <div className="empty">{t('No visits today.')}</div>}
-          </div></section>
-      </div>
+          </div></section>,
 
-      <div className="bento-rail">
-        <section className="card queue" aria-label={t('What to do now')}>
+        queue: <section className="card queue" aria-label={t('What to do now')}>
           <div className="row between" style={{ padding: '14px 16px 10px' }}><div><h2>{t('What to do now')}</h2><p className="small muted">{t('Most urgent first.')}</p></div><span className="pill">{t('{0} left', queue.length)}</span></div>
           {queue.map(a => <div key={a.btn} className={'q-row t-' + a.tone}><span className="attn-ic"><a.icon size={16} /></span><span className="grow"><span style={{ display: 'block', fontWeight: 550 }}>{a.text}</span><span className="small muted" style={{ display: 'block' }}>{a.sub}</span>
             <button className="btn sm" style={{ marginTop: 8 }} onClick={a.run}>{t(a.btn)}</button></span></div>)}
           {queue.length === 0 && <div className="q-row muted">{t('Nothing is waiting for you.')}</div>}
-        </section>
-      </div>
-    </div>
-  )
+        </section>,
+
+        'c-chats': list('c-chats', t('Waiting for a reply: {0}', asking.length), cChatQueue(chats).map(c => ({ id: c.id, title: c.name, sub: c.msgs[c.msgs.length - 1].text, right: waitsSince(c) === null ? CHAT_VIA[c.via] : <Badge tone={chatLate(c) ? 'red' : 'amber'}>{CHAT_VIA[c.via]}</Badge>, open: () => { setChatFocus(c.id); go('c-chats') } }))),
+        'c-requests': list('c-requests', t('New: {0}, waiting for a time: {1}', fresh.length, waiting.length), fresh.map(r => ({ id: r.id, title: r.name, sub: t(service(r.serviceId).name), right: dayName(r.day) })), () => { setRequestsTab('new'); go('c-requests') }),
+        'c-reminders': list('c-reminders', t('Demo: nothing is really sent.'), coming.map(r => ({ id: r.v.id + r.hours, title: patient(r.v.patientId).name, sub: VIA[patient(r.v.patientId).via], right: when(r.at), open: () => setOpenVisit(r.v.id) }))),
+        'c-patients': list('c-patients', t('Did not come and have no new time: {0}', lost.length), lost.map(v => ({ id: v.id, title: patient(v.patientId).name, sub: patient(v.patientId).phone, right: dayName(v.start), open: () => setOpenVisit(v.id) }))),
+  }
+  return <WidgetScreen w={set}>{w => cards[w]}</WidgetScreen>
 }
 
 export function ClinicRequests() {

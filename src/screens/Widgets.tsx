@@ -1,6 +1,6 @@
 // Today's board: where the widgets stand and a short widget for every section of the menu.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
+import { LayoutDashboard, GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { t, tn } from '../i18n'
 import { NOW, DAY, CUSTOMERS, PRODUCTS, STAGES, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
 import { useStore, Badge, type Route } from '../ui'
@@ -57,7 +57,29 @@ function Cell({ id, span, cls, children }: { id: string; span: number; cls: stri
   return <div className={'bd-cell' + cls} data-w={id} style={{ gridColumn: `span ${span}`, gridRowEnd: `span ${Math.ceil((h + GAP) / ROW)}` }}><div ref={ref} className="bd-in">{children}</div></div>
 }
 
-interface Line { id: string; title: string; sub?: string; right?: ReactNode; open?: () => void }
+/** Which widgets are on, in what order and how wide: picked by the user, kept in the browser under `key`. `wide` is the first set of wide ones. */
+export function useWidgets<T extends string>(key: string, groups: { label: string; items: [T, string][] }[], first: T[], wide: T[]) {
+  const names = Object.fromEntries(groups.flatMap(g => g.items)) as Record<T, string>
+  const read = (k: string) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null') } catch { return null } }   // storage may be blocked
+  const save = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* ignore */ } }
+  const [on, setOn] = useState<T[]>(() => { const v = read(key); return Array.isArray(v) ? [...new Set(v as T[])].filter(x => x in names) : first })
+  const [sizes, setSizes] = useState<Partial<Record<T, boolean>>>(() => { const v = read(key + '-wide'); return v && typeof v === 'object' ? v : {} })   // only what the user changed
+  const keep = (n: T[]) => { setOn(n); save(key, n) }, resize = (n: typeof sizes) => { setSizes(n); save(key + '-wide', n) }
+  return { groups, names, on, keep, isWide: (w: T) => sizes[w] ?? wide.includes(w), size: (w: T, big: boolean) => resize({ ...sizes, [w]: big }), flip: (w: T) => keep(on.includes(w) ? on.filter(x => x !== w) : [...on, w]), reset: () => { keep(first); resize({}) } }
+}
+/** A Today screen: the "Widgets" button with the chooser and the board under it. The figures (`kpi`) take the whole row when wide. */
+export function WidgetScreen<T extends string>({ w, children }: { w: ReturnType<typeof useWidgets<T>>; children: (id: T) => ReactNode }) {
+  const [setup, setSetup] = useState(false)
+  return <div className="pad today">
+    <div className="bento-top"><button className="btn sm ghost" aria-expanded={setup} onClick={() => setSetup(v => !v)}><LayoutDashboard size={14} />{t('Widgets')}</button>
+      {setup && <div className="card widget-set" data-testid="widget-set"><div className="row between wrap"><span className="small muted">{t('The same sections as in the menu. Drag a widget by its handle onto another one to swap them, the arrows next to it change its width. Kept in this browser.')}</span><button className="btn sm" onClick={w.reset}>{t('As it was at first')}</button></div>
+        {w.groups.map(g => <div key={g.label} className="widget-group"><b>{t(g.label)}</b><div>{g.items.map(([id, l]) => <label key={id} className="row gap6"><button className={'switch' + (w.on.includes(id) ? ' on' : '')} role="switch" aria-checked={w.on.includes(id)} aria-label={t(l)} onClick={() => w.flip(id)} />{t(l)}</label>)}</div></div>)}</div>}</div>
+    {w.on.length === 0 && <div className="empty">{t('No widgets are on. Pick them under the “Widgets” button.')}</div>}
+    <Board ids={w.on} span={id => !w.isWide(id) ? 1 : id === 'kpi' ? 4 : 2} onOrder={w.keep} onSize={w.size} name={id => t(w.names[id])}>{children}</Board>
+  </div>
+}
+
+export interface Line { id: string; title: string; sub?: string; right?: ReactNode; open?: () => void }
 export type Section = Exclude<Route, 'home' | 'orders' | 'chats' | 'products' | 'analytics' | 'settings' | `c-${string}`>
 
 /** The few lines of a section that matter most now; the whole section opens from the header. */
@@ -90,7 +112,10 @@ export function SectionWidget({ id, title }: { id: Section; title: string }) {
     finance: () => { const l = ledger(s.txns, { days: 30 }); return [t('Last 30 days'), [{ id: 'in', title: t('Money in'), right: money(l.inc) }, { id: 'out', title: t('Money out'), right: '−' + money(l.exp) }, { id: 'left', title: t('What is left'), right: <b>{(l.inc < l.exp ? '−' : '') + money(Math.abs(l.inc - l.exp))}</b> }]] },
     activity: () => [t('Who did what, newest first.'), activity(s.orders, s.chats, s.tasks, AUTO_LOG, 5).map((x, i) => ({ id: String(i), title: x.kind === 'task' ? t('Task done: {0}', t(x.text)) : t(x.text), sub: [x.who || t('By itself'), x.ref].filter(Boolean).join(', '), right: NOW - x.at < DAY ? clock(x.at) : dayLabel(x.at) }))],
   }
-  const [sub, rows] = make[id](), go = () => s.go(id)
+  const [sub, rows] = make[id]()
+  return <ListWidget id={id} title={title} sub={sub} rows={rows} go={() => s.go(id)} />
+}
+export function ListWidget({ id, title, sub, rows, go }: { id: string; title: string; sub: string; rows: Line[]; go: () => void }) {
   return <section className="card" data-testid={'w-' + id}><div className="card-h between"><div style={{ minWidth: 0 }}><h2>{title}</h2><p className="small muted">{sub}</p></div><button className="btn sm ghost" onClick={go} aria-label={t('Open: {0}', title)}>{t('See all')}</button></div>
     <div style={{ marginTop: 8, paddingBottom: 4 }}>{rows.slice(0, 5).map(r => <button key={r.id} className="chat-mini" onClick={r.open ?? go}><span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ display: 'block' }}>{r.title}</b>{r.sub && <span className="small muted ellipsis" style={{ display: 'block' }}>{r.sub}</span>}</span><span className="num small" style={{ flex: 'none' }}>{r.right}</span></button>)}
       {rows.length === 0 && <div className="small muted" style={{ padding: '8px 16px 14px' }}>{t('Nothing here yet')}</div>}</div></section>
