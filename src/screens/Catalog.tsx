@@ -147,7 +147,7 @@ function PromoCodes({ view, set }: { view: PromoView; set: (v: PromoView) => voi
     <label className="field" style={{ width: 180 }} title={t('How many orders may use the code, empty: no limit')}><input type="number" min={1} value={limit} onChange={e => setLimit(e.target.value)} placeholder={t('Limit of uses')} aria-label={t('Limit of uses')} /></label>
     <label className="field" style={{ width: 170 }} title={t('Least goods total for the code, empty: any order')}><input type="number" min={0} value={min} onChange={e => setMin(e.target.value)} placeholder={t('Goods from, {0}', cur())} aria-label={t('Goods from, {0}', cur())} /></label>
     <button className="btn primary" onClick={save} disabled={!code.trim() || !pct}><Percent size={15} />{t('Save the code')}</button>
-    <span className="grow" /><Demo>Demo: the manager types the code in a new order made by hand. Shops and marketplaces do not know these codes.</Demo></div>
+    <span className="grow" /><Demo>Demo: the manager types the code in a new order made by hand, once per buyer. Shops and marketplaces do not know these codes.</Demo></div>
     <Body><Rows<PromoCode> rows={codes} id={x => x.code} none="No promo codes yet" cols={[
       { h: 'Code', c: x => <b className="num" style={{ fontWeight: 550 }}>{x.code}</b>, s: x => x.code },
       { h: 'Discount', right: true, c: x => <b className="num" style={{ fontWeight: 550 }}>−{x.pct}%</b>, s: x => x.pct },

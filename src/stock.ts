@@ -1,7 +1,7 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
 // Demo only: three warehouses at the start, a new one is kept while the app is open, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
 import { t } from './i18n.ts'
-import { PRODUCTS, NOW, DAY, type Product } from './data.ts'
+import { PRODUCTS, NOW, DAY, type Order, type Product } from './data.ts'
 
 export interface Warehouse { id: string; name: string; city: string; note: string; removed?: boolean }
 export const MAIN = 'main'
@@ -121,6 +121,8 @@ export const codeOver = (c: PromoCode, now = NOW) => c.to !== undefined && now >
 export const codeSpent = (c: PromoCode) => c.limit !== undefined && c.used >= c.limit
 /** The goods of the order reach the least total of the code. */
 export const codeFits = (c: PromoCode, sub: number) => !c.min || sub >= c.min
+/** This buyer already has an order with the code. A cancelled order gives the code back. */
+export const codeTaken = (c: PromoCode, customerId: string, orders: Pick<Order, 'promoCode' | 'customerId' | 'status'>[]) => orders.some(o => o.promoCode === c.code && o.customerId === customerId && o.status !== 'cancelled')
 /** The code for what was typed, or the reason as text. */
 export function readCode(codes: PromoCode[], text: string, now = NOW): PromoCode | string {
   const c = codes.find(x => x.code === text.trim().toUpperCase())

@@ -417,6 +417,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       ok(['', '067 555', '(067) 555-01', '+380 67', '0038067555', '0102', ' oksana ', 'lutsk'].every(q => d.customerMatches(c, q)) && ['050', '999', '+', 'kyiv 067'].every(q => !d.customerMatches(c, q)), 'a buyer is found by any way of writing the phone, and by name, email and city') }
     const lim = [{ code: 'FULL', pct: 5, used: 2, limit: 2 }, { code: 'ROOM', pct: 5, used: 1, limit: 2, min: 30 }]
     ok(typeof k.readCode(lim, 'FULL', 1000) === 'string' && typeof k.readCode(lim, 'ROOM', 1000) !== 'string', 'a promo code is refused once its limit of uses is reached')
+    { const os = [{ promoCode: 'ROOM', customerId: 'a', status: 'new' }, { promoCode: 'ROOM', customerId: 'b', status: 'cancelled' }, { promoCode: 'ROOM', customerId: 'c', status: 'returned' }] as Parameters<typeof k.codeTaken>[2]
+      ok(['a', 'c'].every(x => k.codeTaken(lim[1], x, os)) && ['b', 'z'].every(x => !k.codeTaken(lim[1], x, os)) && !k.codeTaken(lim[0], 'a', os), 'a buyer uses a promo code once, a cancelled order gives it back') }
     ok(!k.codeFits(lim[1], 29.99) && k.codeFits(lim[1], 30) && k.codeFits(lim[0], 0), 'a promo code with a least total works from that total of goods')
     ok(typeof k.addCode(lim, { code: 'NEW', pct: 5, limit: 0 }, 1000) === 'string' && typeof k.addCode(lim, { code: 'NEW', pct: 5, limit: 1.5 }, 1000) === 'string' && typeof k.addCode(lim, { code: 'NEW', pct: 5, min: -1 }, 1000) === 'string'
       && (k.addCode(lim, { code: 'NEW', pct: 5, limit: 3, min: 0 }, 1000) as { limit?: number; min?: number }[])[0].limit === 3, 'a new promo code needs a sane limit and least total')
