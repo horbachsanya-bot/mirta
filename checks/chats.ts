@@ -379,6 +379,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       const tr = (from: string, undone?: boolean) => ({ from, undone }) as never
       ok(!k.lastPurchase([tr('main'), tr('purchase')]) && !k.lastPurchase([tr('return')]) && !!k.lastPurchase([tr('purchase', true), tr('purchase')]), 'only the newest move can be undone, and only a purchase')
       const inc = { id: 'in1', at: 0, to: 'shop', by: '', lines: [{ productId: 'z', qty: 5 }, { productId: 'y', qty: 2 }] }, still = k.afterArrival(inc, [{ productId: 'z', qty: 3 }, { productId: 'y', qty: 4 }])
+      { const o = { ...inc, due: NOW - 1 }, late = (x: object) => w.notifications([], [], [], [], NOW, [x]).filter((n: { kind: string }) => n.kind === 'supply').length
+        ok(late(o) === 1 && late({ ...o, due: NOW + 1 }) === 0 && late(inc) === 0, 'only goods past their expected day are late') }
       ok(still?.lines.length === 1 && still.lines[0].qty === 2 && k.afterArrival(inc, inc.lines) === null && k.comingIn([inc, still]).z === 7, 'what has not come yet stays on the way')
       { const two = [{ id: 'z', name: 'Z', stock: 10, cost: 5 }, { id: 'y', name: 'Y', stock: 0, cost: 0 }] as never[], ls = [{ productId: 'z', qty: 2, cost: 7, was: 5 }, { productId: 'y', qty: 4, cost: 3, was: 0 }], got = k.receiveStock(two, {}, 'shop', ls) as never, st = () => (two as { stock: number }[]).map(q => q.stock).join()
         ok(st() === '12,4' && k.purchaseTxns(two, 6, ls).length === 2 && typeof k.undoPurchase(two, got, { to: 'shop', lines: ls }) === 'object' && st() === '10,0', 'a purchase of two products is received and undone whole') }

@@ -297,6 +297,7 @@ export const W: Record<string, string> = {
   'Cancel the purchase': 'Скасувати закупівлю', 'Purchase cancelled, the expense is removed': 'Закупівлю скасовано, витрату прибрано',
   'There is no purchase to undo': 'Немає закупівлі, яку можна скасувати', 'Some of these goods have already left the warehouse': 'Частина цього товару вже пішла зі складу',
   'Remove {0}': 'Прибрати: {0}', 'no price': 'без ціни', 'One more product': 'Ще товар',
+  'Late deliveries from suppliers': 'Запізнення постачальників', 'Goods from the supplier are late: {0} units': 'Товар від постачальника запізнюється, одиниць: {0}', 'Expected on': 'Очікувана дата приїзду',
   'Make a purchase': 'Оформити закупівлю', 'Mark as ordered': 'Замовлено, в дорозі', 'Marked as ordered. It waits below until it comes.': 'Позначено як замовлене. Чекає приймання нижче.', 'On the way': 'У дорозі', '{0} on the way': 'у дорозі: {0}', 'Ordered {0}, to: {1}': 'Замовлено {0}, на: {1}', 'Check the quantity and the price in the form above': 'Перевірте кількість і ціну у формі вище', 'Not yet': 'Ще ні', 'It has come': 'Приїхало', 'The order to the supplier is cancelled': 'Замовлення постачальнику скасовано', 'Goods from a supplier are on the way to this warehouse. Receive or cancel them first.': 'На цей склад їде товар від постачальника. Спершу прийміть або скасуйте його.',
   'Change {0}': 'Змінити: {0}',
   'No price, so no expense is written': 'Ціни немає, тому витрату не буде записано', 'Enter the price as a number': 'Вкажіть ціну числом', '{0} each': '{0} за шт.',

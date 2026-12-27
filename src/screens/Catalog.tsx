@@ -4,7 +4,7 @@ import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percen
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Badge, Seg, Modal } from '../ui'
-import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, lastPurchase, comingIn, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
+import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, lastPurchase, comingIn, isOverdue, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const prod = (id: string) => PRODUCTS.find(p => p.id === id)
@@ -76,7 +76,7 @@ export function Warehouses() {
 }
 
 export function Transfers() {
-  const { extra, transfers, moveStock, undoPurchase, incoming, orderGoods, dropIncoming, toast } = useStore(), last = lastPurchase(transfers)
+  const { extra, transfers, moveStock, undoPurchase, incoming, orderGoods, setDue, dropIncoming, toast } = useStore(), last = lastPurchase(transfers)
   const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState(''), [price, setPrice] = useState('')
   const [draft, setDraft] = useState<Line[]>([])   // goods already added; the fields hold one more
   const [arrived, setArrived] = useState('')   // the supplier order being received in the form
@@ -112,6 +112,7 @@ export function Transfers() {
     {incoming.length > 0 && <div style={{ display: 'grid', gap: 8, padding: '0 20px 14px', flex: 'none' }} data-testid="incoming"><b style={{ fontWeight: 550 }}>{t('On the way')}</b>
       {incoming.map(x => { const sum = x.lines.reduce((s, l) => s + l.qty * (l.cost ?? 0), 0); return <div key={x.id} className="card row wrap" style={{ padding: '10px 12px', gap: '8px 12px' }}><Truck size={16} className="faint" />
         <span className="grow" style={{ minWidth: 200, flexBasis: 200 }}>{goods(x.lines)}<span className="small muted num" style={{ display: 'block' }}>{t('Ordered {0}, to: {1}', dayLabel(x.at), t(wh(x.to).name))}{sum > 0 && ', ' + money(sum, 2)}</span></span>
+        <label className="row gap6 small muted">{isOverdue(x) ? <Badge tone="red">{t('Late')}</Badge> : t('Expected')}<span className="field" style={{ width: 150 }}><input type="date" value={x.due ? iso(x.due) : ''} onChange={e => setDue(x.id, e.target.value ? dayStart(e.target.value) + DAY - 1 : undefined)} aria-label={t('Expected on')} /></span></label>
         {x.id === arrived ? <><span className="small muted">{t('Check the quantity and the price in the form above')}</span><button className="btn sm" onClick={clear}>{t('Not yet')}</button></>
           : <span className="row gap6"><button className="btn sm" onClick={() => { dropIncoming(x.id); toast(t('The order to the supplier is cancelled')) }}>{t('Cancel')}</button><button className="btn sm primary" onClick={() => arrive(x)}><PackagePlus size={14} />{t('It has come')}</button></span>}</div> })}</div>}
     <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[

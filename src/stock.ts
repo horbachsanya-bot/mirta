@@ -144,7 +144,8 @@ export const countDiff = (lines: CountLine[]) => ({ changed: lines.filter(l => l
 
 export interface Transfer { id: string; num: number; at: number; from: string; to: string; lines: Line[]; by: string; /** Undone: stays in the list, moved nothing in the end. */ undone?: boolean; /** The supplier order it came from, as it was before: undoing puts it back. */ order?: Incoming }
 /** Goods ordered from a supplier that have not come yet. They are not in stock; the restock forecast counts them. */
-export interface Incoming { id: string; at: number; to: string; lines: Line[]; by: string }
+export interface Incoming { id: string; at: number; /** the end of the day it should come; none: not known */ due?: number; to: string; lines: Line[]; by: string }
+export const isOverdue = (x: Incoming, now = NOW) => x.due !== undefined && x.due < now
 /** Units on the way: product id, units. */
 export const comingIn = (list: Incoming[]) => list.reduce<Record<string, number>>((m, x) => { x.lines.forEach(l => { m[l.productId] = (m[l.productId] ?? 0) + l.qty }); return m }, {})
 /** What is still on the way after `got` came; nothing left: null. */

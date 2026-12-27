@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
-import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Boxes, Warehouse, ClipboardCheck, ArrowLeftRight, Percent, Activity as Pulse } from 'lucide-react'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Boxes, Warehouse, ClipboardCheck, ArrowLeftRight, Percent, Truck, Activity as Pulse } from 'lucide-react'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -20,7 +20,7 @@ import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, lastPurchase, undoPurchase, afterArrival, comingIn, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, lastPurchase, undoPurchase, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -270,9 +270,9 @@ export default function App() {
       costs.filter(c => c.now !== c.was).forEach(({ p, was, now }) => { setOrders(os => keepCost(os, { id: p.id, cost: was })); p.cost = now })
       setExtra(r); setTransfers(l => [{ id: 'tr' + (l.length + 1), num: l.length + 1, at: NOW, from, to, lines: costs.length ? lines.map((x, i) => ({ ...x, was: costs[i]?.was })) : lines, by: ME.name, order: incoming.find(x => x.id === order) }, ...l])
       if (order) setIncoming(l => l.flatMap(x => x.id === order ? afterArrival(x, lines) ?? [] : [x])); return null },
-    incoming, dropIncoming: id => setIncoming(l => l.filter(x => x.id !== id)),
+    incoming, setDue: (id, due) => setIncoming(l => l.map(x => x.id === id ? { ...x, due } : x)), dropIncoming: id => setIncoming(l => l.filter(x => x.id !== id)),
     orderGoods: (to, lines) => { if (!lines.length || lines.some(l => !Number.isInteger(l.qty) || l.qty <= 0)) return 'Enter a whole number of units'
-      const id = 'in' + ++booked; setIncoming(l => [{ id, at: NOW, to, lines, by: ME.name }, ...l]); return null },
+      const id = 'in' + ++booked; setIncoming(l => [{ id, at: NOW, due: new Date(NOW + 14 * DAY).setHours(23, 59, 59, 999), to, lines, by: ME.name }, ...l]); return null },
     undoPurchase: () => { const x = lastPurchase(transfers); if (!x) return 'There is no purchase to undo'
       const r = undoPurchase(PRODUCTS, extra, x); if (typeof r === 'string') return r
       setExtra(r); setTransfers(l => l.map(y => y.id === x.id ? { ...y, undone: true } : y)); setTxns(l => l.filter(y => y.transfer !== x.id))
@@ -292,12 +292,12 @@ export default function App() {
     'c-requests': clinic.requests.filter(r => r.status === 'new').length + clinic.waiting.filter(w => offerFor(clinic.cfg, clinic.visits, w)).length,
     'c-reminders': clinic.visits.filter(v => isUpcoming(v) && v.status === 'booked' && v.msgs.length > 0).length,
   }
-  const NOTE_ICON: Record<NoteKind, typeof Bell> = { order: ShoppingBag, chat: MessageCircle, follow: AlarmClock, paid: CreditCard, task: ListChecks, stock: Package, auto: Cog, request: Inbox }
+  const NOTE_ICON: Record<NoteKind, typeof Bell> = { order: ShoppingBag, chat: MessageCircle, follow: AlarmClock, paid: CreditCard, task: ListChecks, stock: Package, supply: Truck, auto: Cog, request: Inbox }
   const noteKinds = inClinic ? CLINIC_NOTES : SHOP_NOTES, clock0 = inClinic ? C_NOW : NOW
   const notes = (inClinic ? [
     ...clinic.requests.filter(r => r.status === 'new').map((r): Note => ({ id: 'req:' + r.id, kind: 'request', at: r.at, text: 'New request from {0}', args: [r.name], open: { route: 'c-requests' } })),
     ...groupChats(clinic.chats.filter(c => waitsSince(c) !== null).map((c): Note => ({ id: 'cchat:' + c.id + ':' + c.msgs.length, kind: 'chat', at: waitsSince(c)!, text: 'Message from {0}', args: [c.name], open: { route: 'c-chats' } })), 'Patients waiting for a reply: {0}', 'c-chats'),
-  ].sort((a, b) => b.at - a.at) : notifications(orders, chats, tasks, AUTO_LOG, NOW, comingIn(incoming))).filter(n => !muted.includes(n.kind))
+  ].sort((a, b) => b.at - a.at) : notifications(orders, chats, tasks, AUTO_LOG, NOW, incoming)).filter(n => !muted.includes(n.kind))
   const unread = notes.filter(n => !seen.includes(n.id)).length
   const openNote = (n: Note) => { setSeen(s => [...s, n.id]); setBell(false); if (n.open.order) setOpenId(n.open.order); else if (n.open.chat) store.openChat(n.open.chat); else go(n.open.route as Route) }
   const mute = (k: NoteKind) => setMuted(m => { const next = m.includes(k) ? m.filter(x => x !== k) : [...m, k]; try { localStorage.setItem('mirta-notify-off', JSON.stringify(next)) } catch { /* storage may be blocked */ } return next })
