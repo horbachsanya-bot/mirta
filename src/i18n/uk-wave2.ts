@@ -301,7 +301,7 @@ export const W: Record<string, string> = {
   'Doctors today': 'Лікарі сьогодні', 'Sections': 'Розділи', 'Waiting for a reply: {0}': 'Чекають на відповідь: {0}', 'New: {0}, waiting for a time: {1}': 'Нових: {0}, чекають на час: {1}', 'Did not come and have no new time: {0}': 'Не прийшли й не мають нового запису: {0}',
   'Stopped: the warehouse lacks goods, the status is not changed. The rule tries again after the next change of the order.': 'Зупинено: на складі не вистачає товару, статус не змінено. Правило спробує ще раз після наступної зміни замовлення.',
   'Damaged goods': 'Пошкоджений товар', 'Write-off': 'Списання', 'Losses': 'Збитки', 'Loss: {0}': 'Збиток: {0}', 'Loss on damaged goods: {0}. It goes to Money.': 'Збиток за пошкоджений товар: {0}. Він запишеться в «Гроші».',
-  'Losses on damaged goods: {0}. They are not in the difference: these goods were paid for when they were bought.': 'Збитки за пошкоджений товар: {0}. У різницю не входять: за цей товар уже заплачено під час закупівлі.',
+  'Losses on goods: {0}. They are not in the difference: these goods were paid for when they were bought.': 'Збитки за товаром: {0}. У різницю не входять: за цей товар уже заплачено під час закупівлі.',
   'Make wide: {0}': 'Зробити широким: {0}', 'Make narrow: {0}': 'Зробити вузьким: {0}', 'Make it wide': 'Зробити широким', 'Make it narrow': 'Зробити вузьким',
   'See all': 'Відкрити',   'Demo: nothing is sent': 'Демо: нічого не надсилається',
   'Drag onto another widget to swap them': 'Перетягніть на інший віджет, щоб поміняти їх місцями',
@@ -351,7 +351,8 @@ export const W: Record<string, string> = {
   'Save the count': 'Зберегти інвентаризацію',
   'By the records': 'За обліком', 'Counted now': 'Пораховано', 'Counted: {0}': 'Пораховано: {0}', 'Difference': 'Різниця',
   'Start a count': 'Почати інвентаризацію',
-  'A saved count changes the stock of that warehouse at once.': 'Збережена інвентаризація одразу змінює залишок цього складу.',
+  'A saved count changes the stock of that warehouse at once; a shortage goes to Money as a loss.': 'Збережена інвентаризація одразу змінює залишок цього складу, нестача записується в «Гроші» як збиток.',
+  'Stock shortage': 'Нестача на складі', 'Count № {0}: {1} × {2}': 'Інвентаризація № {0}: {1} × {2}', 'Shortage at cost: {0}. It goes to Money as a loss.': 'Нестача за собівартістю: {0}. Запишеться в «Гроші» як збиток.',
   'No counts yet': 'Інвентаризацій ще не було',
   'Count': 'Інвентаризація', 'Lines': 'Рядків', 'Lines that differ': 'Розбіжностей', 'Counted by': 'Хто рахував', 'Units, plus or minus': 'Одиниць, плюс чи мінус',
   // Today from widgets, Analytics by kind

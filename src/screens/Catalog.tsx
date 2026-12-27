@@ -134,11 +134,13 @@ export function Stocktake() {
   const was = (p: Product) => qtyAt(p, w, extra), val = (p: Product) => draft?.[p.id] ?? String(was(p))
   const num = (p: Product) => { const n = Number(val(p)); return val(p).trim() !== '' && Number.isInteger(n) && n >= 0 ? n : null }
   const differ = lines.filter(p => num(p) !== null && num(p) !== was(p)).length, bad = lines.some(p => num(p) === null)
-  const save = () => { countStock(w, lines.map(p => ({ productId: p.id, was: was(p), counted: num(p)! }))); toast(t('Count saved, lines changed: {0}', differ)); setDraft(null); setQ('') }
+  const loss = lines.reduce((s, p) => s + Math.max(0, was(p) - (num(p) ?? was(p))) * p.cost, 0)
+  const save = () => { countStock(w, lines.map(p => ({ productId: p.id, was: was(p), counted: num(p)!, cost: p.cost }))); toast(t('Count saved, lines changed: {0}', differ)); setDraft(null); setQ('') }
   const diff = (n: number) => n === 0 ? <span className="faint">0</span> : <Badge tone={n > 0 ? 'green' : 'red'} dot={false}>{(n > 0 ? '+' : '−') + Math.abs(n)}</Badge>
   if (draft) return <Page><div className="toolbar"><b style={{ fontWeight: 550 }}>{t('Counting: {0}', t(wh(w).name))}</b><Find q={q} set={setQ} hint="Product name or SKU" /><span className="grow" />
     <span className="small muted num">{bad ? t('Enter whole numbers, zero or more') : t('Lines that differ: {0}', differ)}</span>
-    <button className="btn" onClick={() => { setDraft(null); setQ('') }}>{t('Cancel')}</button><button className="btn primary" onClick={save} disabled={bad}>{t('Save the count')}</button></div>
+    <button className="btn" onClick={() => { setDraft(null); setQ('') }}>{t('Cancel')}</button><button className="btn primary" onClick={save} disabled={bad}>{t('Save the count')}</button>
+    {loss > 0.005 && !bad && <b className="small" style={{ flexBasis: '100%', fontWeight: 550, color: 'var(--tone-red)' }} data-testid="shortage">{t('Shortage at cost: {0}. It goes to Money as a loss.', money(loss, 2))}</b>}</div>
     <Body><Rows<Product> rows={lines.filter(p => has(t(p.name) + p.name + p.sku, q))} id={p => p.id} none="No product matches" cols={[
       { h: 'Product', c: p => <Name p={p} />, s: p => t(p.name) },
       { h: 'By the records', right: true, lab: true, c: was, s: was },
@@ -146,7 +148,7 @@ export function Stocktake() {
       { h: 'Difference', right: true, c: p => num(p) === null ? '' : diff(num(p)! - was(p)), s: p => (num(p) ?? was(p)) - was(p) },
     ]} /></Body></Page>
   return <Page><div className="toolbar"><WhSelect v={w} set={setW} label="Warehouse" /><button className="btn primary" onClick={() => setDraft({})} disabled={!lines.length}><ClipboardCheck size={15} />{t('Start a count')}</button>
-    <span className="grow" /><Demo>A saved count changes the stock of that warehouse at once.</Demo></div>
+    <span className="grow" /><Demo>A saved count changes the stock of that warehouse at once; a shortage goes to Money as a loss.</Demo></div>
     <Body><Rows<StockCount> rows={stockCounts} id={x => x.id} none="No counts yet" cols={[
       { h: 'Count', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },
       { h: 'Date', c: x => when(x.at), s: x => x.at },

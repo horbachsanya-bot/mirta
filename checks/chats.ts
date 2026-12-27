@@ -393,6 +393,10 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(k.qtyAt(ps[0], 'shop', c1) === 3 && k.qtyAt(ps[0], k.MAIN, c1) === 6 && (ps[0] as { stock: number }).stock === 9, 'a count in a side warehouse changes it and the total, not the main one')
     const c2 = k.applyCount(ps, c1, k.MAIN, [{ productId: 'b', was: 5, counted: 7 }]) as never
     ok(k.qtyAt(ps[1], k.MAIN, c2) === 7 && (ps[1] as { stock: number }).stock === 7, 'a count in the main warehouse changes the total')
+    { const c = (num: number, was: number, counted: number, wh = 'shop') => ({ id: 'c' + num, num, at: num, wh, by: '', lines: [{ productId: d.PRODUCTS[0].id, was, counted, cost: 10 }] }), sum = (...l: object[]) => k.shortTxns(l).map((x: { amount: number }) => x.amount).join()
+      ok(sum(c(1, 5, 2)) === '30' && sum(c(1, 5, 7)) === '' && sum(c(1, 5, 5)) === '', 'missing units are a loss at cost, extra ones are not')
+      ok(sum(c(2, 2, 4), c(1, 5, 2)) === '10' && sum(c(2, 2, 9, 'main'), c(1, 5, 2)) === '' && sum(c(2, 7, 4), c(1, 5, 7)) === '30', 'units found by a later count take the loss back, an earlier surplus does not')
+      const x = k.shortTxns([c(3, 5, 4)])[0], led = d.ledger([x], {}), uk = L.t(x.ref); ok(led.loss === 10 && led.exp === 0 && uk.startsWith('Інвентаризація № 3') && L.t(x.category) !== x.category, 'a shortage is a loss in Money outside the totals: ' + uk) }
     const st = k.whStats('shop', ps, c2)
     ok(st.skus === 1 && st.units === 3 && st.value === 6 && k.countDiff([{ productId: 'a', was: 4, counted: 3 }, { productId: 'b', was: 5, counted: 7 }]).net === 1, 'a warehouse counts its products, units and value; a count shows the net difference')
     const tx = [...k.WAREHOUSES.flatMap((x: { name: string; city: string; note: string }) => [x.name, x.city, x.note]), 'Stock levels', 'Warehouses', 'Stock-taking', 'Transfers', 'Not enough units in that warehouse', ...Object.values(k.SOURCES as Record<string, string>)]

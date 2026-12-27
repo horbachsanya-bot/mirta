@@ -128,7 +128,7 @@ export const averageCost = (p: Pick<Product, 'stock' | 'cost'>, qty: number, pri
 export const keepCost = (orders: Order[], p: Pick<Product, 'id' | 'cost'>): Order[] => orders.map(o => notShipped(o) || !o.items.some(i => i.productId === p.id && i.cost === undefined) ? o
   : { ...o, items: o.items.map(i => i.productId === p.id && i.cost === undefined ? { ...i, cost: p.cost } : i) })
 
-export interface CountLine { productId: string; was: number; counted: number }
+export interface CountLine { productId: string; was: number; counted: number; /** of a unit on the day of the count, dollars */ cost: number }
 /** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */
 export function applyCount(products: Product[], extra: Extra, wh: string, lines: CountLine[]): Extra {
   const next = { ...extra }
@@ -164,14 +164,24 @@ export function undoPurchase(products: Product[], extra: Extra, x: Pick<Transfer
 export interface StockCount { id: string; num: number; at: number; wh: string; lines: CountLine[]; by: string }
 const P = (i: number) => PRODUCTS[i].id
 // history before the demo starts: already inside the numbers above
+/** Missing units at cost, a line per product of a count. Read from the counts: units of that product found by a later count, in any warehouse, take the newest losses back, so a wrong count is put right by counting again. */
+export function shortTxns(counts: StockCount[]): Txn[] {
+  const out: { x: StockCount; l: CountLine; qty: number }[] = []
+  for (const x of [...counts].sort((a, b) => a.num - b.num)) {
+    for (const l of x.lines) { let found = l.counted - l.was
+      for (let i = out.length - 1; i >= 0 && found > 0; i--) if (out[i].l.productId === l.productId) { const n = Math.min(found, out[i].qty); out[i].qty -= n; found -= n } }
+    for (const l of x.lines) if (l.counted < l.was) out.push({ x, l, qty: l.was - l.counted })
+  }
+  return out.filter(s => s.qty > 0 && s.l.cost > 0).map(({ x, l, qty }): Txn => ({ id: 'short' + x.id + l.productId, at: x.at, kind: 'loss', category: 'Stock shortage', amount: qty * l.cost, method: 'Write-off', ref: `Count № ${x.num}: ${PRODUCTS.find(p => p.id === l.productId)?.name ?? ''} × ${qty}` }))
+}
 export const TRANSFERS: Transfer[] = [
   { id: 'tr3', num: 3, at: NOW - 2 * DAY, from: MAIN, to: 'shop', lines: [{ productId: P(0), qty: 6 }, { productId: P(6), qty: 4 }], by: 'Leon Fischer' },
   { id: 'tr2', num: 2, at: NOW - 9 * DAY, from: MAIN, to: 'ff', lines: [{ productId: P(1), qty: 20 }, { productId: P(5), qty: 12 }], by: 'Leon Fischer' },
   { id: 'tr1', num: 1, at: NOW - 16 * DAY, from: 'shop', to: MAIN, lines: [{ productId: P(3), qty: 3 }], by: 'Dana Whitlock' },
 ]
 export const COUNTS: StockCount[] = [
-  { id: 'sc2', num: 2, at: NOW - 6 * DAY, wh: 'shop', lines: [{ productId: P(0), was: 9, counted: 8 }, { productId: P(3), was: 2, counted: 2 }, { productId: P(6), was: 11, counted: 11 }], by: 'Aiko Tanaka' },
-  { id: 'sc1', num: 1, at: NOW - 30 * DAY, wh: MAIN, lines: [{ productId: P(2), was: 64, counted: 66 }, { productId: P(4), was: 30, counted: 27 }, { productId: P(7), was: 18, counted: 18 }], by: 'Leon Fischer' },
+  { id: 'sc2', num: 2, at: NOW - 6 * DAY, wh: 'shop', lines: [{ productId: P(0), was: 9, counted: 8, cost: PRODUCTS[0].cost }, { productId: P(3), was: 2, counted: 2, cost: PRODUCTS[3].cost }, { productId: P(6), was: 11, counted: 11, cost: PRODUCTS[6].cost }], by: 'Aiko Tanaka' },
+  { id: 'sc1', num: 1, at: NOW - 30 * DAY, wh: MAIN, lines: [{ productId: P(2), was: 64, counted: 66, cost: PRODUCTS[2].cost }, { productId: P(4), was: 30, counted: 27, cost: PRODUCTS[4].cost }, { productId: P(7), was: 18, counted: 18, cost: PRODUCTS[7].cost }], by: 'Leon Fischer' },
 ]
 
 // Promotions: a discount on one product, or on every product of a category, between two days. Demo only: the price goes into new orders made by hand; shops and marketplaces are not told.
