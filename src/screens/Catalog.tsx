@@ -1,10 +1,10 @@
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
-import { ArrowRight, ArrowLeftRight, ClipboardCheck, Percent } from 'lucide-react'
+import { ArrowRight, ArrowLeftRight, ClipboardCheck, Percent, Plus } from 'lucide-react'
 import { t, tn, cur, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
-import { useStore, Badge, Seg } from '../ui'
-import { WAREHOUSES, MAIN, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
+import { useStore, Badge, Seg, Modal } from '../ui'
+import { WAREHOUSES, MAIN, newWarehouse, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const wh = (id: string) => WAREHOUSES.find(w => w.id === id)!
@@ -33,10 +33,31 @@ export function Stock() {
     ]} /></Body></Page>
 }
 
+function NewWarehouse({ onClose }: { onClose: () => void }) {
+  const { toast } = useStore()
+  const [name, setName] = useState(''), [city, setCity] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState('')
+  // WAREHOUSES is the shared demo list, like PRODUCTS: the new one is pushed in place
+  const save = () => { const w = newWarehouse(WAREHOUSES, { name, city, note }); if (typeof w === 'string') return setErr(w)
+    WAREHOUSES.push(w); toast(t('Warehouse added: {0}', w.name)); onClose() }
+  return <Modal onClose={onClose} title={t('New warehouse')}>
+    <form noValidate onSubmit={e => { e.preventDefault(); save() }} data-testid="warehouse-form">
+      <div className="sec col gap16">
+        <label><span className="label">{t('Name')}</span><span className="field"><input autoFocus value={name} onChange={e => { setName(e.target.value); setErr('') }} autoComplete="off" /></span></label>
+        <label><span className="label">{t('City')}</span><span className="field"><input value={city} onChange={e => { setCity(e.target.value); setErr('') }} autoComplete="off" /></span></label>
+        <label><span className="label">{t('What it is for')}</span><span className="field"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Optional')} autoComplete="off" /></span></label>
+        {err && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(err)}</span>}
+      </div>
+      <div className="sec row gap6" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn ghost" onClick={onClose}>{t('Cancel')}</button><button className="btn primary">{t('Add the warehouse')}</button></div>
+    </form>
+  </Modal>
+}
+
 export function Warehouses() {
   const { extra, go } = useStore()
+  const [adding, setAdding] = useState(false)
   const rows = WAREHOUSES.map(w => ({ w, s: whStats(w.id, PRODUCTS, extra) }))
-  return <Page><div className="toolbar"><Demo>Demo: three fixed warehouses, a new one cannot be added yet.</Demo><span className="grow" />
+  return <Page><div className="toolbar"><Demo>Demo: a new warehouse starts empty and is kept while the app is open.</Demo><span className="grow" />
+    <button className="btn" onClick={() => setAdding(true)}><Plus size={15} />{t('New warehouse')}</button>
     <button className="btn" onClick={() => go('stocktake')}><ClipboardCheck size={15} />{t('Count the stock')}</button>
     <button className="btn primary" onClick={() => go('transfers')}><ArrowLeftRight size={15} />{t('Move goods')}</button></div>
     <Body><Rows<{ w: Warehouse; s: ReturnType<typeof whStats> }> rows={rows} id={r => r.w.id} none="No warehouses yet" cols={[
@@ -45,7 +66,7 @@ export function Warehouses() {
       { h: 'Products', right: true, lab: true, c: r => r.s.skus, s: r => r.s.skus },
       { h: 'Units', right: true, lab: true, c: r => r.s.units, s: r => r.s.units },
       { h: 'Value at cost', right: true, c: r => <b style={{ fontWeight: 550 }}>{money(r.s.value)}</b>, s: r => r.s.value },
-    ]} /></Body></Page>
+    ]} /></Body>{adding && <NewWarehouse onClose={() => setAdding(false)} />}</Page>
 }
 
 export function Transfers() {

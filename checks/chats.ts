@@ -401,6 +401,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(typeof k.addCode(codes, { code: 'a10', pct: 5 }, 1000) === 'string' && typeof k.addCode(codes, { code: 'ab', pct: 5 }, 1000) === 'string' && typeof k.addCode(codes, { code: 'NEW', pct: 95 }, 1000) === 'string'
       && typeof k.addCode(codes, { code: 'NEW', pct: 5, to: 900 }, 1000) === 'string' && (k.addCode(codes, { code: 'new5', pct: 5 }, 1000) as { code: string }[])[0].code === 'NEW5', 'a new promo code needs a sane name, discount and last day, and no twin')
     ok(k.CODES.some((c: never) => !k.codeOver(c)) && k.CODES.some((c: never) => k.codeOver(c)), 'the demo has a working promo code and an ended one')
+    ok(typeof k.newWarehouse(k.WAREHOUSES, { name: ' ', city: 'Odesa' }) === 'string' && typeof k.newWarehouse(k.WAREHOUSES, { name: 'Odesa', city: '' }) === 'string' && typeof k.newWarehouse(k.WAREHOUSES, { name: 'showroom', city: 'Odesa' }) === 'string'
+      && !k.WAREHOUSES.some((w: { id: string }) => w.id === (k.newWarehouse(k.WAREHOUSES, { name: 'Odesa hub', city: 'Odesa' }) as { id: string }).id), 'a new warehouse needs a name and a city, no twin, and gets its own id')
     const lim = [{ code: 'FULL', pct: 5, used: 2, limit: 2 }, { code: 'ROOM', pct: 5, used: 1, limit: 2, min: 30 }]
     ok(typeof k.readCode(lim, 'FULL', 1000) === 'string' && typeof k.readCode(lim, 'ROOM', 1000) !== 'string', 'a promo code is refused once its limit of uses is reached')
     ok(!k.codeFits(lim[1], 29.99) && k.codeFits(lim[1], 30) && k.codeFits(lim[0], 0), 'a promo code with a least total works from that total of goods')

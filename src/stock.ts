@@ -1,5 +1,5 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
-// Demo only: three fixed warehouses, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
+// Demo only: three warehouses at the start, a new one is kept while the app is open, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
 import { PRODUCTS, NOW, DAY, type Product } from './data.ts'
 
 export interface Warehouse { id: string; name: string; city: string; note: string }
@@ -9,6 +9,14 @@ export const WAREHOUSES: Warehouse[] = [
   { id: 'shop', name: 'Showroom', city: 'Lviv', note: 'Goods on the shelves for walk-in buyers' },
   { id: 'ff', name: 'Fulfilment partner', city: 'Warsaw', note: 'Stock for marketplace orders in the EU' },
 ]
+/** A new warehouse for the list, or the reason as text. It starts empty: goods get there by a transfer. */
+export function newWarehouse(list: Warehouse[], x: { name: string; city: string; note?: string }): Warehouse | string {
+  const name = x.name.trim().replace(/\s+/g, ' '), city = x.city.trim()
+  if (name.length < 2) return 'Enter the warehouse name'
+  if (!city) return 'Enter the city'
+  if (list.some(w => w.name.toLowerCase() === name.toLowerCase())) return 'There is already a warehouse with this name'
+  return { id: 'w' + (list.length + 1), name, city, note: (x.note ?? '').trim() }
+}
 
 /** Units outside the main warehouse: product id, warehouse id, units. The main warehouse holds the rest of `product.stock`, so the total cannot drift and a new product starts in the main one. */
 export type Extra = Record<string, Record<string, number>>

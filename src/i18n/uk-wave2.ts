@@ -403,6 +403,15 @@ export const W: Record<string, string> = {
   'This product already has a promotion on these days': 'На ці дні в товару вже є акція',
   // the Create menu in the top bar
   'Create': 'Створити',
+  // new warehouse
+  'New warehouse': 'Новий склад',
+  'Add the warehouse': 'Додати склад',
+  'What it is for': 'Для чого він',
+  'Enter the warehouse name': 'Вкажіть назву складу',
+  'Enter the city': 'Вкажіть місто',
+  'There is already a warehouse with this name': 'Склад із такою назвою вже є',
+  'Warehouse added: {0}': 'Склад додано: {0}',
+  'Demo: a new warehouse starts empty and is kept while the app is open.': 'Демо: новий склад порожній і зберігається, доки застосунок відкрито.',
   // promo codes
   'This promo code has been used up': 'Цей промокод уже використано повністю',
   'The limit is a whole number from 1': 'Ліміт — ціле число від 1',
