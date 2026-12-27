@@ -1,23 +1,33 @@
 // Today's board: where the widgets stand and a short widget for every section of the menu.
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { LayoutDashboard, GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { t, tn } from '../i18n'
 import { NOW, DAY, CUSTOMERS, PRODUCTS, STAGES, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
 import { useStore, Badge, type Route } from '../ui'
+import { GAP, arrange, lay, type Plan } from '../board'
 import { AUTO_LOG } from '../automations'
 import { SOURCES, WAREHOUSES, openWh, qtyAt, promoState, countDiff, isOverdue } from '../stock'
 import { taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSAL_STATUS, PROPOSALS, CONTRACTS, CONTRACT_STATUS, endsSoon, invoices, payments, SERVICES, forecast, activity } from '../work'
 
-const GAP = 14, ROW = 4
 /** `a` and `b` change places. */
 export const swapped = <T,>(list: T[], a: T, b: T) => list.map(x => x === a ? b : x === b ? a : x)
 
-/** A grid without holes: every widget takes the first free place that fits it (dense grid over 4 px rows, heights are measured). */
+/** A board without holes: `arrange` picks the places from the measured heights, the widgets above a wide one grow to meet it. */
 export function Board<T extends string>({ ids, span, onOrder, onSize, name, children }: { ids: T[]; span: (id: T) => number; onOrder: (ids: T[]) => void; onSize: (id: T, wide: boolean) => void; name: (id: T) => string; children: (id: T) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null), [w, setW] = useState(0), [over, setOver] = useState<T | null>(null), [drag, setDrag] = useState<T | null>(null)
   useLayoutEffect(() => { const el = box.current!, read = () => setW(el.clientWidth); read(); const ro = new ResizeObserver(read); ro.observe(el); return () => ro.disconnect() }, [])
   // no more columns than the widgets can fill, so few widgets grow instead of leaving a gap
   const cols = Math.max(1, Math.min(w >= 1500 ? 4 : w >= 1000 ? 3 : w >= 660 ? 2 : 1, ids.reduce((s, id) => s + Math.min(span(id), 4), 0)))
+  const [sizes, setSizes] = useState<Record<string, { w: number; h: number }>>({}), kept = useRef<{ key: string; plan: Plan }>()
+  const boxes = ids.map(id => ({ span: Math.min(span(id), cols), h: sizes[id]?.h ?? 200 })), key = cols + '|' + ids.map((id, i) => id + boxes[i].span).join()
+  // the places stay while a widget grows or shrinks (a list unfolds under the pointer), unless that would open a hole
+  let plan = kept.current?.key === key ? kept.current.plan : undefined
+  if (!plan || lay(boxes, cols, plan.order, plan.cols).holes) {
+    plan = arrange(boxes, cols)
+    if (ids.every((id, i) => Math.abs((sizes[id]?.w ?? 0) - ((w + GAP) / cols * boxes[i].span - GAP)) < 2)) kept.current = { key, plan }   // measured at the width they have now
+  }
+  const { spots, height } = lay(boxes, cols, plan.order, plan.cols), shown = plan.order.map(i => ids[i])   // the order on the screen: a swap starts from what the user sees
+  const measured = (id: T, w: number, h: number) => setSizes(v => v[id]?.w === w && v[id]?.h === h ? v : { ...v, [id]: { w, h } })
   const stop = useRef<() => void>()
   useEffect(() => () => stop.current?.(), [])
 
@@ -39,25 +49,26 @@ export function Board<T extends string>({ ids, span, onOrder, onSize, name, chil
     const timer = setInterval(() => { if (!sc) return; const r = sc.getBoundingClientRect(), d = y < r.top + 50 ? -12 : y > r.bottom - 50 ? 12 : 0; if (d) { sc.scrollTop += d; place() } }, 16)
     const end = () => { clearInterval(timer); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', gone); window.removeEventListener('blur', end); window.removeEventListener('keydown', esc); cell.style.transform = ''; stop.current = undefined; setDrag(null); setOver(null) }
     const gone = (m: globalThis.PointerEvent) => { if (m.pointerId === pid) end() }
-    const up = (m: globalThis.PointerEvent) => { if (m.pointerId !== pid) return; end(); if (to) onOrder(swapped(ids, id, to)) }
+    const up = (m: globalThis.PointerEvent) => { if (m.pointerId !== pid) return; end(); if (to) onOrder(swapped(shown, id, to)) }
     const esc = (k: globalThis.KeyboardEvent) => { if (k.key === 'Escape') end() }
     stop.current?.()
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', gone); window.addEventListener('blur', end); window.addEventListener('keydown', esc)
     stop.current = end; setDrag(id)
   }
-  const keys = (e: KeyboardEvent, id: T) => { const d = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0, to = ids[ids.indexOf(id) + d]
-    if (d) { e.preventDefault(); if (to) onOrder(swapped(ids, id, to)) } }
+  const keys = (e: KeyboardEvent, id: T) => { const d = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0, to = shown[shown.indexOf(id) + d]
+    if (d) { e.preventDefault(); if (to) onOrder(swapped(shown, id, to)) } }
 
-  return <div ref={box} className={'w-board' + (drag ? ' dragging' : '')} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} data-testid="board">
-    {w > 0 && ids.map(id => <Cell key={id} id={id} span={Math.min(span(id), cols)} cls={(drag === id ? ' drag' : '') + (over === id ? ' over' : '')}>
+  return <div ref={box} className={'w-board' + (drag ? ' dragging' : '')} style={{ height }} data-testid="board">
+    {w > 0 && ids.map((id, i) => <Cell key={id} id={id} grow={spots[i].grow} onMeasure={(w, h) => measured(id, w, h)} style={{ top: spots[i].y, left: `calc((100% + ${GAP}px) / ${cols} * ${spots[i].x})`, width: `calc((100% + ${GAP}px) / ${cols} * ${boxes[i].span} - ${GAP}px)` }} cls={(drag === id ? ' drag' : '') + (over === id ? ' over' : '')}>
       <div className="bd-bar"><button className="bd-grip" onPointerDown={e => start(e, id)} onKeyDown={e => keys(e, id)} aria-label={t('Move the widget: {0}. Arrow keys work too.', name(id))} title={t('Drag onto another widget to swap them')}><GripHorizontal size={15} /></button>
         {cols > 1 && <button className="bd-size" onClick={() => onSize(id, span(id) === 1)} aria-label={t(span(id) === 1 ? 'Make wide: {0}' : 'Make narrow: {0}', name(id))} title={t(span(id) === 1 ? 'Make it wide' : 'Make it narrow')}>{span(id) === 1 ? <ChevronsLeftRight size={14} /> : <ChevronsRightLeft size={14} />}</button>}</div>
       {children(id)}</Cell>)}</div>
 }
-function Cell({ id, span, cls, children }: { id: string; span: number; cls: string; children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null), [h, setH] = useState(200)
-  useLayoutEffect(() => { const el = ref.current!, read = () => setH(el.offsetHeight); read(); const ro = new ResizeObserver(read); ro.observe(el); return () => ro.disconnect() }, [])
-  return <div className={'bd-cell' + cls} data-w={id} style={{ gridColumn: `span ${span}`, gridRowEnd: `span ${Math.ceil((h + GAP) / ROW)}` }}><div ref={ref} className="bd-in">{children}</div></div>
+function Cell({ id, grow, style, onMeasure, cls, children }: { id: string; grow: number; style: CSSProperties; onMeasure: (w: number, h: number) => void; cls: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null), now = useRef({ grow, onMeasure }); now.current = { grow, onMeasure }
+  // the added height is taken off, so the board always counts from the widget's own height
+  useLayoutEffect(() => { const el = ref.current!, read = () => now.current.onMeasure(el.offsetWidth, el.offsetHeight - now.current.grow); read(); const ro = new ResizeObserver(read); ro.observe(el); return () => ro.disconnect() }, [])
+  return <div className={'bd-cell' + cls} data-w={id} style={style}><div ref={ref} className="bd-in" style={{ '--grow': grow + 'px' } as CSSProperties}>{children}</div></div>
 }
 
 /** Which widgets are on, in what order and how wide: picked by the user, kept in the browser under `key`. `wide` is the first set of wide ones. */

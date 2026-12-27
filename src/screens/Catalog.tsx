@@ -76,8 +76,9 @@ export function Warehouses() {
 }
 
 export function Transfers() {
-  const { extra, transfers, moveStock, undoPurchase, incoming, orderGoods, setDue, dropIncoming, toast } = useStore(), last = lastPurchase(transfers)
+  const { extra, transfers, moveStock, incoming, orderGoods, setDue, dropIncoming, toast } = useStore(), last = lastPurchase(transfers)
   const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState(''), [price, setPrice] = useState('')
+  const [undoing, setUndoing] = useState(false)
   const [draft, setDraft] = useState<Line[]>([])   // goods already added; the fields hold one more
   const [arrived, setArrived] = useState('')   // the supplier order being received in the form
   const receive = from in SOURCES
@@ -119,11 +120,27 @@ export function Transfers() {
       { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },
       { h: 'Date', c: x => when(x.at), s: x => x.at },
       { h: 'Route', c: x => <span className="row gap6">{fromName(x.from)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}{x.undone && <Badge tone="gray">{t('Cancelled')}</Badge>}
-        {x === last && <button className="btn sm" onClick={() => toast(t(undoPurchase() ?? 'Purchase cancelled, the expense is removed'))}><Undo2 size={13} />{t('Cancel the purchase')}</button>}</span>, s: x => fromName(x.from) },
+        {x === last && <button className="btn sm" onClick={() => setUndoing(true)}><Undo2 size={13} />{t('Cancel the purchase')}</button>}</span>, s: x => fromName(x.from) },
       { h: 'Goods', c: x => <span className="muted">{goods(x.lines)}</span> },
       { h: 'Moved by', c: x => <span className="muted">{x.by}</span>, s: x => x.by },
       { h: 'Units', right: true, lab: true, c: x => <b style={{ fontWeight: 550 }}>{x.lines.reduce((s, l) => s + l.qty, 0)}</b>, s: x => x.lines.reduce((s, l) => s + l.qty, 0) },
-    ]} /></Body></Page>
+    ]} /></Body>{undoing && last && <UndoPurchase x={last} onClose={() => setUndoing(false)} />}</Page>
+}
+
+/** Says what cancelling a purchase takes back before it is done. */
+function UndoPurchase({ x, onClose }: { x: Transfer; onClose: () => void }) {
+  const { txns, undoPurchase, toast } = useStore(), spent = txns.filter(y => y.transfer === x.id).reduce((s, y) => s + y.amount, 0)
+  const back = x.lines.flatMap(l => { const p = prod(l.productId); return p && l.was !== undefined && l.was !== p.cost ? [{ p, was: l.was }] : [] })
+  const yes = () => { toast(t(undoPurchase() ?? 'Purchase cancelled, the expense is removed')); onClose() }
+  return <Modal onClose={onClose} title={t('Cancel purchase № {0}?', x.num)}>
+    <div className="sec col" style={{ gap: 10 }} data-testid="undo-purchase">
+      <span>{t('Leaves the stock of “{0}”:', t(wh(x.to).name))} {goods(x.lines)}</span>
+      {spent > 0 && <span>{t('Removed from expenses: {0}', money(spent, 2))}</span>}
+      {back.map(({ p, was }) => <span key={p.id} className="num">{t('Cost of “{0}”: {1} again, now {2}', t(p.name), money(was, 2), money(p.cost, 2))}</span>)}
+      {x.order ? <span>{t('The supplier order goes back to “On the way”.')}</span> : <span className="small muted">{t('This cannot be undone: you would have to enter the purchase again.')}</span>}
+    </div>
+    <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}><button className="btn" autoFocus onClick={onClose}>{t('Keep the purchase')}</button><button className="btn primary" onClick={yes}><Undo2 size={15} />{t('Cancel the purchase')}</button></div>
+  </Modal>
 }
 
 export function Stocktake() {
