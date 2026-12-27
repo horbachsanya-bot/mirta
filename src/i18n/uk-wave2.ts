@@ -292,6 +292,8 @@ export const W: Record<string, string> = {
   'Units': 'Одиниць',
   'Value at cost': 'Вартість за собівартістю',
   'Purchase': 'Закупівля', 'Return from a buyer': 'Повернення від покупця', 'Receive goods': 'Прийняти товар', 'Receive the goods': 'Прийняти',
+  'Purchase № {0}: {1} × {2}': 'Закупівля № {0}: {1} × {2}', 'Goes to expenses: {0}': 'Піде у витрати: {0}',
+  'This product has no cost, so no expense is written': 'У товару немає собівартості, тому витрату не буде записано',
   'Received at {0}: {1}': 'Прийнято на «{0}»: {1}',
   'Where from': 'Звідки', 'To warehouse': 'На склад',
   'Pick a product': 'Оберіть товар',

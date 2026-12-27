@@ -88,6 +88,7 @@ export function Transfers() {
     <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
     <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && pid && qty && to && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
     <button className="btn primary" onClick={move} disabled={!pid || !qty || !to}>{receive ? <PackagePlus size={15} /> : <ArrowLeftRight size={15} />}{t(receive ? 'Receive the goods' : 'Move the goods')}</button>
+    {from === 'purchase' && p && Number(qty) > 0 && <span className="small muted num">{p.cost > 0 ? t('Goes to expenses: {0}', money(p.cost * Number(qty), 2)) : t('This product has no cost, so no expense is written')}</span>}
     <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>
     <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[
       { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },

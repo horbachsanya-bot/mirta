@@ -1,7 +1,7 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
 // Demo only: three warehouses at the start, a new one is kept while the app is open, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
 import { t } from './i18n.ts'
-import { PRODUCTS, NOW, DAY, type Order, type OrderItem, type OrderStatus, type Product } from './data.ts'
+import { PRODUCTS, NOW, DAY, type Txn, type Order, type OrderItem, type OrderStatus, type Product } from './data.ts'
 
 export interface Warehouse { id: string; name: string; city: string; note: string; removed?: boolean }
 export const MAIN = 'main'
@@ -95,6 +95,10 @@ export function receiveStock(products: Product[], extra: Extra, to: string, line
     if (to !== MAIN) next[l.productId] = { ...next[l.productId], [to]: (next[l.productId]?.[to] ?? 0) + l.qty } }
   return next
 }
+
+/** What a purchase writes to Money: the cost of each product, nothing for one without a cost. */
+export const purchaseTxns = (products: Product[], num: number, lines: Line[]): Omit<Txn, 'id' | 'at'>[] => lines.flatMap(l => { const p = products.find(x => x.id === l.productId)
+  return p && p.cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: Math.round(p.cost * l.qty * 100) / 100, method: 'Bank transfer', ref: `Purchase № ${num}: ${p.name} × ${l.qty}` }] : [] })
 
 export interface CountLine { productId: string; was: number; counted: number }
 /** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */

@@ -365,6 +365,9 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     { const z = [{ id: 'z', stock: 0, cost: 1 }] as never[], got = k.receiveStock(z, {}, 'shop', [{ productId: 'z', qty: 3 }]) as never
       ok(k.qtyAt(z[0], 'shop', got) === 3 && k.qtyAt(z[0], k.MAIN, got) === 0 && k.qtyAt(z[0], k.MAIN, k.receiveStock(z, got, k.MAIN, [{ productId: 'z', qty: 2 }]) as never) === 2 && (z[0] as { stock: number }).stock === 5, 'received goods land in the picked warehouse, also of a product that had run out')
       ok([0, -1, 1.5].every(qty => typeof k.receiveStock(z, got, 'shop', [{ productId: 'z', qty }]) === 'string') && typeof k.receiveStock(z, got, 'shop', [{ productId: 'nope', qty: 1 }]) === 'string' && (z[0] as { stock: number }).stock === 5, 'a wrong receipt changes nothing') }
+    { const [x, ...rest] = k.purchaseTxns([{ id: 'z', name: 'Linen apron, sand', cost: 2.35 }, { id: 'y', name: 'Free', cost: 0 }] as never[], 4, [{ productId: 'z', qty: 3 }, { productId: 'y', qty: 1 }])
+      ok(!rest.length && x.kind === 'expense' && x.amount === 7.05 && d.EXPENSE_CATS.includes(x.category), 'a purchase writes its cost to Money, a product without a cost writes nothing')
+      const uk = L.t(x.ref); ok(uk.startsWith('Закупівля № 4') && !uk.includes('Linen'), 'the purchase line in Money is translated: ' + uk) }
     const c1 = k.applyCount(ps, m1, 'shop', [{ productId: 'a', was: 4, counted: 3 }]) as never
     ok(k.qtyAt(ps[0], 'shop', c1) === 3 && k.qtyAt(ps[0], k.MAIN, c1) === 6 && (ps[0] as { stock: number }).stock === 9, 'a count in a side warehouse changes it and the total, not the main one')
     const c2 = k.applyCount(ps, c1, k.MAIN, [{ productId: 'b', was: 5, counted: 7 }]) as never
