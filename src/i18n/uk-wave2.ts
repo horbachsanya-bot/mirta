@@ -427,6 +427,8 @@ export const W: Record<string, string> = {
   'Some orders are still to ship from this warehouse. Pick another one for them first.': 'З цього складу ще мають відправити замовлення. Спершу виберіть для них інший.',
   'Ships from': 'Відправляють зі складу',
   'Ships from: {0}': 'Відправляють зі складу: {0}',
+  'Not enough goods in the warehouse: {0}': 'На складі не вистачає товару: {0}',
+  'Move the goods or pick another warehouse in the order.': 'Перемістіть товар або виберіть інший склад у замовленні.',
   'Not enough there: {0}': 'Там не вистачає: {0}',
   'Take the goods from: {0}': 'Візьміть товари зі складу: {0}',
   'To remove this warehouse, move its goods to another one first.': 'Щоб прибрати цей склад, спершу перемістіть товари на інший.',

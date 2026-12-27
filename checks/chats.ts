@@ -422,6 +422,15 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(typeof k.readCode(lim, 'FULL', 1000) === 'string' && typeof k.readCode(lim, 'ROOM', 1000) !== 'string', 'a promo code is refused once its limit of uses is reached')
     { const os = [{ promoCode: 'ROOM', customerId: 'a', status: 'new' }, { promoCode: 'ROOM', customerId: 'b', status: 'cancelled' }, { promoCode: 'ROOM', customerId: 'c', status: 'returned' }] as Parameters<typeof k.codeTaken>[2]
       ok(['a', 'c'].every(x => k.codeTaken(lim[1], x, os)) && ['b', 'z'].every(x => !k.codeTaken(lim[1], x, os)) && !k.codeTaken(lim[0], 'a', os), 'a buyer uses a promo code once, a cancelled order gives it back') }
+    { const ps = [{ id: 'a', stock: 10, reserved: 3 }] as Parameters<typeof k.stockFor>[2], p = ps[0], ord = (status: string, warehouse?: string, qty = 2, id = 'o1') => ({ id, status, warehouse, items: [{ productId: 'a', qty, price: 1 }] }) as Parameters<typeof k.stockFor>[0]
+      const at = (e: never) => [p.stock, p.reserved, k.qtyAt(p, 'shop', e), k.qtyAt(p, k.MAIN, e)].join(), e0 = { a: { shop: 4 } } as never
+      const e1 = k.stockFor(ord('packing', 'shop'), 'shipped', ps, e0) as never; ok(at(e1) === '8,1,2,6', 'shipping takes units and reserve off the warehouse of the order')
+      ok(k.stockFor(ord('shipped', 'shop'), 'delivered', ps, e1) === e1 && k.stockFor(ord('delivered', 'shop'), 'returned', ps, e1) === e1 && k.stockFor(ord('packing', 'shop', 2, 'imp1'), 'shipped', ps, e1) === e1 && at(e1) === '8,1,2,6', 'delivery, a return and imported orders do not touch the stock')
+      ok(typeof k.stockFor(ord('packing', 'shop', 3), 'shipped', ps, e1) === 'string' && at(e1) === '8,1,2,6', 'an order that lacks goods in its warehouse cannot ship')
+      const e2 = k.stockFor(ord('shipped', 'shop'), 'packing', ps, e1) as never; ok(at(e2) === '10,3,4,6', 'a status set back returns units and reserve')
+      const e3 = k.stockFor(ord('new'), 'shipped', ps, e2) as never; ok(at(e3) === '8,1,4,4', 'without a warehouse the main one ships')
+      const e4 = k.stockFor(ord('shipped'), 'cancelled', ps, e3) as never; ok(at(e4) === '10,1,4,6', 'a cancelled shipment returns to stock without a reserve')
+      ok(at(k.stockFor(ord('new'), 'cancelled', ps, e4) as never) === '10,0,4,6', 'a cancelled order frees its reserve, never below zero') }
     ok(!k.codeFits(lim[1], 29.99) && k.codeFits(lim[1], 30) && k.codeFits(lim[0], 0), 'a promo code with a least total works from that total of goods')
     ok(typeof k.addCode(lim, { code: 'NEW', pct: 5, limit: 0 }, 1000) === 'string' && typeof k.addCode(lim, { code: 'NEW', pct: 5, limit: 1.5 }, 1000) === 'string' && typeof k.addCode(lim, { code: 'NEW', pct: 5, min: -1 }, 1000) === 'string'
       && (k.addCode(lim, { code: 'NEW', pct: 5, limit: 3, min: 0 }, 1000) as { limit?: number; min?: number }[])[0].limit === 3, 'a new promo code needs a sane limit and least total')

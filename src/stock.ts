@@ -1,7 +1,7 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
 // Demo only: three warehouses at the start, a new one is kept while the app is open, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
 import { t } from './i18n.ts'
-import { PRODUCTS, NOW, DAY, type Order, type OrderItem, type Product } from './data.ts'
+import { PRODUCTS, NOW, DAY, type Order, type OrderItem, type OrderStatus, type Product } from './data.ts'
 
 export interface Warehouse { id: string; name: string; city: string; note: string; removed?: boolean }
 export const MAIN = 'main'
@@ -37,6 +37,26 @@ export const notShipped = (o: Pick<Order, 'status'>) => o.status === 'new' || o.
 /** Products of the order the warehouse does not hold enough of. */
 export const shortAt = (items: Pick<OrderItem, 'productId' | 'qty'>[], wh: string, products: Product[], extra: Extra) =>
   products.filter(p => { const need = items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, 0); return need > 0 && need > qtyAt(p, wh, extra) })
+type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse'>
+const imported = (o: Pick<Order, 'id'>) => o.id.startsWith('imp')   // orders from another system touch no stock (src/importer.ts)
+/** Goods an order that has not shipped yet lacks in its warehouse. */
+export const lacking = (o: StockOrder, products: Product[], extra: Extra) => notShipped(o) && !imported(o) ? shortAt(o.items, o.warehouse ?? MAIN, products, extra) : []
+/** What an order holds: units in reserve until it ships, units gone after it (a return does not bring them back by itself: a count does), nothing when cancelled. */
+const holds = (s: OrderStatus) => notShipped({ status: s }) ? 'reserve' : s === 'cancelled' ? 'none' : 'gone'
+/** Moves stock and reserve when an order goes to a new status: the new map, or the reason it cannot ship. Works both ways, so a status set by mistake can be set back. Changes the products in place (demo data).
+ *  shortcut: goes by the old status; an order cancelled while the rule "goods returned to stock" is off keeps its reserve, and reopening it reserves twice. Keep the hold on the order when that matters. */
+export function stockFor(o: StockOrder, to: OrderStatus, products: Product[], extra: Extra): Extra | string {
+  const was = holds(o.status), now = holds(to)
+  if (was === now || imported(o)) return extra
+  if (now === 'gone' && shortAt(o.items, o.warehouse ?? MAIN, products, extra).length) return 'Not enough goods in the warehouse'
+  const wh = whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN, next = { ...extra }
+  for (const l of o.items) { const p = products.find(x => x.id === l.productId); if (!p) continue
+    p.reserved = Math.max(0, p.reserved + (now === 'reserve' ? l.qty : 0) - (was === 'reserve' ? l.qty : 0))
+    const d = (was === 'gone' ? l.qty : 0) - (now === 'gone' ? l.qty : 0)
+    p.stock += d
+    if (d && wh !== MAIN) next[p.id] = { ...next[p.id], [wh]: (next[p.id]?.[wh] ?? 0) + d } }
+  return next
+}
 /** Why the warehouse cannot be removed, or '' when it can. */
 export const whyKeep = (w: Warehouse, products: Product[], extra: Extra, orders: Pick<Order, 'status' | 'warehouse'>[]) => w.id === MAIN ? 'Orders ship from this warehouse by default, so it cannot be removed.'
   : products.some(p => qtyAt(p, w.id, extra) !== 0) ? 'To remove this warehouse, move its goods to another one first.'

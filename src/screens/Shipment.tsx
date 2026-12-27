@@ -1,15 +1,15 @@
 import { useState } from 'react'
 import { Check, Printer, PackageCheck, ScanLine } from 'lucide-react'
-import { CARRIERS, SHIPPED_TEXT, customer, product, money, dayLabel, etaOf, beforeNewYear, parcelWeight, scanPack, type Order, place } from '../data'
+import { CARRIERS, PRODUCTS, SHIPPED_TEXT, customer, product, money, dayLabel, etaOf, beforeNewYear, parcelWeight, scanPack, type Order, place } from '../data'
 import { useStore, Modal, Thumb, Badge, Mark } from '../ui'
 import { t, tn, forBuyer } from '../i18n'
 import { fire } from '../automations'
-import { whOf } from '../stock'
+import { whOf, lacking } from '../stock'
 
 /** Pack, pick a carrier, create the label. The tracking number goes to the buyer's chat by itself. */
 export default function Shipment({ order: o, onClose }: { order: Order; onClose: () => void }) {
-  const { patchOrder, sendMessage, chats, toast } = useStore()
-  const c = customer(o.customerId), from = whOf(o.warehouse)
+  const { patchOrder, sendMessage, chats, toast, extra } = useStore()
+  const c = customer(o.customerId), from = whOf(o.warehouse), short = lacking(o, PRODUCTS, extra)
   const [counts, setCounts] = useState<number[]>(o.items.map(() => 0))   // units packed per line
   const [code, setCode] = useState(''), [scanErr, setScanErr] = useState('')
   const scan = () => { const r = scanPack(o.items, counts, code); setCounts(r.counts); setCode('')
@@ -55,6 +55,7 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
     <Modal onClose={onClose} title={t('Ship order #{0}', o.num)} top>
       <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('1. Pack and check each item')}</h3>
         <div className="small muted" style={{ marginBottom: 8 }}>{t('Take the goods from: {0}', t(from.name) + ', ' + t(from.city))}</div>
+        {short.length > 0 && <div className="small" role="alert" style={{ color: 'var(--tone-red)', marginBottom: 8 }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}. {t('Move the goods or pick another warehouse in the order.')}</div>}
         <div className="col" style={{ gap: 8 }}>{o.items.map((it, i) => { const p = product(it.productId), on = counts[i] >= it.qty; return (
           <button key={i} className={'opt' + (on ? ' on' : '')} onClick={() => { setScanErr(''); setCounts(l => l.map((x, n) => n === i ? (on ? 0 : it.qty) : x)) }} role="checkbox" aria-checked={on}>
             <span className={'check' + (on ? ' on' : '')}><Check size={11} strokeWidth={3} /></span><Thumb name={p.name} hue={p.hue} />
@@ -72,7 +73,7 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
             <span className="radio" /><Mark name={k} size="lg" /><span className="grow"><span style={{ display: 'block', fontWeight: 550 }}>{k}</span><span className="small muted">{t('Arrives by {0}', dayLabel(etaOf(k)))}</span></span>
             {beforeNewYear(k) && <Badge tone="green" dot={false}>{t('Before New Year')}</Badge>}<b style={{ fontWeight: 600, width: 54, textAlign: 'right' }}>{money(CARRIERS[k].price, 2)}</b></button>))}</div></div>
       <div className="sec row"><span className="small muted grow">{allPacked ? t('Everything is packed.') : t('Tick {0} more {1} to continue.', left, tn(left, 'item', 'items'))}</span>
-        <button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={!allPacked} onClick={create}>{t('Create label and ship')}</button></div>
+        <button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={!allPacked || short.length > 0} onClick={create}>{t('Create label and ship')}</button></div>
     </Modal>
   )
 }

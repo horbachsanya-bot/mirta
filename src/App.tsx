@@ -20,7 +20,7 @@ import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { splitStock, moveStock, applyCount, addPromo, endPromo, priceNow, addCode, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { splitStock, stockFor, moveStock, applyCount, addPromo, endPromo, priceNow, addCode, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -145,7 +145,9 @@ export default function App() {
   const store: Store = useMemo(() => {
     const say = (c: Chat, text: (l: Chat['lang']) => string) => store.sendMessage(c.id, forBuyer(() => text(c.lang), c.lang), c.lang === 'en' ? undefined : forBuyer(() => text('en')))
     // the user's own rules look at an order after every change; a status they ask for is set here
-    const custom = (next: Order) => { const st = runCustom(next); if (st) setOrders(os => os.map(x => x.id === next.id ? { ...x, status: st, events: [...x.events, { at: NOW, text: `Automation: status changed to ${STATUSES[st].label}` }] } : x)) }
+    let map = extra   // several orders may move in one go
+    const stock = (o: Order, to: OrderStatus) => { const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
+    const custom = (next: Order) => { const st = runCustom(next); if (st && stock(next, st)) setOrders(os => os.map(x => x.id === next.id ? { ...x, status: st, events: [...x.events, { at: NOW, text: `Automation: status changed to ${STATUSES[st].label}` }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => setTxns(l => [{ ...t, id: 'x' + l.length, at: NOW }, ...l])
     const store: Store = {
@@ -206,16 +208,18 @@ export default function App() {
     patchCustomer: (id, patch) => setCustEdits(e => ({ ...e, [id]: { ...e[id], ...patch } })), go, toast: setToast,
     setStatus: (ids, s: OrderStatus) => {
       // rules that react to the new status; each adds its own line to the order history
-      const extra: Record<string, string> = {}
+      const auto: Record<string, string> = {}, short: Order[] = []
       for (const o of orders) { if (!ids.includes(o.id) || o.status === s) continue
         const ref = '#' + o.num, c = customer(o.customerId)
-        if (s === 'cancelled' && fire('When an order is cancelled', `Goods of order #${o.num} returned to stock`, ref)) { o.items.forEach(it => { const p = product(it.productId); p.reserved = Math.max(0, p.reserved - it.qty) }); extra[o.id] = 'Automation: goods returned to stock' }
+        if (s === 'cancelled' && fire('When an order is cancelled', `Goods of order #${o.num} returned to stock`, ref)) { stock(o, s); auto[o.id] = 'Automation: goods returned to stock' }
+        if (s !== 'cancelled' && !stock(o, s)) { short.push(o); continue }
         if (s === 'returned' && fire('When a buyer returns an order', `Note about the return of order #${o.num} added to the card of ${c.name}`, ref)) {
-          setCustEdits(e => ({ ...e, [c.id]: { ...e[c.id], note: [e[c.id]?.note, t('Returned order #{0}, {1}', o.num, dayLabel(NOW))].filter(Boolean).join('\n') } })); extra[o.id] = 'Automation: note added to the buyer card' }
+          setCustEdits(e => ({ ...e, [c.id]: { ...e[c.id], note: [e[c.id]?.note, t('Returned order #{0}, {1}', o.num, dayLabel(NOW))].filter(Boolean).join('\n') } })); auto[o.id] = 'Automation: note added to the buyer card' }
       }
-      setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }, ...(extra[o.id] ? [{ at: NOW, text: extra[o.id] }] : [])] } : o))
+      ids = ids.filter(id => !short.some(o => o.id === id))
+      setOrders(os => os.map(o => ids.includes(o.id) ? { ...o, status: s, events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }, ...(auto[o.id] ? [{ at: NOW, text: auto[o.id] }] : [])] } : o))
       orders.filter(o => ids.includes(o.id)).forEach(o => custom({ ...o, status: s }))
-      setToast(ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(STATUSES[s].label)) : t('Moved to {0}', t(STATUSES[s].label)))
+      setToast(short.length ? t('Not enough goods in the warehouse: {0}', short.map(o => '#' + o.num).join(', ')) : ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(STATUSES[s].label)) : t('Moved to {0}', t(STATUSES[s].label)))
     },
     addOrder: (o: Order, chatId) => {
       setOrders(os => [o, ...os]); setToast(t('Order #{0} created', o.num))
@@ -225,6 +229,7 @@ export default function App() {
       if (chatId) setChats(cs => cs.map(c => c.id === chatId ? { ...c, saleOrderId: o.id, stage: o.pay === 'paid' ? 'won' : 'invoice', lostReason: undefined } : c))
     },
     patchOrder: (id, patch, event) => {
+      const o = orders.find(x => x.id === id); if (o && patch.status && !stock(o, patch.status)) return setToast(t('Not enough goods in the warehouse: {0}', '#' + o.num))
       setOrders(os => os.map(o => o.id === id ? { ...o, ...patch, events: event ? [...o.events, { at: NOW, text: event, by: ME.name }] : o.events } : o))
       if (patch.pay === 'paid') setChats(cs => cs.map(c => c.saleOrderId === id ? { ...c, stage: 'won' } : c))   // the sale from that chat is closed
     },
