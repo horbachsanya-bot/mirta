@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, toReceive, openWh, MAIN, type PromoCode } from '../stock'
+import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, toReceive, goodUnits, openWh, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
@@ -99,14 +99,17 @@ export default function Orders() {
 
 export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const { setStatus, payOrder, patchOrder, moveStock, toast, go, openChat, chats, orders, extra } = useStore()
-  const [shipping, setShipping] = useState(false), [back, setBack] = useState(whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN)
+  const [shipping, setShipping] = useState(false), [back, setBack] = useState(whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN), [good, setGood] = useState(() => o.items.map(i => String(i.qty)))
   const c = customer(o.customerId), m = member(o.managerId)
   const markPaid = () => payOrder(o.id, false)   // the built-in automation: a paid new order is confirmed without a click
   const sub = o.items.reduce((s, i) => s + i.qty * i.price, 0)
   const chat = chats.find(ch => ch.customerId === c.id)
   const mine = orders.filter(x => x.customerId === c.id)
-  const takeBack = () => { const err = moveStock('return', back, o.items.map(i => ({ productId: i.productId, qty: i.qty }))); if (err) return toast(t(err))
-    patchOrder(o.id, { received: back }, `Goods taken back: ${whOf(back).name}`); toast(t('Goods taken back: {0}', t(whOf(back).name))) }
+  const units = o.items.reduce((s, i) => s + i.qty, 0), goodLines = goodUnits(o.items, good)
+  const takeBack = () => { if (!goodLines) return
+    const n = goodLines.reduce((s, l) => s + l.qty, 0), err = n ? moveStock('return', back, goodLines) : null; if (err) return toast(t(err))
+    patchOrder(o.id, { received: { wh: back, units: n } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
+    toast(n ? t('Goods taken back: {0}, {1} of {2}', t(whOf(back).name), n, units) : t('Return closed: no good units')) }
   const from = o.warehouse ?? MAIN, short = lacking(o, PRODUCTS, extra)
   return (
     <Drawer onClose={onClose}>
@@ -121,9 +124,12 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
           <div className="grow"><div style={{ fontWeight: 600 }}>{c.name}</div><div className="small muted ellipsis">{c.phone}, {c.email}</div><div className="small muted">{t('{0} {1}, {2} in total', mine.length, tn(mine.length, 'order', 'orders'), money(mine.filter(x => x.status !== 'cancelled' && x.status !== 'returned').reduce((s, x) => s + x.total, 0)))}</div></div>
           <button className="btn" onClick={() => { onClose(); chat ? openChat(chat.id) : go('chats') }}><MessageCircle size={15} />{chat ? t('Open chat') : t('Write')}</button></div>
         {toReceive(o) && <div className="sec" style={{ display: 'grid', gap: 8 }} data-testid="take-back"><b>{t('Take the goods back into stock')}</b>
+          {o.items.map((it, i) => { const p = product(it.productId); return <label key={i} className="row gap6"><span className="grow ellipsis">{t(p.name)}</span>
+            <span className="field" style={{ width: 70 }}><input type="number" inputMode="numeric" min={0} max={it.qty} value={good[i]} onChange={e => setGood(g => g.map((x, j) => j === i ? e.target.value : x))} aria-label={t('Good units of {0}', t(p.name))} /></span>
+            <span className="small muted num" style={{ minWidth: 40 }}>{t('of {0}', it.qty)}</span></label> })}
           <div className="row gap6 wrap"><select className="btn sm" value={back} onChange={e => setBack(e.target.value)} aria-label={t('To warehouse')}>{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
-            <button className="btn sm primary" onClick={takeBack}><PackagePlus size={14} />{t('Take the goods back')}</button></div>
-          <div className="small muted">{t('All goods of the order go into stock. If something is damaged, receive only the good units on the Transfers screen instead.')}</div></div>}
+            <button className="btn sm primary" disabled={!goodLines} onClick={takeBack}><PackagePlus size={14} />{t(goodLines && !goodLines.length ? 'Close without goods' : 'Take the goods back')}</button></div>
+          {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
         {(() => { const r = buyerRisk(c.id, orders); return r.level !== 'ok' && o.status !== 'delivered' && o.status !== 'returned' && o.status !== 'cancelled' && <div className="sec" style={{ paddingTop: 0 }} data-testid="buyer-risk"><div className={'hint t-' + RISK[r.level].tone}><ShieldAlert size={16} /><span><b style={{ fontWeight: 600 }}>{t(RISK[r.level].label)}.</b> {t('This buyer cancelled or returned {0} of {1} orders.', r.bad, r.all)} {o.pay === 'paid' ? t('This order is already paid.') : t(RISK[r.level].advice)}</span></div></div> })()}
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('Items')}</h3>
@@ -144,7 +150,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
             <span>{t('Address')}</span><span>{o.delivery?.address ?? place(c)}</span>
             <span>{t('Ships from')}</span>{notShipped(o) ? <span className="col gap4" style={{ alignItems: 'flex-start' }}><select className="btn sm" style={{ maxWidth: '100%' }} value={from} onChange={e => patchOrder(o.id, { warehouse: e.target.value }, `Ships from: ${whOf(e.target.value).name}`)} aria-label={t('Ships from')}>{WAREHOUSES.filter(w => !w.removed || w.id === from).map(w => <option key={w.id} value={w.id}>{t(w.name)}, {t(w.city)}</option>)}</select>
               {short.length > 0 && <span className="small" style={{ color: 'var(--tone-red)' }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}</span>}</span> : <span>{t(whOf(from).name)}, {t(whOf(from).city)}</span>}
-            {o.received && <><span>{t('Goods taken back')}</span><span>{t(whOf(o.received).name)}, {t(whOf(o.received).city)}</span></>}
+            {o.received && <><span>{t('Goods taken back')}</span><span>{o.received.units ? t('{0}, {1} of {2}', t(whOf(o.received.wh).name), o.received.units, units) : t('no good units')}</span></>}
             <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{o.carrier}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
             <span>{t('Tracking')}</span><span className="num">{o.tracking || <span className="faint">{t('Added when the parcel ships')}</span>}</span>
             <span>{t('Payment')}</span><span className="row gap6"><PayBadge p={o.pay} />{!!o.refunded && o.pay === 'paid' && <span className="small muted">{t('{0} refunded', money(o.refunded, 2))}</span>}</span>

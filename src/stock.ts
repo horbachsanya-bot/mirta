@@ -43,6 +43,12 @@ const imported = (o: Pick<Order, 'id'>) => o.id.startsWith('imp')   // orders fr
 export const lacking = (o: StockOrder, products: Product[], extra: Extra) => notShipped(o) && !imported(o) ? shortAt(o.items, o.warehouse ?? MAIN, products, extra) : []
 /** A returned order whose goods have not been taken back yet. */
 export const toReceive = (o: StockOrder) => o.status === 'returned' && !o.received && !imported(o)
+/** The good units to take back, typed per line of the order: the lines for the stock (empty when nothing is good), or null when a number is wrong. */
+export function goodUnits(items: Pick<OrderItem, 'productId' | 'qty'>[], typed: string[]): Line[] | null {
+  const n = typed.map(x => x.trim() === '' ? NaN : Number(x))
+  if (items.some((it, i) => !Number.isInteger(n[i]) || n[i] < 0 || n[i] > it.qty)) return null
+  return items.map((it, i) => ({ productId: it.productId, qty: n[i] })).filter(l => l.qty > 0)
+}
 /** The order in another status: goods taken back count only while it stays returned. */
 export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, received: status === o.status ? o.received : undefined })
 /** What an order holds: units in reserve until it ships, units gone after it (a return does not bring them back by itself: the button in the order does, see `received`), nothing when cancelled. */
@@ -50,6 +56,7 @@ const holds = (s: OrderStatus) => notShipped({ status: s }) ? 'reserve' : s === 
 /** Moves stock and reserve when an order goes to a new status: the new map, or the reason it cannot ship. Works both ways, so a status set by mistake can be set back. Changes the products in place (demo data).
  *  shortcut: goes by the old status; an order cancelled while the rule "goods returned to stock" is off keeps its reserve, and reopening it reserves twice. Keep the hold on the order when that matters. */
 export function stockFor(o: StockOrder, to: OrderStatus, products: Product[], extra: Extra): Extra | string {
+  // shortcut: an order sent again takes all its units, also when only a part came back; so "returned" set by mistake and set back after a part was received loses the rest twice
   const was = o.received ? 'none' : holds(o.status), now = holds(to)
   if (o.status === to || was === now || imported(o)) return extra
   if (now === 'gone' && shortAt(o.items, o.warehouse ?? MAIN, products, extra).length) return 'Not enough goods in the warehouse'
