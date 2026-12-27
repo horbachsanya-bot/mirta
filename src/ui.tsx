@@ -167,7 +167,7 @@ export function AreaChart({ data, labels, height = 190, fmt, mark }: { data: num
   // a smooth curve with flat tangents at the points, so it never dips below a real value
   const line = data.map((v, i) => { const X = x(i).toFixed(1), Y = y(v).toFixed(1); if (!i) return `M${X},${Y}`; const mid = ((x(i - 1) + x(i)) / 2).toFixed(1); return `C${mid},${y(data[i - 1]).toFixed(1)} ${mid},${Y} ${X},${Y}` }).join('')
   const ticks = [0, .33, .66, 1].map(f => f * max)
-  const step = Math.ceil(data.length / 7)
+  const step = Math.ceil(data.length / Math.min(7, (W - P.l - P.r) / 52))   // a date takes about 45 px
   return (
     <div ref={setBox}><svg viewBox={`0 0 ${W} ${height}`} width="100%" height={height} style={{ display: 'block' }} onMouseLeave={() => setHover(null)}
       onMouseMove={e => { const r = e.currentTarget.getBoundingClientRect(); const px = ((e.clientX - r.left) / r.width) * W; setHover(Math.max(0, Math.min(data.length - 1, Math.round(((px - P.l) / (W - P.l - P.r)) * (data.length - 1))))) }}>

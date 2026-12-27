@@ -616,3 +616,5 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 @container (max-width: 480px) { .today .flow button { padding: 0; min-width: 4px; font-size: 0; } .today .flow-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } .today .flow-legend .only-d { display: none; } }
 @container (max-width: 760px) { .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .widget-group { grid-template-columns: minmax(0, 1fr); } .bd-grip { height: 20px; width: 60px; } .bd-size { height: 20px; width: 34px; } }
+/* on a phone the message stands above the tab bar and wraps instead of running off the screen */
+@media (max-width: 860px) { .toast { bottom: calc(76px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 24px); white-space: normal; border-radius: 18px; } }

@@ -72,7 +72,7 @@ export function WidgetScreen<T extends string>({ w, children }: { w: ReturnType<
   const [setup, setSetup] = useState(false)
   return <div className="pad today">
     <div className="bento-top"><button className="btn sm ghost" aria-expanded={setup} onClick={() => setSetup(v => !v)}><LayoutDashboard size={14} />{t('Widgets')}</button>
-      {setup && <div className="card widget-set" data-testid="widget-set"><div className="row between wrap"><span className="small muted">{t('The same sections as in the menu. Drag a widget by its handle onto another one to swap them, the arrows next to it change its width. Kept in this browser.')}</span><button className="btn sm" onClick={w.reset}>{t('As it was at first')}</button></div>
+      {setup && <div className="card widget-set" data-testid="widget-set"><div className="row between wrap"><span className="small muted">{t('The same sections as in the menu. Drag a widget by its handle onto another one to swap them, on a wide screen the arrows next to it change its width. Kept in this browser.')}</span><button className="btn sm" onClick={w.reset}>{t('As it was at first')}</button></div>
         {w.groups.map(g => <div key={g.label} className="widget-group"><b>{t(g.label)}</b><div>{g.items.map(([id, l]) => <label key={id} className="row gap6"><button className={'switch' + (w.on.includes(id) ? ' on' : '')} role="switch" aria-checked={w.on.includes(id)} aria-label={t(l)} onClick={() => w.flip(id)} />{t(l)}</label>)}</div></div>)}</div>}</div>
     {w.on.length === 0 && <div className="empty">{t('No widgets are on. Pick them under the “Widgets” button.')}</div>}
     <Board ids={w.on} span={id => !w.isWide(id) ? 1 : id === 'kpi' ? 4 : 2} onOrder={w.keep} onSize={w.size} name={id => t(w.names[id])}>{children}</Board>

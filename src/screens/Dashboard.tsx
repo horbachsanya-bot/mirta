@@ -138,7 +138,7 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
         </section>,
 
         chats: has('chats') && <section className="card" data-testid="chats-widget">
-        <div className="card-h between"><div><h2>{t('Chats')}</h2><p className="small muted">{t('Buyers waiting for a reply: {0}', chats.filter(c => waitingSince(c) !== null).length)}</p></div><button className="btn sm ghost" onClick={() => go('chats')}>{t('All chats')}</button></div>
+        <div className="card-h between" style={{ paddingBottom: 10 }}><div><h2>{t('Chats')}</h2><p className="small muted">{t('Buyers waiting for a reply: {0}', chats.filter(c => waitingSince(c) !== null).length)}</p></div><button className="btn sm ghost" onClick={() => go('chats')}>{t('All chats')}</button></div>
         {chatQueue(chats).slice(0, 9).map(c => { const cu = customer(c.customerId), w = waitingSince(c), m = c.messages[c.messages.length - 1]
           return <button key={c.id} className="chat-mini" onClick={() => openChat(c.id)}><Avatar name={cu.name} hue={cu.hue} size="sm" />
             <span className="grow" style={{ minWidth: 0 }}><span className="row gap6"><b className="ellipsis">{cu.name}</b><Channel id={c.channel} label={false} size="xs" /></span><span className="small muted ellipsis" style={{ display: 'block' }}>{m?.text ?? ''}</span></span>
