@@ -403,6 +403,13 @@ export const W: Record<string, string> = {
   'This product already has a promotion on these days': 'На ці дні в товару вже є акція',
   // the Create menu in the top bar
   'Create': 'Створити',
+  // new customer
+  'New customer': 'Новий покупець',
+  'Save the customer': 'Зберегти покупця',
+  'Customer added: {0}': 'Покупця додано: {0}',
+  'Enter a phone number or an email': 'Вкажіть телефон або ел. пошту',
+  'This does not look like an email': 'Це не схоже на ел. пошту',
+  'This contact is already on the card of {0}': 'Цей контакт уже є в картці: {0}',
   // new warehouse
   'New warehouse': 'Новий склад',
   'Add the warehouse': 'Додати склад',

@@ -403,6 +403,9 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(k.CODES.some((c: never) => !k.codeOver(c)) && k.CODES.some((c: never) => k.codeOver(c)), 'the demo has a working promo code and an ended one')
     ok(typeof k.newWarehouse(k.WAREHOUSES, { name: ' ', city: 'Odesa' }) === 'string' && typeof k.newWarehouse(k.WAREHOUSES, { name: 'Odesa', city: '' }) === 'string' && typeof k.newWarehouse(k.WAREHOUSES, { name: 'showroom', city: 'Odesa' }) === 'string'
       && !k.WAREHOUSES.some((w: { id: string }) => w.id === (k.newWarehouse(k.WAREHOUSES, { name: 'Odesa hub', city: 'Odesa' }) as { id: string }).id), 'a new warehouse needs a name and a city, no twin, and gets its own id')
+    { const cs = d.CUSTOMERS, one = cs.find(c => c.phone && !c.mergedInto)!, bad = (x: object) => typeof d.newCustomer(cs, { name: 'Test Buyer', phone: '', email: '', city: '', channel: 'instagram', ...x }) === 'string'
+      const made = d.newCustomer(cs, { name: ' Test  Buyer ', phone: '+380 50 000 00 01', email: '', city: 'Kyiv', channel: 'telegram' })
+      ok(bad({}) && bad({ name: ' ', phone: '0500000001' }) && bad({ phone: '12' }) && bad({ email: 'nope' }) && bad({ phone: one.phone }) && typeof made !== 'string' && made.name === 'Test Buyer' && made.id[0] === 'i' && !cs.some(c => c.id === made.id), 'a new buyer needs a name and a sane phone or email, and no card with the same contact') }
     const lim = [{ code: 'FULL', pct: 5, used: 2, limit: 2 }, { code: 'ROOM', pct: 5, used: 1, limit: 2, min: 30 }]
     ok(typeof k.readCode(lim, 'FULL', 1000) === 'string' && typeof k.readCode(lim, 'ROOM', 1000) !== 'string', 'a promo code is refused once its limit of uses is reached')
     ok(!k.codeFits(lim[1], 29.99) && k.codeFits(lim[1], 30) && k.codeFits(lim[0], 0), 'a promo code with a least total works from that total of goods')

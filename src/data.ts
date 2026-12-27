@@ -966,3 +966,15 @@ export function ledger(txns: Txn[], f: { kind?: 'all' | 'income' | 'expense'; da
   return { rows, inc: sum('income'), exp: sum('expense') }
 }
 export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Other income']
+
+/** A buyer card made by hand, or the reason as text. Ids are `i…`, like imported buyers, so the card shows in the list without orders. */
+export function newCustomer(existing: Customer[], x: { name: string; phone: string; email: string; city: string; channel: ChannelId }): Customer | string {
+  const name = x.name.trim().replace(/\s+/g, ' '), phone = x.phone.trim(), email = x.email.trim().toLowerCase()
+  if (name.length < 2) return 'Enter the name'
+  if (!phone && !email) return 'Enter a phone number or an email'
+  if (phone && !phoneKey(phone)) return 'This does not look like a phone number'
+  if (email && !/^\S+@\S+\.\S+$/.test(email)) return 'This does not look like an email'
+  const twin = existing.find(c => !c.mergedInto && ((phone && phoneKey(c.phone) === phoneKey(phone)) || (email && c.email.toLowerCase() === email)))
+  if (twin) return `This contact is already on the card of ${twin.name}`
+  return { id: 'i' + (existing.length + 1), name, phone, email, city: x.city.trim(), country: '', channel: x.channel, orders: 0, spent: 0, lastOrder: 0, tags: [], hue: [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7) }
+}

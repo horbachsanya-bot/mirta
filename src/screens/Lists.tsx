@@ -1,20 +1,40 @@
 import { Fragment, useState } from 'react'
 import { priceNow } from '../stock'
 import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload } from 'lucide-react'
-import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
+import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
 import ImportData from './ImportData'
 import { useSort, useStore, useQuick, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
 import { t, tn } from '../i18n'
 
+function NewCustomerForm({ onClose, onDone }: { onClose: () => void; onDone: (c: Customer) => void }) {
+  const { toast } = useStore()
+  const [name, setName] = useState(''), [phone, setPhone] = useState(''), [email, setEmail] = useState(''), [city, setCity] = useState(''), [channel, setChannel] = useState<ChannelId>('instagram'), [err, setErr] = useState('')
+  // CUSTOMERS is the shared demo list: the new card is pushed in place, as the import does
+  const save = () => { const c = newCustomer(CUSTOMERS, { name, phone, email, city, channel }); if (typeof c === 'string') return setErr(c)
+    CUSTOMERS.push(c); toast(t('Customer added: {0}', c.name)); onDone(c) }
+  const field = (label: string, v: string, set: (v: string) => void, type = 'text', focus = false) => <label><span className="label">{t(label)}</span><span className="field"><input autoFocus={focus} type={type} value={v} onChange={e => { set(e.target.value); setErr('') }} autoComplete="off" /></span></label>
+  return <Modal onClose={onClose} title={t('New customer')}>
+    <form noValidate onSubmit={e => { e.preventDefault(); save() }} data-testid="customer-form">
+      <div className="sec col gap16">
+        {field('Full name', name, setName, 'text', true)}{field('Phone', phone, setPhone, 'tel')}{field('Email', email, setEmail, 'email')}{field('City', city, setCity)}
+        <label><span className="label">{t('Came from')}</span><select className="btn" style={{ width: '100%' }} value={channel} onChange={e => setChannel(e.target.value as ChannelId)}>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select></label>
+        {err && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(err)}</span>}
+      </div>
+      <div className="sec row gap6" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn ghost" onClick={onClose}>{t('Cancel')}</button><button className="btn primary">{t('Save the customer')}</button></div>
+    </form>
+  </Modal>
+}
+
 export function Customers() {
   const { orders, chats, custEdits, patchCustomer, mergeCustomers, openChat, openOrder, newOrder, toast } = useStore()
-  const [importing, setImporting] = useState(false)
+  const [importing, setImporting] = useState(false), [adding, setAdding] = useState(false)
   const [dupOpen, setDupOpen] = useState(false), [, setSkipped] = useState(0)
   const dups = duplicateGroups(CUSTOMERS).filter(g => !NOT_SAME.has(g.key))
   const tagsOf = (c: Customer) => custEdits[c.id]?.tags ?? c.tags
   const [q, setQ] = useState(''); const [chan, setChan] = useState<ChannelId | ''>(''); const [open, setOpen] = useState<Customer | null>(null)
   const [tag, setTag] = useState('')
+  useQuick('customer', () => setAdding(true))
   // the list marks only high risk, so the mark stays rare; the card shows both levels
   const risk = (c: Customer) => { const r = buyerRisk(c.id, orders); return r.level === 'high' && <Badge tone={RISK[r.level].tone} dot={false}>{t(RISK[r.level].label)}</Badge> }
   const allTags = [...new Set([...TAG_PRESETS.map(x => x.name), ...CUSTOMERS.flatMap(tagsOf)])]
@@ -29,6 +49,8 @@ export function Customers() {
         <span className="grow" /><span className="small muted num only-d">{list.length} {tn(list.length, 'customer', 'customers')}</span>
         <button className="btn" onClick={() => setImporting(true)}><Upload size={15} />{t('Import')}</button>
         {dups.length > 0 && <button className="btn" onClick={() => setDupOpen(true)}><Users size={15} />{t('Duplicates')}<span className="count hot">{dups.length}</span></button>}
+        <button className="btn primary" onClick={() => setAdding(true)}><Plus size={15} />{t('New customer')}</button>
+        {adding && <NewCustomerForm onClose={() => setAdding(false)} onDone={c => { setAdding(false); setOpen(c) }} />}
       </div>
       <div className="grow" style={{ overflow: 'auto' }}>
         <table className="table"><thead><tr>{sort.th('name', t('Customer'))}{sort.th('chan', t('Came from'))}{sort.th('place', t('Location'))}{sort.th('orders', t('Orders'), true)}{sort.th('spent', t('Spent'), true)}{sort.th('last', t('Last order'))}<th>{t('Tags')}</th></tr></thead>

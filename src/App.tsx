@@ -69,10 +69,10 @@ function readTheme(): 'dark' | 'light' {
 // 'settings' is a reserved hash on some hosts, so that view lives at #store-settings
 const toHash = (r: Route) => r === 'settings' ? 'store-settings' : r
 // The "Create" menu: what to make, its name, its mark and the screen that holds the form.
-const MAKE: [string, string, typeof Bell, Route][] = [['order', 'Order', ShoppingBag, 'orders'], ['deal', 'Deal', Kanban, 'pipeline'], ['task', 'Task', ListChecks, 'tasks'], ['product', 'Product', Package, 'products'], ['expense', 'Expense', Wallet, 'finance']]
+const MAKE: [string, string, typeof Bell, Route][] = [['order', 'Order', ShoppingBag, 'orders'], ['deal', 'Deal', Kanban, 'pipeline'], ['task', 'Task', ListChecks, 'tasks'], ['customer', 'Customer', Users, 'customers'], ['product', 'Product', Package, 'products'], ['expense', 'Expense', Wallet, 'finance']]
 // the same five in the Ctrl K palette, said as actions
 const C_MAKE: typeof MAKE = [['visit', 'Visit', CalendarDays, 'c-calendar'], ['patient', 'Patient', Users, 'c-patients']]
-const MAKE_SAY: Record<string, string> = { deal: 'New deal', task: 'New task', product: 'New product', expense: 'New expense', patient: 'New patient' }
+const MAKE_SAY: Record<string, string> = { deal: 'New deal', customer: 'New customer', task: 'New task', product: 'New product', expense: 'New expense', patient: 'New patient' }
 const initialRoute = (): Route => { const raw = location.hash.slice(1); const h = (raw === 'store-settings' ? 'settings' : raw) as Route; return h in TITLES ? h : 'home' }
 
 export default function App() {
