@@ -24,7 +24,7 @@ export function Board<T extends string>({ ids, span, onOrder, onSize, name, chil
   const start = (e: PointerEvent<HTMLButtonElement>, id: T) => {
     if (e.button) return
     e.preventDefault(); e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId)
-    const btn = e.currentTarget, cell = btn.closest<HTMLElement>('.bd-cell')!, x0 = e.clientX, y0 = e.clientY
+    const pid = e.pointerId, cell = e.currentTarget.closest<HTMLElement>('.bd-cell')!, x0 = e.clientX, y0 = e.clientY
     let sc: HTMLElement | null = cell.parentElement
     while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement
     const top0 = sc?.scrollTop ?? 0; let x = x0, y = y0, to: T | null = null
@@ -33,13 +33,16 @@ export function Board<T extends string>({ ids, span, onOrder, onSize, name, chil
       const at = document.elementFromPoint(x, y)?.closest<HTMLElement>('.bd-cell')
       to = at && box.current!.contains(at) && at !== cell ? at.dataset.w as T : null; setOver(to)
     }
-    const move = (m: globalThis.PointerEvent) => { x = m.clientX; y = m.clientY; place() }
+    // the release can be lost (another window, a system menu, a capture taken away): a move without a pressed button or a window that lost focus ends the drag, so the widget never sticks
+    const move = (m: globalThis.PointerEvent) => { if (m.pointerId !== pid) return; if (!m.buttons) return end(); x = m.clientX; y = m.clientY; place() }
     // near the edge of the screen the page scrolls by itself
     const timer = setInterval(() => { if (!sc) return; const r = sc.getBoundingClientRect(), d = y < r.top + 50 ? -12 : y > r.bottom - 50 ? 12 : 0; if (d) { sc.scrollTop += d; place() } }, 16)
-    const end = () => { clearInterval(timer); btn.removeEventListener('pointermove', move); btn.removeEventListener('pointerup', up); btn.removeEventListener('pointercancel', end); window.removeEventListener('keydown', esc); cell.style.transform = ''; stop.current = undefined; setDrag(null); setOver(null) }
-    const up = () => { end(); if (to) onOrder(swapped(ids, id, to)) }
+    const end = () => { clearInterval(timer); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', gone); window.removeEventListener('blur', end); window.removeEventListener('keydown', esc); cell.style.transform = ''; stop.current = undefined; setDrag(null); setOver(null) }
+    const gone = (m: globalThis.PointerEvent) => { if (m.pointerId === pid) end() }
+    const up = (m: globalThis.PointerEvent) => { if (m.pointerId !== pid) return; end(); if (to) onOrder(swapped(ids, id, to)) }
     const esc = (k: globalThis.KeyboardEvent) => { if (k.key === 'Escape') end() }
-    btn.addEventListener('pointermove', move); btn.addEventListener('pointerup', up); btn.addEventListener('pointercancel', end); window.addEventListener('keydown', esc)
+    stop.current?.()
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', gone); window.addEventListener('blur', end); window.addEventListener('keydown', esc)
     stop.current = end; setDrag(id)
   }
   const keys = (e: KeyboardEvent, id: T) => { const d = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : 0, to = ids[ids.indexOf(id) + d]
