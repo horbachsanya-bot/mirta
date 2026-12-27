@@ -85,6 +85,17 @@ export function moveStock(products: Product[], extra: Extra, from: string, to: s
   return next
 }
 
+/** Where goods come from when it is not another warehouse; stands in `from` of a transfer. */
+export const SOURCES: Record<string, string> = { purchase: 'Purchase', return: 'Return from a buyer' }
+/** Goods from outside: the warehouse and the product's total grow. The new map, or the reason as text. Changes `product.stock` in place (demo data). */
+export function receiveStock(products: Product[], extra: Extra, to: string, lines: Line[]): Extra | string {
+  if (lines.some(l => !products.some(p => p.id === l.productId) || !Number.isInteger(l.qty) || l.qty <= 0)) return 'Enter a whole number of units'
+  const next = { ...extra }
+  for (const l of lines) { products.find(p => p.id === l.productId)!.stock += l.qty
+    if (to !== MAIN) next[l.productId] = { ...next[l.productId], [to]: (next[l.productId]?.[to] ?? 0) + l.qty } }
+  return next
+}
+
 export interface CountLine { productId: string; was: number; counted: number }
 /** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */
 export function applyCount(products: Product[], extra: Extra, wh: string, lines: CountLine[]): Extra {

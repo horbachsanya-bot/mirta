@@ -362,13 +362,16 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     const m2 = k.moveStock(ps, m1, 'shop', 'ff', [{ productId: 'a', qty: 1 }]) as never
     ok(k.qtyAt(ps[0], 'shop', m2) === 3 && k.qtyAt(ps[0], 'ff', m2) === 1 && k.qtyAt(ps[0], k.MAIN, m2) === 6, 'a transfer between two side warehouses does not touch the main one')
     ok(typeof k.moveStock(ps, m1, 'shop', k.MAIN, [{ productId: 'a', qty: 5 }]) === 'string' && typeof k.moveStock(ps, m1, 'shop', 'shop', [{ productId: 'a', qty: 1 }]) === 'string' && typeof k.moveStock(ps, m1, k.MAIN, 'shop', [{ productId: 'a', qty: 1.5 }]) === 'string', 'a transfer refuses more than there is, the same warehouse and a part of a unit')
+    { const z = [{ id: 'z', stock: 0, cost: 1 }] as never[], got = k.receiveStock(z, {}, 'shop', [{ productId: 'z', qty: 3 }]) as never
+      ok(k.qtyAt(z[0], 'shop', got) === 3 && k.qtyAt(z[0], k.MAIN, got) === 0 && k.qtyAt(z[0], k.MAIN, k.receiveStock(z, got, k.MAIN, [{ productId: 'z', qty: 2 }]) as never) === 2 && (z[0] as { stock: number }).stock === 5, 'received goods land in the picked warehouse, also of a product that had run out')
+      ok([0, -1, 1.5].every(qty => typeof k.receiveStock(z, got, 'shop', [{ productId: 'z', qty }]) === 'string') && typeof k.receiveStock(z, got, 'shop', [{ productId: 'nope', qty: 1 }]) === 'string' && (z[0] as { stock: number }).stock === 5, 'a wrong receipt changes nothing') }
     const c1 = k.applyCount(ps, m1, 'shop', [{ productId: 'a', was: 4, counted: 3 }]) as never
     ok(k.qtyAt(ps[0], 'shop', c1) === 3 && k.qtyAt(ps[0], k.MAIN, c1) === 6 && (ps[0] as { stock: number }).stock === 9, 'a count in a side warehouse changes it and the total, not the main one')
     const c2 = k.applyCount(ps, c1, k.MAIN, [{ productId: 'b', was: 5, counted: 7 }]) as never
     ok(k.qtyAt(ps[1], k.MAIN, c2) === 7 && (ps[1] as { stock: number }).stock === 7, 'a count in the main warehouse changes the total')
     const st = k.whStats('shop', ps, c2)
     ok(st.skus === 1 && st.units === 3 && st.value === 6 && k.countDiff([{ productId: 'a', was: 4, counted: 3 }, { productId: 'b', was: 5, counted: 7 }]).net === 1, 'a warehouse counts its products, units and value; a count shows the net difference')
-    const tx = [...k.WAREHOUSES.flatMap((x: { name: string; city: string; note: string }) => [x.name, x.city, x.note]), 'Stock levels', 'Warehouses', 'Stock-taking', 'Transfers', 'Not enough units in that warehouse']
+    const tx = [...k.WAREHOUSES.flatMap((x: { name: string; city: string; note: string }) => [x.name, x.city, x.note]), 'Stock levels', 'Warehouses', 'Stock-taking', 'Transfers', 'Not enough units in that warehouse', ...Object.values(k.SOURCES as Record<string, string>)]
     ok(tx.every(x => L.t(x) !== x), 'catalog texts are translated: ' + tx.filter(x => L.t(x) === x).join('; '))
   }
   { // Money: the ledger

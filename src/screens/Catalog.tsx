@@ -1,28 +1,30 @@
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
-import { ArrowRight, ArrowLeftRight, ClipboardCheck, Percent, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Percent, Plus, Trash2 } from 'lucide-react'
 import { t, tn, cur, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
-import { useStore, Badge, Seg, Modal } from '../ui'
-import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
+import { useStore, useQuick, QUICK, Badge, Seg, Modal } from '../ui'
+import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const prod = (id: string) => PRODUCTS.find(p => p.id === id)
 const goods = (lines: { productId: string; qty?: number }[]) => lines.map(l => t(prod(l.productId)?.name ?? '') + (l.qty ? ' × ' + l.qty : '')).join(', ')
 const when = (at: number) => <span className="muted num">{dayLabel(at)}, {clock(at)}</span>
 const Name = ({ p }: { p: Product }) => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(p.name)}</span><span className="small muted num">{p.sku}</span></span>
-const WhSelect = ({ v, set, label, all }: { v: string; set: (s: string) => void; label: string; all?: boolean }) =>
-  <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t(label)}>{all && <option value="">{t('All warehouses')}</option>}{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
+const fromName = (id: string) => t(SOURCES[id] ?? wh(id).name)
+const WhSelect = ({ v, set, label, all, sources }: { v: string; set: (s: string) => void; label: string; all?: boolean; sources?: boolean }) =>
+  <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t(label)}>{all && <option value="">{t('All warehouses')}</option>}{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}{sources && Object.keys(SOURCES).map(k => <option key={k} value={k}>{t(SOURCES[k])}</option>)}</select>
 
 export function Stock() {
-  const { extra } = useStore(), [q, setQ] = useState(''), [w, setW] = useState(''), [low, setLow] = useState(false)
+  const { extra, go } = useStore(), [q, setQ] = useState(''), [w, setW] = useState(''), [low, setLow] = useState(false)
   const free = (p: Product) => p.stock - p.reserved
   const shown = openWh().filter(x => !w || x.id === w)
   const list = PRODUCTS.filter(p => has(t(p.name) + p.name + p.sku, q) && (!low || free(p) < 8) && (!w || qtyAt(p, w, extra) > 0))
   const units = list.reduce((s, p) => s + shown.reduce((a, x) => a + qtyAt(p, x.id, extra), 0), 0)
   return <Page><div className="toolbar"><Find q={q} set={setQ} hint="Product name or SKU" /><WhSelect v={w} set={setW} label="Warehouse" all />
     <button className="btn" onClick={() => setLow(v => !v)} aria-pressed={low}><span className={'switch' + (low ? ' on' : '')} style={{ transform: 'scale(.8)' }} />{t('Low stock only')}</button>
-    <span className="grow" /><span className="small muted num only-d">{t('{0} units, {1} products', units, list.length)}</span></div>
+    <span className="grow" /><span className="small muted num only-d">{t('{0} units, {1} products', units, list.length)}</span>
+    <button className="btn primary" onClick={() => { QUICK.open = 'receive'; go('transfers') }}><PackagePlus size={15} />{t('Receive goods')}</button></div>
     <Body><Rows<Product> rows={list} id={p => p.id} none="No product matches" cols={[
       { h: 'Product', c: p => <Name p={p} />, s: p => t(p.name) },
       ...shown.map(x => ({ h: x.name, right: true, lab: true, c: (p: Product) => qtyAt(p, x.id, extra) || <span className="faint">0</span>, s: (p: Product) => qtyAt(p, x.id, extra) })),
@@ -76,18 +78,21 @@ export function Warehouses() {
 export function Transfers() {
   const { extra, transfers, moveStock, toast } = useStore()
   const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState('')
-  const p = prod(pid), there = PRODUCTS.filter(x => qtyAt(x, from, extra) > 0)
+  const receive = from in SOURCES
+  useQuick('receive', () => { setFrom('purchase'); setTo(MAIN); setPid('') })
+  // goods from outside may be of any product, also one that has run out
+  const p = prod(pid), there = receive ? PRODUCTS : PRODUCTS.filter(x => qtyAt(x, from, extra) > 0)
   const move = () => { const err = moveStock(from, to, [{ productId: pid, qty: Number(qty) }]); if (err) return toast(t(err))
-    toast(t('Moved to {0}: {1}', t(wh(to).name), t(p!.name) + ' × ' + qty)); setPid(''); setQty('') }
-  return <Page><div className="toolbar"><WhSelect v={from} set={v => { setFrom(v); setPid('') }} label="From warehouse" /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
-    <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, from, extra)})</option>)}</select>
+    toast(t(receive ? 'Received at {0}: {1}' : 'Moved to {0}: {1}', t(wh(to).name), t(p!.name) + ' × ' + qty)); setPid(''); setQty('') }
+  return <Page><div className="toolbar"><WhSelect v={from} set={v => { setFrom(v); setPid('') }} label="Where from" sources /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
+    <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
     <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && pid && qty && to && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
-    <button className="btn primary" onClick={move} disabled={!pid || !qty || !to}><ArrowLeftRight size={15} />{t('Move the goods')}</button>
+    <button className="btn primary" onClick={move} disabled={!pid || !qty || !to}>{receive ? <PackagePlus size={15} /> : <ArrowLeftRight size={15} />}{t(receive ? 'Receive the goods' : 'Move the goods')}</button>
     <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>
     <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[
       { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },
       { h: 'Date', c: x => when(x.at), s: x => x.at },
-      { h: 'Route', c: x => <span className="row gap6">{t(wh(x.from).name)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}</span>, s: x => t(wh(x.from).name) },
+      { h: 'Route', c: x => <span className="row gap6">{fromName(x.from)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}</span>, s: x => fromName(x.from) },
       { h: 'Goods', c: x => <span className="muted">{goods(x.lines)}</span> },
       { h: 'Moved by', c: x => <span className="muted">{x.by}</span>, s: x => x.by },
       { h: 'Units', right: true, lab: true, c: x => <b style={{ fontWeight: 550 }}>{x.lines.reduce((s, l) => s + l.qty, 0)}</b>, s: x => x.lines.reduce((s, l) => s + l.qty, 0) },
