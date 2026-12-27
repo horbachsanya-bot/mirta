@@ -4,7 +4,7 @@ import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRig
 import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
 import ImportData from './ImportData'
-import { useSort, useStore, useQuick, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
+import { useSort, useStore, useQuick, QUICK, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
 import { t, tn } from '../i18n'
 
 function NewCustomerForm({ onClose, onDone }: { onClose: () => void; onDone: (c: Customer) => void }) {
@@ -35,6 +35,7 @@ export function Customers() {
   const [q, setQ] = useState(''); const [chan, setChan] = useState<ChannelId | ''>(''); const [open, setOpen] = useState<Customer | null>(null)
   const [tag, setTag] = useState('')
   useQuick('customer', () => setAdding(true))
+  useQuick('customer-card', () => setOpen(CUSTOMERS.find(c => c.id === QUICK.id) ?? null))
   // the list marks only high risk, so the mark stays rare; the card shows both levels
   const risk = (c: Customer) => { const r = buyerRisk(c.id, orders); return r.level === 'high' && <Badge tone={RISK[r.level].tone} dot={false}>{t(RISK[r.level].label)}</Badge> }
   const allTags = [...new Set([...TAG_PRESETS.map(x => x.name), ...CUSTOMERS.flatMap(tagsOf)])]

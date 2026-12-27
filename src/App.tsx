@@ -123,7 +123,7 @@ export default function App() {
   const canCreate = inClinic || route === 'orders'   // the shop's "New order" lives on Orders only
   const create = () => inClinic ? clinic.setBooking({}) : setCreating({})
   // the screen opens its own form: see useQuick in ui.tsx
-  const quick = (kind: string, to: Route) => { if (kind === 'order' || kind === 'visit') return create(); QUICK.open = kind; go(to); window.dispatchEvent(new Event('mirta-quick')) }
+  const quick = (kind: string, to: Route, id = '') => { if (kind === 'order' || kind === 'visit') return create(); QUICK.open = kind; QUICK.id = id; go(to); window.dispatchEvent(new Event('mirta-quick')) }
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('mirta-theme-2', theme) } catch { /* ignore */ } }, [theme])
   useEffect(() => { const f = () => setRoute(initialRoute()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
@@ -381,7 +381,7 @@ export default function App() {
       ...NAV.filter(n => !s || t(n.label).toLowerCase().includes(s)).map(n => ({ key: n.id, group: 'Pages', label: t(n.label), hint: t('Go to'), icon: n.icon, run: () => go(n.id) })),
       ...(s && inClinic ? clinic.patients.filter(p => p.name.toLowerCase().includes(s) || phoneMatches(p.phone, s)).slice(0, 6).map(p => ({ key: p.id, group: 'Patients', label: p.name, hint: phoneMatches(p.phone, s) ? p.phone : t('Book a visit'), icon: Users, run: () => clinic.setBooking({ patientId: p.id }) })) : []),
       ...(s && !inClinic ? orders.filter(o => String(o.num).includes(s) || customer(o.customerId).name.toLowerCase().includes(s) || phoneMatches(customer(o.customerId).phone, s)).sort((a, b) => +String(b.num).includes(s) - +String(a.num).includes(s)).slice(0, 5).map(o => ({ key: o.id, group: 'Orders', label: t('Order #{0} — {1}', o.num, customer(o.customerId).name), hint: money(o.total, 2), icon: ShoppingBag, run: () => { go('orders'); setOpenId(o.id) } })) : []),
-      ...(s && !inClinic ? CUSTOMERS.filter(c => !c.mergedInto && (c.name.toLowerCase().includes(s) || phoneMatches(c.phone, s))).slice(0, 4).map(c => ({ key: c.id, group: 'Customers', label: c.name, hint: phoneMatches(c.phone, s) ? c.phone : t('Customer'), icon: Users, run: () => go('customers') })) : []),
+      ...(s && !inClinic ? CUSTOMERS.filter(c => !c.mergedInto && (c.name.toLowerCase().includes(s) || phoneMatches(c.phone, s))).slice(0, 4).map(c => ({ key: c.id, group: 'Customers', label: c.name, hint: phoneMatches(c.phone, s) ? c.phone : t('Customer'), icon: Users, run: () => quick('customer-card', 'customers', c.id) })) : []),
       ...(s && !inClinic ? PRODUCTS.filter(p => p.name.toLowerCase().includes(s) || t(p.name).toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)).slice(0, 4).map(p => ({ key: p.id, group: 'Products', label: t(p.name), hint: p.sku, icon: Package, run: () => go('products') })) : []),
       ...(!s || createLabel.toLowerCase().includes(s) ? [{ key: 'new', group: 'Actions', label: t(inClinic ? 'Book a new visit' : 'Create a new order'), hint: '', icon: Plus, run: create }] : []),
       ...(inClinic ? C_MAKE : MAKE).filter(m => MAKE_SAY[m[0]] && (!s || t(MAKE_SAY[m[0]]).toLowerCase().includes(s))).map(([kind, , icon, to]) => ({ key: 'make-' + kind, group: 'Actions', label: t(MAKE_SAY[kind]), hint: '', icon, run: () => quick(kind, to) })),
