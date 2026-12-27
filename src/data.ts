@@ -897,7 +897,7 @@ export function restock(p: Product, lead = 14, cover = 30): Restock {
   const free = Math.max(p.stock - p.reserved, 0), perDay = p.sold30 / 30
   const days = perDay > 0 ? Math.floor(free / perDay) : Infinity
   const level: RestockLevel = perDay === 0 ? 'ok' : free === 0 ? 'out' : days <= lead ? 'now' : days <= lead + 7 ? 'soon' : 'ok'
-  const order = level === 'ok' ? 0 : Math.max(Math.ceil(perDay * (lead + cover) - free), 0)
+  const order = level === 'ok' ? 0 : Math.max(Math.ceil(perDay * (lead + cover) - (p.stock - p.reserved)), 0)   // units sold beyond the stock are ordered too
   return { free, perDay, days, order, cost: order * p.cost, level }
 }
 export const restockList = (products: Product[], lead = 14, cover = 30) =>

@@ -197,10 +197,12 @@ const LEVEL: Record<Exclude<RestockLevel, 'ok'>, { label: string; tone: string }
 
 /** Restock forecast: what runs out before a new delivery can arrive, and how much to order. */
 function RestockPlan({ onClose }: { onClose: () => void }) {
-  const { toast } = useStore()
+  const { toast, go } = useStore()
   const [lead, setLead] = useState(14), [cover, setCover] = useState(30)
   const list = restockList(PRODUCTS, lead, cover), total = list.reduce((s, x) => s + x.r.cost, 0)
   const num = (label: string, v: number, set: (n: number) => void) => <label className="row gap6"><span className="muted">{t(label)}</span><input className="field num" style={{ width: 64 }} type="number" min={1} max={120} value={v} onChange={e => set(Math.min(120, Math.max(1, Number(e.target.value) || 1)))} /><span className="muted">{tn(v, 'day', 'days')}</span></label>
+  const lines = list.filter(x => x.r.order > 0).map(x => ({ productId: x.p.id, qty: x.r.order, cost: x.p.cost }))
+  const receive = () => { QUICK.open = 'receive'; QUICK.lines = lines; onClose(); go('transfers') }
   const copy = () => { navigator.clipboard?.writeText(list.map(x => `${x.p.sku}\t${t(x.p.name)}\t${x.r.order}`).join('\n')).catch(() => { }); toast(t('List copied: SKU, name, quantity')) }
   return (
     <Modal onClose={onClose} title={t('To restock')}>
@@ -213,7 +215,7 @@ function RestockPlan({ onClose }: { onClose: () => void }) {
           <span className="col" style={{ alignItems: 'flex-end', flex: 'none' }}><b className="num" style={{ fontWeight: 600 }}>{r.order} {t('pcs')}</b><span className="small muted num">{money(r.cost)}</span></span></div> })}</div>}
       </div>
       <div className="sec row wrap"><span className="small muted" style={{ flexBasis: '100%' }}>{t('Forecast from sales of the last 30 days, without seasons. Nothing is sent to a supplier.')}</span>
-        {list.length > 0 && <b className="num grow">{t('{0} at cost', money(total))}</b>}<button className="btn" onClick={onClose}>{t('Close')}</button>{list.length > 0 && <button className="btn primary" onClick={copy}><Copy size={15} />{t('Copy list')}</button>}</div>
+        {list.length > 0 && <b className="num grow">{t('{0} at cost', money(total))}</b>}<button className="btn" onClick={onClose}>{t('Close')}</button>{list.length > 0 && <button className="btn" onClick={copy}><Copy size={15} />{t('Copy list')}</button>}{lines.length > 0 && <button className="btn primary" onClick={receive}><PackagePlus size={15} />{t('To receiving')}</button>}</div>
     </Modal>
   )
 }

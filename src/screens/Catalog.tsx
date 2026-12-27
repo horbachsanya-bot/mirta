@@ -1,6 +1,6 @@
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
-import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Percent, Plus, Trash2, Undo2 } from 'lucide-react'
+import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Undo2 } from 'lucide-react'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Badge, Seg, Modal } from '../ui'
@@ -80,7 +80,7 @@ export function Transfers() {
   const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState(''), [price, setPrice] = useState('')
   const [draft, setDraft] = useState<Line[]>([])   // goods already added; the fields hold one more
   const receive = from in SOURCES
-  useQuick('receive', () => { setFrom('purchase'); setTo(MAIN); setPid(''); setDraft([]) })
+  useQuick('receive', () => { setFrom('purchase'); setTo(MAIN); setPid(''); setDraft(QUICK.lines); QUICK.lines = [] })
   // goods from outside may be of any product, also one that has run out; a product is picked once
   const p = prod(pid), there = (receive ? PRODUCTS : PRODUCTS.filter(x => qtyAt(x, from, extra) > 0)).filter(x => !draft.some(l => l.productId === x.id))
   const buy = from === 'purchase', n = Number(qty), cost = fromShown(Number(price.replace(/\s/g, '').replace(',', '.')))
@@ -90,15 +90,17 @@ export function Transfers() {
   const add = () => { if (!Number.isInteger(n) || n <= 0) return toast(t('Enter a whole number of units'))
     if (!receive && n > qtyAt(p!, from, extra)) return toast(t('Not enough units in that warehouse'))
     setDraft(all); pick('') }
+  // an added product goes back into the fields; what was in them joins the list
+  const edit = (l: Line) => { setDraft((filled && Number.isInteger(n) && n > 0 ? all : draft).filter(y => y !== l)); setPid(l.productId); setQty(String(l.qty)); setPrice(l.cost ? String(+toShown(l.cost).toFixed(2)) : '') }
   const move = () => { const err = moveStock(from, to, all); if (err) return toast(t(err))
-    toast(t(receive ? 'Received at {0}: {1}' : 'Moved to {0}: {1}', t(wh(to).name), goods(all))); setDraft([]); pick('') }
+    toast(t(receive ? 'Received at {0}: {1}' : 'Moved to {0}: {1}', t(wh(to).name), all.length > 3 ? t('{0} units, {1} products', all.reduce((k, l) => k + l.qty, 0), all.length) : goods(all))); setDraft([]); pick('') }
   return <Page><div className="toolbar"><WhSelect v={from} set={v => { setFrom(v); setDraft([]); pick('') }} label="Where from" sources /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
     <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => pick(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
     <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
     {buy && p && <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><span className="small muted">{t('{0} each', cur())}</span></label>}
     <button className="btn" onClick={add} disabled={!filled}><Plus size={15} />{t('One more product')}</button>
     <button className="btn primary" onClick={move} disabled={!ready}>{receive ? <PackagePlus size={15} /> : <ArrowLeftRight size={15} />}{t(receive ? 'Receive the goods' : 'Move the goods')}</button>
-    {draft.length > 0 && <div style={{ flexBasis: '100%', display: 'grid', gap: 6 }} data-testid="draft">{draft.map(l => { const x = prod(l.productId)!; return <div key={l.productId} className="row gap6 small"><button className="btn ghost icon sm" onClick={() => setDraft(d => d.filter(y => y !== l))} aria-label={t('Remove {0}', t(x.name))}><Trash2 size={14} /></button>
+    {draft.length > 0 && <div style={{ flexBasis: '100%', display: 'grid', gap: 6 }} data-testid="draft">{draft.map(l => { const x = prod(l.productId)!; return <div key={l.productId} className="row gap6 small"><button className="btn ghost icon sm" onClick={() => setDraft(d => d.filter(y => y !== l))} aria-label={t('Remove {0}', t(x.name))}><Trash2 size={14} /></button><button className="btn ghost icon sm" onClick={() => edit(l)} aria-label={t('Change {0}', t(x.name))}><Pencil size={14} /></button>
       <span>{t(x.name)} <span className="num">× {l.qty}</span></span>{buy && <span className="muted num">{l.cost ? t('{0} each', money(l.cost, 2)) + ' = ' + money(l.cost * l.qty, 2) : t('no price')}</span>}</div> })}</div>}
     {buy && (p ? n > 0 : draft.length > 0) && <span className="small muted num">{!(cost >= 0) ? t('Enter the price as a number') : (total > 0 ? t('Goes to expenses: {0}', money(total, 2)) : t('No price, so no expense is written')) + (p && nextCost !== p.cost ? '. ' + t('Average cost: {0} → {1}', money(p.cost, 2), money(nextCost, 2)) : '')}</span>}
     <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>

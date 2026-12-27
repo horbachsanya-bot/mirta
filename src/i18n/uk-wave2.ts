@@ -297,6 +297,7 @@ export const W: Record<string, string> = {
   'Cancel the purchase': 'Скасувати закупівлю', 'Purchase cancelled, the expense is removed': 'Закупівлю скасовано, витрату прибрано',
   'There is no purchase to undo': 'Немає закупівлі, яку можна скасувати', 'Some of these goods have already left the warehouse': 'Частина цього товару вже пішла зі складу',
   'Remove {0}': 'Прибрати: {0}', 'no price': 'без ціни', 'One more product': 'Ще товар',
+  'To receiving': 'До приймання', 'Change {0}': 'Змінити: {0}',
   'No price, so no expense is written': 'Ціни немає, тому витрату не буде записано', 'Enter the price as a number': 'Вкажіть ціну числом', '{0} each': '{0} за шт.',
   'Received at {0}: {1}': 'Прийнято на «{0}»: {1}',
   'Where from': 'Звідки', 'To warehouse': 'На склад',
