@@ -588,3 +588,13 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 .make-menu { position: absolute; top: calc(100% + 10px); right: -6px; z-index: 41; min-width: 200px; padding: 6px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: 0 18px 50px rgba(0, 0, 0, .16); }
 .make-menu button { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .make-menu button:hover, .make-menu button:focus-visible { background: var(--hover); } .make-menu button svg { color: var(--text-3); }
+
+/* Tables fit the window: text in a cell wraps when there is no room for it, figures, badges and buttons do not. A table that fits looks as before. */
+.table th, .table td { white-space: normal; }
+.table .num, .table .badge, .table .btn { white-space: nowrap; }
+@media (max-width: 1180px) {
+  .table .o-cell .ellipsis { white-space: normal; overflow: visible; }   /* cut with an ellipsis here, a name would shrink to a few letters */
+  .orders-t th:not(:first-child, :last-child), .orders-t td:not(:first-child, :last-child) { padding-left: 5px; padding-right: 5px; }
+  .orders-t th:last-child, .orders-t td:last-child { padding-left: 5px; padding-right: 12px; }
+  .orders-t .thumb { display: none; }   /* nine columns: the letter tile gives its place to the product name */
+}

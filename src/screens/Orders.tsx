@@ -62,7 +62,7 @@ export default function Orders() {
 
       <div className="grow" style={{ overflow: 'auto' }}>
         {rows.length === 0 ? <div className="empty"><h2>{t('No orders match these filters')}</h2><p style={{ marginTop: 6 }}>{t('Clear the filters or check another status tab.')}</p></div> : <>
-          <table className="table">
+          <table className="table orders-t">
             <thead><tr>
               <th style={{ width: 36 }}><button className={'check' + (allSel ? ' on' : '')} onClick={() => setSel(allSel ? [] : shown.map(o => o.id))} aria-label={t('Select all')}><Check size={11} strokeWidth={3} /></button></th>
               {th('createdAt', t('Order'))}<th>{t('Customer')}</th><th>{t('Items')}</th><th>{t('Delivery')}</th>{th('total', t('Total'), true)}{th('profit', t('What is left'), true)}<th>{t('Status')}</th><th>{t('Manager')}</th>

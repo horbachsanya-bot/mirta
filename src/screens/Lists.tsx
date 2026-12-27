@@ -55,7 +55,7 @@ export function Customers() {
       </div>
       <div className="grow" style={{ overflow: 'auto' }}>
         <table className="table"><thead><tr>{sort.th('name', t('Customer'))}{sort.th('chan', t('Came from'))}{sort.th('place', t('Location'))}{sort.th('orders', t('Orders'), true)}{sort.th('spent', t('Spent'), true)}{sort.th('last', t('Last order'))}<th>{t('Tags')}</th></tr></thead>
-          <tbody>{list.map(c => <tr key={c.id} onClick={() => setOpen(c)}><td><span className="row"><Avatar name={c.name} hue={c.hue} /><span><span style={{ fontWeight: 550, display: 'block' }}>{c.name}</span><span className="small muted">{c.email}</span></span>{risk(c)}</span></td>
+          <tbody>{list.map(c => <tr key={c.id} onClick={() => setOpen(c)}><td><span className="row"><Avatar name={c.name} hue={c.hue} /><span className="row wrap" style={{ gap: '4px 10px' }}><span><span style={{ fontWeight: 550, display: 'block' }}>{c.name}</span><span className="small muted">{c.email}</span></span>{risk(c)}</span></span></td>
             <td><Channel id={c.channel} /></td><td className="muted">{place(c)}</td><td className="num right">{c.orders}</td><td className="num right" style={{ fontWeight: 550 }}>{money(c.spent)}</td><td className="muted">{c.lastOrder ? ago(c.lastOrder) : t('Nothing yet')}</td>
             <td><span className="row wrap gap6">{tagsOf(c).map(x => <Tag key={x} t={x} presets={TAG_PRESETS} />)}</span></td></tr>)}</tbody></table>
         <div className="mlist">{list.map(c => <button key={c.id} className="mrow" onClick={() => setOpen(c)}><Avatar name={c.name} hue={c.hue} size="lg" /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }}>{c.name}</b><b className="num">{money(c.spent)}</b></span>
