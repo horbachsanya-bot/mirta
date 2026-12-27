@@ -376,6 +376,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       const un = k.undoPurchase(u, { z: { shop: 4 } }, buy) as Record<string, Record<string, number>>; ok(un.z.shop === 1 && z.stock === 10 && z.cost === 5, 'an undone purchase takes its units and its cost back')
       const tr = (from: string, undone?: boolean) => ({ from, undone }) as never
       ok(!k.lastPurchase([tr('main'), tr('purchase')]) && !k.lastPurchase([tr('return')]) && !!k.lastPurchase([tr('purchase', true), tr('purchase')]), 'only the newest move can be undone, and only a purchase')
+      { const two = [{ id: 'z', name: 'Z', stock: 10, cost: 5 }, { id: 'y', name: 'Y', stock: 0, cost: 0 }] as never[], ls = [{ productId: 'z', qty: 2, cost: 7, was: 5 }, { productId: 'y', qty: 4, cost: 3, was: 0 }], got = k.receiveStock(two, {}, 'shop', ls) as never, st = () => (two as { stock: number }[]).map(q => q.stock).join()
+        ok(st() === '12,4' && k.purchaseTxns(two, 6, ls).length === 2 && typeof k.undoPurchase(two, got, { to: 'shop', lines: ls }) === 'object' && st() === '10,0', 'a purchase of two products is received and undone whole') }
       const uk = L.t(x.ref); ok(uk.startsWith('Закупівля № 4') && !uk.includes('Linen'), 'the purchase line in Money is translated: ' + uk) }
     const c1 = k.applyCount(ps, m1, 'shop', [{ productId: 'a', was: 4, counted: 3 }]) as never
     ok(k.qtyAt(ps[0], 'shop', c1) === 3 && k.qtyAt(ps[0], k.MAIN, c1) === 6 && (ps[0] as { stock: number }).stock === 9, 'a count in a side warehouse changes it and the total, not the main one')
