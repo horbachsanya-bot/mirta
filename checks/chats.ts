@@ -448,7 +448,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     const lim = [{ code: 'FULL', pct: 5, used: 2, limit: 2 }, { code: 'ROOM', pct: 5, used: 1, limit: 2, min: 30 }]
     ok(typeof k.readCode(lim, 'FULL', 1000) === 'string' && typeof k.readCode(lim, 'ROOM', 1000) !== 'string', 'a promo code is refused once its limit of uses is reached')
     { const os = [{ promoCode: 'ROOM', customerId: 'a', status: 'new' }, { promoCode: 'ROOM', customerId: 'b', status: 'cancelled' }, { promoCode: 'ROOM', customerId: 'c', status: 'returned' }] as Parameters<typeof k.codeTaken>[2]
-      ok(['a', 'c'].every(x => k.codeTaken(lim[1], x, os)) && ['b', 'z'].every(x => !k.codeTaken(lim[1], x, os)) && !k.codeTaken(lim[0], 'a', os), 'a buyer uses a promo code once, a cancelled order gives it back') }
+      ok(['a', 'c'].every(x => k.codeTaken(lim[1], x, os)) && ['b', 'z'].every(x => !k.codeTaken(lim[1], x, os)) && !k.codeTaken(lim[0], 'a', os), 'a buyer uses a promo code once, a cancelled order gives it back')
+      ok(k.withUses(lim, os).map(c => c.used).join() === '2,3' && k.codeSpent(k.withUses(lim, os)[1]) && !k.codeSpent(k.withUses(lim, os.slice(1, 2))[1]), 'uses of a promo code are counted from orders that are not cancelled') }
     { const ps = [{ id: 'a', stock: 10, reserved: 3 }] as Parameters<typeof k.stockFor>[2], p = ps[0], ord = (status: string, warehouse?: string, qty = 2, id = 'o1') => ({ id, status, warehouse, items: [{ productId: 'a', qty, price: 1 }] }) as Parameters<typeof k.stockFor>[0]
       const at = (e: never) => [p.stock, p.reserved, k.qtyAt(p, 'shop', e), k.qtyAt(p, k.MAIN, e)].join(), e0 = { a: { shop: 4 } } as never
       const e1 = k.stockFor(ord('packing', 'shop'), 'shipped', ps, e0) as never; ok(at(e1) === '8,1,2,6', 'shipping takes units and reserve off the warehouse of the order')

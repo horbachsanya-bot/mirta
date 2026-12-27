@@ -206,8 +206,10 @@ export const PROMOS: Promo[] = [
 ]
 
 // Promo codes: a percent off a whole order, typed by the manager in the new order form. Demo only: no shop or marketplace knows them.
-export interface PromoCode { code: string; pct: number; /** end of the last day; none: no end */ to?: number; used: number; /** most orders it may be used in */ limit?: number; /** least goods total, dollars */ min?: number }
+export interface PromoCode { code: string; pct: number; /** end of the last day; none: no end */ to?: number; /** uses before the demo; those of the orders at hand are added by withUses */ used: number; /** most orders it may be used in */ limit?: number; /** least goods total, dollars */ min?: number }
 export const codeOver = (c: PromoCode, now = NOW) => c.to !== undefined && now > c.to
+/** The codes with their uses counted from the orders, so a cancelled order gives its use back whichever way it was cancelled. */
+export const withUses = (codes: PromoCode[], orders: Pick<Order, 'promoCode' | 'status'>[]) => codes.map(c => ({ ...c, used: c.used + orders.filter(o => o.promoCode === c.code && o.status !== 'cancelled').length }))
 export const codeSpent = (c: PromoCode) => c.limit !== undefined && c.used >= c.limit
 /** The goods of the order reach the least total of the code. */
 export const codeFits = (c: PromoCode, sub: number) => !c.min || sub >= c.min

@@ -65,7 +65,7 @@ export interface Store {
   /** Catalog (src/stock.ts): units outside the main warehouse, the history of transfers and counts. `moveStock` gives the reason when it cannot be done. */
   /** Promotions (src/stock.ts). `addPromo` gives the reason when it cannot be started. */
   promos: Promo[]; addPromo: (x: Omit<Promo, 'id'>) => string | null; endPromo: (id: string) => void
-  codes: PromoCode[]; addCode: (x: { code: string; pct: number; to?: number; limit?: number; min?: number }) => string | null; removeCode: (code: string) => void; spendCode: (code: string) => void
+  codes: PromoCode[]; addCode: (x: { code: string; pct: number; to?: number; limit?: number; min?: number }) => string | null; removeCode: (code: string) => void
   extra: Extra; transfers: Transfer[]; stockCounts: StockCount[]; /** `order`: the supplier order that has come */ moveStock: (from: string, to: string, lines: Line[], order?: string) => string | null; incoming: Incoming[]; orderGoods: (to: string, lines: Line[]) => string | null; setDue: (id: string, due?: number) => void; dropIncoming: (id: string) => void; undoPurchase: () => string | null; countStock: (wh: string, lines: CountLine[]) => void
   openChat: (chatId: string) => void
   openOrder: (id: string | null) => void

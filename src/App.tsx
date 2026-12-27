@@ -21,7 +21,7 @@ import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, lastPurchase, undoPurchase, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, lastPurchase, undoPurchase, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -228,8 +228,8 @@ export default function App() {
     extra, transfers, stockCounts, promos,
     addPromo: x => { const r = addPromo(promos, x); if (typeof r === 'string') return r; setPromos(r); return null },
     endPromo: id => setPromos(l => endPromo(l, id)),
-    codes, addCode: x => { const r = addCode(codes, x); if (typeof r === 'string') return r; setCodes(r); return null },
-    removeCode: code => setCodes(l => l.filter(c => c.code !== code)), spendCode: code => setCodes(l => l.map(c => c.code === code ? { ...c, used: c.used + 1 } : c)),
+    codes: withUses(codes, orders), addCode: x => { const r = addCode(codes, x); if (typeof r === 'string') return r; setCodes(r); return null },
+    removeCode: code => setCodes(l => l.filter(c => c.code !== code)),
     moveStock: (from, to, lines, order) => { const costs = from === 'purchase' ? lines.flatMap(l => { const p = PRODUCTS.find(x => x.id === l.productId); return p ? [{ p, was: p.cost, now: averageCost(p, l.qty, l.cost ?? p.cost) }] : [] }) : []
       const r = from in SOURCES ? receiveStock(PRODUCTS, extra, to, lines) : moveStock(PRODUCTS, extra, from, to, lines); if (typeof r === 'string') return r
       if (from === 'purchase') purchaseTxns(PRODUCTS, transfers.length + 1, lines).forEach(x => book({ ...x, transfer: 'tr' + (transfers.length + 1) }))

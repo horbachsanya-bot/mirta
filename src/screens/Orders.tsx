@@ -179,7 +179,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
 }
 
 export function NewOrder({ customerId, preset, onClose }: { customerId?: string; preset?: OrderPreset; onClose: () => void }) {
-  const { addOrder, orders, openOrder, go, sendMessage, chats, promos, codes, spendCode } = useStore()
+  const { addOrder, orders, openOrder, go, sendMessage, chats, promos, codes } = useStore()
   const priceOf = (id: string) => priceNow(promos, product(id))   // the promo price while a promotion is on
   const [cust, setCust] = useState(customerId ?? CUSTOMERS[0].id)
   const [chan, setChan] = useState<ChannelId>(chats.find(c => c.id === preset?.chatId)?.channel ?? (customerId ? customer(customerId).channel : 'instagram'))
@@ -200,7 +200,6 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const save = () => {
     const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: 'new', pay, items, shipping: 0, discount: off, total, promoCode: live?.code,
       carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : [])] }
-    if (live) spendCode(live.code)
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
     addOrder(o, preset?.chatId); onClose()
     if (preset?.chatId) {
