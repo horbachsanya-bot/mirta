@@ -1,10 +1,10 @@
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
-import { ArrowRight, ArrowLeftRight, ClipboardCheck, Percent, Plus } from 'lucide-react'
+import { ArrowRight, ArrowLeftRight, ClipboardCheck, Percent, Plus, Trash2 } from 'lucide-react'
 import { t, tn, cur, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, Badge, Seg, Modal } from '../ui'
-import { WAREHOUSES, MAIN, newWarehouse, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
+import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const wh = (id: string) => WAREHOUSES.find(w => w.id === id)!
@@ -13,12 +13,12 @@ const goods = (lines: { productId: string; qty?: number }[]) => lines.map(l => t
 const when = (at: number) => <span className="muted num">{dayLabel(at)}, {clock(at)}</span>
 const Name = ({ p }: { p: Product }) => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(p.name)}</span><span className="small muted num">{p.sku}</span></span>
 const WhSelect = ({ v, set, label, all }: { v: string; set: (s: string) => void; label: string; all?: boolean }) =>
-  <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t(label)}>{all && <option value="">{t('All warehouses')}</option>}{WAREHOUSES.map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
+  <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t(label)}>{all && <option value="">{t('All warehouses')}</option>}{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
 
 export function Stock() {
   const { extra } = useStore(), [q, setQ] = useState(''), [w, setW] = useState(''), [low, setLow] = useState(false)
   const free = (p: Product) => p.stock - p.reserved
-  const shown = WAREHOUSES.filter(x => !w || x.id === w)
+  const shown = openWh().filter(x => !w || x.id === w)
   const list = PRODUCTS.filter(p => has(t(p.name) + p.name + p.sku, q) && (!low || free(p) < 8) && (!w || qtyAt(p, w, extra) > 0))
   const units = list.reduce((s, p) => s + shown.reduce((a, x) => a + qtyAt(p, x.id, extra), 0), 0)
   return <Page><div className="toolbar"><Find q={q} set={setQ} hint="Product name or SKU" /><WhSelect v={w} set={setW} label="Warehouse" all />
@@ -33,52 +33,57 @@ export function Stock() {
     ]} /></Body></Page>
 }
 
-function NewWarehouse({ onClose }: { onClose: () => void }) {
-  const { toast } = useStore()
-  const [name, setName] = useState(''), [city, setCity] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState('')
-  // WAREHOUSES is the shared demo list, like PRODUCTS: the new one is pushed in place
-  const save = () => { const w = newWarehouse(WAREHOUSES, { name, city, note }); if (typeof w === 'string') return setErr(w)
-    WAREHOUSES.push(w); toast(t('Warehouse added: {0}', w.name)); onClose() }
-  return <Modal onClose={onClose} title={t('New warehouse')}>
+function WarehouseForm({ w, onClose }: { w?: Warehouse; onClose: () => void }) {
+  const { extra, toast } = useStore()
+  const [name, setName] = useState(w ? t(w.name) : ''), [city, setCity] = useState(w ? t(w.city) : ''), [note, setNote] = useState(w?.note ? t(w.note) : ''), [err, setErr] = useState('')
+  const stays = w && whyKeep(w, PRODUCTS, extra)
+  // WAREHOUSES is the shared demo list, like PRODUCTS: changed in place
+  const save = () => { const x = { name, city, note }, r = w ? editWarehouse(WAREHOUSES, w, x) : newWarehouse(WAREHOUSES, x); if (typeof r === 'string') return setErr(r)
+    if (w) { Object.assign(w, r); toast(t('Warehouse saved: {0}', t(r.name))) } else { WAREHOUSES.push(r); toast(t('Warehouse added: {0}', r.name)) }
+    onClose() }
+  const remove = () => { w!.removed = true; toast(t('Warehouse removed: {0}', t(w!.name))); onClose() }
+  return <Modal onClose={onClose} title={t(w ? 'Edit the warehouse' : 'New warehouse')}>
     <form noValidate onSubmit={e => { e.preventDefault(); save() }} data-testid="warehouse-form">
       <div className="sec col gap16">
         <label><span className="label">{t('Name')}</span><span className="field"><input autoFocus value={name} onChange={e => { setName(e.target.value); setErr('') }} autoComplete="off" /></span></label>
         <label><span className="label">{t('City')}</span><span className="field"><input value={city} onChange={e => { setCity(e.target.value); setErr('') }} autoComplete="off" /></span></label>
         <label><span className="label">{t('What it is for')}</span><span className="field"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Optional')} autoComplete="off" /></span></label>
         {err && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(err)}</span>}
+        {stays && <span className="small muted">{t(stays)}</span>}
       </div>
-      <div className="sec row gap6" style={{ justifyContent: 'flex-end' }}><button type="button" className="btn ghost" onClick={onClose}>{t('Cancel')}</button><button className="btn primary">{t('Add the warehouse')}</button></div>
+      <div className="sec row gap6" style={{ justifyContent: 'flex-end' }}>{w && !stays && <button type="button" className="btn ghost" style={{ marginRight: 'auto' }} onClick={remove}><Trash2 size={15} />{t('Remove')}</button>}
+        <button type="button" className="btn ghost" onClick={onClose}>{t('Cancel')}</button><button className="btn primary">{t(w ? 'Save the warehouse' : 'Add the warehouse')}</button></div>
     </form>
   </Modal>
 }
 
 export function Warehouses() {
   const { extra, go } = useStore()
-  const [adding, setAdding] = useState(false)
-  const rows = WAREHOUSES.map(w => ({ w, s: whStats(w.id, PRODUCTS, extra) }))
-  return <Page><div className="toolbar"><Demo>Demo: a new warehouse starts empty and is kept while the app is open.</Demo><span className="grow" />
-    <button className="btn" onClick={() => setAdding(true)}><Plus size={15} />{t('New warehouse')}</button>
+  const [form, setForm] = useState<Warehouse | 'new' | null>(null)
+  const rows = openWh().map(w => ({ w, s: whStats(w.id, PRODUCTS, extra) }))
+  return <Page><div className="toolbar"><Demo>Demo: warehouses are kept while the app is open. Click one to edit it.</Demo><span className="grow" />
+    <button className="btn" onClick={() => setForm('new')}><Plus size={15} />{t('New warehouse')}</button>
     <button className="btn" onClick={() => go('stocktake')}><ClipboardCheck size={15} />{t('Count the stock')}</button>
     <button className="btn primary" onClick={() => go('transfers')}><ArrowLeftRight size={15} />{t('Move goods')}</button></div>
-    <Body><Rows<{ w: Warehouse; s: ReturnType<typeof whStats> }> rows={rows} id={r => r.w.id} none="No warehouses yet" cols={[
+    <Body><Rows<{ w: Warehouse; s: ReturnType<typeof whStats> }> rows={rows} id={r => r.w.id} onOpen={r => setForm(r.w)} none="No warehouses yet" cols={[
       { h: 'Warehouse', c: r => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(r.w.name)}{r.w.id === MAIN && <span style={{ marginLeft: 8 }}><Badge tone="blue" dot={false}>{t('Ships orders')}</Badge></span>}</span><span className="small muted">{t(r.w.note)}</span></span>, s: r => t(r.w.name) },
       { h: 'City', c: r => <span className="muted">{t(r.w.city)}</span>, s: r => t(r.w.city) },
       { h: 'Products', right: true, lab: true, c: r => r.s.skus, s: r => r.s.skus },
       { h: 'Units', right: true, lab: true, c: r => r.s.units, s: r => r.s.units },
       { h: 'Value at cost', right: true, c: r => <b style={{ fontWeight: 550 }}>{money(r.s.value)}</b>, s: r => r.s.value },
-    ]} /></Body>{adding && <NewWarehouse onClose={() => setAdding(false)} />}</Page>
+    ]} /></Body>{form && <WarehouseForm w={form === 'new' ? undefined : form} onClose={() => setForm(null)} />}</Page>
 }
 
 export function Transfers() {
   const { extra, transfers, moveStock, toast } = useStore()
-  const [from, setFrom] = useState(MAIN), [to, setTo] = useState('shop'), [pid, setPid] = useState(''), [qty, setQty] = useState('')
+  const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState('')
   const p = prod(pid), there = PRODUCTS.filter(x => qtyAt(x, from, extra) > 0)
   const move = () => { const err = moveStock(from, to, [{ productId: pid, qty: Number(qty) }]); if (err) return toast(t(err))
     toast(t('Moved to {0}: {1}', t(wh(to).name), t(p!.name) + ' × ' + qty)); setPid(''); setQty('') }
   return <Page><div className="toolbar"><WhSelect v={from} set={v => { setFrom(v); setPid('') }} label="From warehouse" /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
     <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, from, extra)})</option>)}</select>
-    <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && pid && qty && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
-    <button className="btn primary" onClick={move} disabled={!pid || !qty}><ArrowLeftRight size={15} />{t('Move the goods')}</button>
+    <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && pid && qty && to && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
+    <button className="btn primary" onClick={move} disabled={!pid || !qty || !to}><ArrowLeftRight size={15} />{t('Move the goods')}</button>
     <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>
     <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[
       { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },

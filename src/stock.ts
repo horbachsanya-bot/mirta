@@ -1,22 +1,37 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
 // Demo only: three warehouses at the start, a new one is kept while the app is open, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
+import { t } from './i18n.ts'
 import { PRODUCTS, NOW, DAY, type Product } from './data.ts'
 
-export interface Warehouse { id: string; name: string; city: string; note: string }
+export interface Warehouse { id: string; name: string; city: string; note: string; removed?: boolean }
 export const MAIN = 'main'
 export const WAREHOUSES: Warehouse[] = [
   { id: MAIN, name: 'Main warehouse', city: 'Kyiv', note: 'Orders are packed and shipped from here' },
   { id: 'shop', name: 'Showroom', city: 'Lviv', note: 'Goods on the shelves for walk-in buyers' },
   { id: 'ff', name: 'Fulfilment partner', city: 'Warsaw', note: 'Stock for marketplace orders in the EU' },
 ]
-/** A new warehouse for the list, or the reason as text. It starts empty: goods get there by a transfer. */
-export function newWarehouse(list: Warehouse[], x: { name: string; city: string; note?: string }): Warehouse | string {
-  const name = x.name.trim().replace(/\s+/g, ' '), city = x.city.trim()
+/** The warehouses in use. A removed one stays in the list, so old transfers and counts keep its name. */
+export const openWh = (list = WAREHOUSES) => list.filter(w => !w.removed)
+type WhForm = { name: string; city: string; note?: string }
+function whForm(list: Warehouse[], x: WhForm): Required<WhForm> | string {
+  const name = x.name.trim().replace(/\s+/g, ' '), city = x.city.trim(), low = name.toLowerCase()
   if (name.length < 2) return 'Enter the warehouse name'
   if (!city) return 'Enter the city'
-  if (list.some(w => w.name.toLowerCase() === name.toLowerCase())) return 'There is already a warehouse with this name'
-  return { id: 'w' + (list.length + 1), name, city, note: (x.note ?? '').trim() }
+  if (openWh(list).some(w => w.name.toLowerCase() === low || t(w.name).toLowerCase() === low)) return 'There is already a warehouse with this name'
+  return { name, city, note: (x.note ?? '').trim() }
 }
+/** A new warehouse for the list, or the reason as text. It starts empty: goods get there by a transfer. */
+export function newWarehouse(list: Warehouse[], x: WhForm): Warehouse | string {
+  const f = whForm(list, x)
+  return typeof f === 'string' ? f : { id: 'w' + (list.length + 1), ...f }
+}
+/** The warehouse with new texts, or the reason as text. A text left as it was shown stays the English key, so it still follows the language. */
+export function editWarehouse(list: Warehouse[], w: Warehouse, x: WhForm): Warehouse | string {
+  const f = whForm(list.filter(y => y !== w), x), keep = (v: string, old: string) => v === t(old) ? old : v
+  return typeof f === 'string' ? f : { ...w, name: keep(f.name, w.name), city: keep(f.city, w.city), note: keep(f.note, w.note) }
+}
+/** Why the warehouse cannot be removed, or '' when it can. */
+export const whyKeep = (w: Warehouse, products: Product[], extra: Extra) => w.id === MAIN ? 'Orders ship from this warehouse, so it cannot be removed.' : products.some(p => qtyAt(p, w.id, extra) !== 0) ? 'To remove this warehouse, move its goods to another one first.' : ''
 
 /** Units outside the main warehouse: product id, warehouse id, units. The main warehouse holds the rest of `product.stock`, so the total cannot drift and a new product starts in the main one. */
 export type Extra = Record<string, Record<string, number>>
