@@ -1,7 +1,7 @@
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Percent, Plus, Trash2 } from 'lucide-react'
-import { t, tn, cur, fromShown } from '../i18n'
+import { t, tn, cur, toShown, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Badge, Seg, Modal } from '../ui'
 import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
@@ -77,18 +77,21 @@ export function Warehouses() {
 
 export function Transfers() {
   const { extra, transfers, moveStock, toast } = useStore()
-  const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState('')
+  const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState(''), [price, setPrice] = useState('')
   const receive = from in SOURCES
   useQuick('receive', () => { setFrom('purchase'); setTo(MAIN); setPid('') })
   // goods from outside may be of any product, also one that has run out
   const p = prod(pid), there = receive ? PRODUCTS : PRODUCTS.filter(x => qtyAt(x, from, extra) > 0)
-  const move = () => { const err = moveStock(from, to, [{ productId: pid, qty: Number(qty) }]); if (err) return toast(t(err))
+  const buy = from === 'purchase', cost = fromShown(Number(price.replace(/\s/g, '').replace(',', '.'))), ready = !!pid && !!qty && !!to && (!buy || cost >= 0)
+  const pick = (id: string) => { setPid(id); const c = prod(id)?.cost; setPrice(c ? String(+toShown(c).toFixed(2)) : '') }
+  const move = () => { const err = moveStock(from, to, [{ productId: pid, qty: Number(qty), ...(buy ? { cost } : {}) }]); if (err) return toast(t(err))
     toast(t(receive ? 'Received at {0}: {1}' : 'Moved to {0}: {1}', t(wh(to).name), t(p!.name) + ' × ' + qty)); setPid(''); setQty('') }
   return <Page><div className="toolbar"><WhSelect v={from} set={v => { setFrom(v); setPid('') }} label="Where from" sources /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
-    <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
-    <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && pid && qty && to && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
-    <button className="btn primary" onClick={move} disabled={!pid || !qty || !to}>{receive ? <PackagePlus size={15} /> : <ArrowLeftRight size={15} />}{t(receive ? 'Receive the goods' : 'Move the goods')}</button>
-    {from === 'purchase' && p && Number(qty) > 0 && <span className="small muted num">{p.cost > 0 ? t('Goes to expenses: {0}', money(p.cost * Number(qty), 2)) : t('This product has no cost, so no expense is written')}</span>}
+    <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => pick(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
+    <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
+    {buy && p && <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><span className="small muted">{t('{0} each', cur())}</span></label>}
+    <button className="btn primary" onClick={move} disabled={!ready}>{receive ? <PackagePlus size={15} /> : <ArrowLeftRight size={15} />}{t(receive ? 'Receive the goods' : 'Move the goods')}</button>
+    {buy && p && Number(qty) > 0 && <span className="small muted num">{!(cost >= 0) ? t('Enter the price as a number') : cost > 0 ? t('Goes to expenses: {0}', money(cost * Number(qty), 2)) : t('No price, so no expense is written')}</span>}
     <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>
     <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[
       { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },

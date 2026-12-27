@@ -79,7 +79,8 @@ export const splitStock = (products: Product[]): Extra => Object.fromEntries(pro
 export const qtyAt = (p: Product, wh: string, extra: Extra): number => { const e = extra[p.id] ?? {}; return wh === MAIN ? p.stock - Object.values(e).reduce((s, n) => s + n, 0) : e[wh] ?? 0 }
 export const whStats = (wh: string, products: Product[], extra: Extra) => products.reduce((s, p) => { const n = qtyAt(p, wh, extra); return n > 0 ? { skus: s.skus + 1, units: s.units + n, value: s.value + n * p.cost } : s }, { skus: 0, units: 0, value: 0 })
 
-export interface Line { productId: string; qty: number }
+/** `cost`: what the supplier took for a unit, dollars; the cost on the product card when missing. */
+export interface Line { productId: string; qty: number; cost?: number }
 /** Moves units between two warehouses: the new map, or the reason it cannot be done. A product's total does not change. */
 export function moveStock(products: Product[], extra: Extra, from: string, to: string, lines: Line[]): Extra | string {
   if (from === to) return 'Pick two different warehouses'
@@ -107,9 +108,9 @@ export function receiveStock(products: Product[], extra: Extra, to: string, line
   return next
 }
 
-/** What a purchase writes to Money: the cost of each product, nothing for one without a cost. */
-export const purchaseTxns = (products: Product[], num: number, lines: Line[]): Omit<Txn, 'id' | 'at'>[] => lines.flatMap(l => { const p = products.find(x => x.id === l.productId)
-  return p && p.cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: Math.round(p.cost * l.qty * 100) / 100, method: 'Bank transfer', ref: `Purchase № ${num}: ${p.name} × ${l.qty}` }] : [] })
+/** What a purchase writes to Money: the cost of each product, nothing for one without a cost. Not rounded to cents: a price typed in hryvnias has to come back the same. */
+export const purchaseTxns = (products: Product[], num: number, lines: Line[]): Omit<Txn, 'id' | 'at'>[] => lines.flatMap(l => { const p = products.find(x => x.id === l.productId), cost = l.cost ?? p?.cost ?? 0
+  return p && cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: +(cost * l.qty).toFixed(6), method: 'Bank transfer', ref: `Purchase № ${num}: ${p.name} × ${l.qty}` }] : [] })
 
 export interface CountLine { productId: string; was: number; counted: number }
 /** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */
