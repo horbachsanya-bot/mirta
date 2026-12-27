@@ -607,10 +607,15 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 .widget-group > div { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 .w-board { display: grid; grid-auto-rows: 4px; grid-auto-flow: row dense; column-gap: 14px; }
 .bd-cell { min-width: 0; } .bd-in { position: relative; container-type: inline-size; }
-.bd-grip { position: absolute; top: 0; left: 50%; margin-left: -22px; width: 44px; height: 16px; display: grid; place-items: center; z-index: 2; border-radius: 0 0 8px 8px; color: var(--text-3); opacity: .45; cursor: grab; touch-action: none; }
-.bd-grip:hover, .bd-grip:focus-visible, .drag .bd-grip { opacity: 1; background: var(--raised); }
+.bd-bar { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; z-index: 2; }
+.bd-grip, .bd-size { width: 44px; height: 16px; display: grid; place-items: center; border-radius: 0 0 8px 8px; color: var(--text-3); opacity: .45; } .bd-size { width: 26px; opacity: 0; }
+.bd-grip { cursor: grab; touch-action: none; }
+.bd-in:hover .bd-size { opacity: .6; } .bd-grip:hover, .bd-grip:focus-visible, .drag .bd-grip, .bd-bar .bd-size:hover, .bd-size:focus-visible { opacity: 1; background: var(--raised); }
+@media (hover: none) { .bd-size { opacity: .6; } }
 .w-board.dragging { user-select: none; } .bd-cell.drag { position: relative; z-index: 5; pointer-events: none; opacity: .85; } .bd-cell.drag .bd-grip { cursor: grabbing; }
 .bd-cell.over .bd-in { border-radius: var(--r-lg); outline: 2px solid var(--accent); outline-offset: 2px; }
 .today .hero-body { flex-wrap: wrap; }
+/* a narrow "Where orders come from": no percent on the bar, two columns with counts only */
+@container (max-width: 480px) { .today .flow button { padding: 0; min-width: 4px; font-size: 0; } .today .flow-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } .today .flow-legend .only-d { display: none; } }
 @container (max-width: 760px) { .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 860px) { .widget-group { grid-template-columns: minmax(0, 1fr); } .bd-grip { height: 20px; width: 60px; margin-left: -30px; } }
+@media (max-width: 860px) { .widget-group { grid-template-columns: minmax(0, 1fr); } .bd-grip { height: 20px; width: 60px; } .bd-size { height: 20px; width: 34px; } }

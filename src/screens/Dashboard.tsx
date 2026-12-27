@@ -16,6 +16,8 @@ const GROUPS = SHOP_NAV.slice(1).reduce<{ label: string; items: [Widget, string]
   l[l.length - 1].items.push([(x.id === 'products' ? 'top' : x.id === 'analytics' ? 'chart' : x.id) as Widget, x.label]); return l }, [{ label: 'Today', items: [...OWN] }])
 const NAMES = Object.fromEntries(GROUPS.flatMap(g => g.items)) as Record<Widget, string>
 const DEFAULT: Widget[] = ['kpi', 'plans', 'queue', 'orders', 'top']
+const WIDE: Widget[] = ['kpi', 'chart', 'sources']
+const readWide = (): Partial<Record<Widget, boolean>> => { try { const v = JSON.parse(localStorage.getItem('mirta-widgets-wide') ?? 'null'); if (v && typeof v === 'object') return v } catch { /* storage may be blocked */ } return {} }
 const readWidgets = (): Widget[] => { try { const v = JSON.parse(localStorage.getItem('mirta-widgets') ?? 'null'); if (Array.isArray(v)) return [...new Set(v)].filter(x => x in NAMES) } catch { /* storage may be blocked */ } return DEFAULT }
 
 /** `embed`: Analytics draws one card of this screen and owns the period and the channel. */
@@ -28,6 +30,9 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
   const [on, setOn] = useState(readWidgets), [setup, setSetup] = useState(false)
   const has = (w: Widget) => embed ? embed.show === w : on.includes(w)
   const keep = (n: Widget[]) => { setOn(n); try { localStorage.setItem('mirta-widgets', JSON.stringify(n)) } catch { /* ignore */ } }
+  // sizes the user changed; the rest keep their first size
+  const [wide, setWide] = useState(readWide), isWide = (w: Widget) => wide[w] ?? WIDE.includes(w)
+  const keepWide = (n: typeof wide) => { setWide(n); try { localStorage.setItem('mirta-widgets-wide', JSON.stringify(n)) } catch { /* ignore */ } }
   const flip = (w: Widget) => keep(on.includes(w) ? on.filter(x => x !== w) : [...on, w])
   // the same card shows revenue or the managers against their plans
   const [view, setView] = useState<'revenue' | 'team'>('revenue'), [per, setPer] = useState<PlanPeriod>('month'), [who, setWho] = useState<string | null>(null)
@@ -181,10 +186,10 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
   return (
     <div className="pad today">
       <div className="bento-top"><button className="btn sm ghost" aria-expanded={setup} onClick={() => setSetup(v => !v)}><LayoutDashboard size={14} />{t('Widgets')}</button>
-        {setup && <div className="card widget-set" data-testid="widget-set"><div className="row between wrap"><span className="small muted">{t('The same sections as in the menu. Drag a widget by its handle onto another one to swap them. Kept in this browser.')}</span><button className="btn sm" onClick={() => keep(DEFAULT)}>{t('As it was at first')}</button></div>
+        {setup && <div className="card widget-set" data-testid="widget-set"><div className="row between wrap"><span className="small muted">{t('The same sections as in the menu. Drag a widget by its handle onto another one to swap them, the arrows next to it change its width. Kept in this browser.')}</span><button className="btn sm" onClick={() => { keep(DEFAULT); keepWide({}) }}>{t('As it was at first')}</button></div>
           {GROUPS.map(g => <div key={g.label} className="widget-group"><b>{t(g.label)}</b><div>{g.items.map(([w, l]) => <label key={w} className="row gap6"><button className={'switch' + (on.includes(w) ? ' on' : '')} role="switch" aria-checked={on.includes(w)} aria-label={t(l)} onClick={() => flip(w)} />{t(l)}</label>)}</div></div>)}</div>}</div>
       {on.length === 0 && <div className="empty">{t('No widgets are on. Pick them under the “Widgets” button.')}</div>}
-      <Board ids={on} span={w => w === 'kpi' ? 4 : w === 'chart' || w === 'sources' ? 2 : 1} onOrder={keep} name={w => t(NAMES[w])}>{w => w in cards ? cards[w] : <SectionWidget id={w as Section} title={t(NAMES[w])} />}</Board>
+      <Board ids={on} span={w => !isWide(w) ? 1 : w === 'kpi' ? 4 : 2} onOrder={keep} onSize={(w, on) => keepWide({ ...wide, [w]: on })} name={w => t(NAMES[w])}>{w => w in cards ? cards[w] : <SectionWidget id={w as Section} title={t(NAMES[w])} />}</Board>
     </div>
   )
 }

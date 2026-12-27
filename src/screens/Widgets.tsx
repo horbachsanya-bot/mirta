@@ -1,6 +1,6 @@
 // Today's board: where the widgets stand and a short widget for every section of the menu.
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { GripHorizontal } from 'lucide-react'
+import { GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { t, tn } from '../i18n'
 import { NOW, DAY, CUSTOMERS, PRODUCTS, STAGES, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
 import { useStore, Badge, type Route } from '../ui'
@@ -13,7 +13,7 @@ const GAP = 14, ROW = 4
 export const swapped = <T,>(list: T[], a: T, b: T) => list.map(x => x === a ? b : x === b ? a : x)
 
 /** A grid without holes: every widget takes the first free place that fits it (dense grid over 4 px rows, heights are measured). */
-export function Board<T extends string>({ ids, span, onOrder, name, children }: { ids: T[]; span: (id: T) => number; onOrder: (ids: T[]) => void; name: (id: T) => string; children: (id: T) => ReactNode }) {
+export function Board<T extends string>({ ids, span, onOrder, onSize, name, children }: { ids: T[]; span: (id: T) => number; onOrder: (ids: T[]) => void; onSize: (id: T, wide: boolean) => void; name: (id: T) => string; children: (id: T) => ReactNode }) {
   const box = useRef<HTMLDivElement>(null), [w, setW] = useState(0), [over, setOver] = useState<T | null>(null), [drag, setDrag] = useState<T | null>(null)
   useLayoutEffect(() => { const el = box.current!, read = () => setW(el.clientWidth); read(); const ro = new ResizeObserver(read); ro.observe(el); return () => ro.disconnect() }, [])
   // no more columns than the widgets can fill, so few widgets grow instead of leaving a gap
@@ -47,7 +47,8 @@ export function Board<T extends string>({ ids, span, onOrder, name, children }: 
 
   return <div ref={box} className={'w-board' + (drag ? ' dragging' : '')} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} data-testid="board">
     {w > 0 && ids.map(id => <Cell key={id} id={id} span={Math.min(span(id), cols)} cls={(drag === id ? ' drag' : '') + (over === id ? ' over' : '')}>
-      <button className="bd-grip" onPointerDown={e => start(e, id)} onKeyDown={e => keys(e, id)} aria-label={t('Move the widget: {0}. Arrow keys work too.', name(id))} title={t('Drag onto another widget to swap them')}><GripHorizontal size={15} /></button>
+      <div className="bd-bar"><button className="bd-grip" onPointerDown={e => start(e, id)} onKeyDown={e => keys(e, id)} aria-label={t('Move the widget: {0}. Arrow keys work too.', name(id))} title={t('Drag onto another widget to swap them')}><GripHorizontal size={15} /></button>
+        {cols > 1 && <button className="bd-size" onClick={() => onSize(id, span(id) === 1)} aria-label={t(span(id) === 1 ? 'Make wide: {0}' : 'Make narrow: {0}', name(id))} title={t(span(id) === 1 ? 'Make it wide' : 'Make it narrow')}>{span(id) === 1 ? <ChevronsLeftRight size={14} /> : <ChevronsRightLeft size={14} />}</button>}</div>
       {children(id)}</Cell>)}</div>
 }
 function Cell({ id, span, cls, children }: { id: string; span: number; cls: string; children: ReactNode }) {
