@@ -204,6 +204,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   ok(restock(p(0, 30)).level === 'out' && restock(p(0, 30)).order === 44, 'sold out: order lead plus cover days of sales')
   ok(restock(p(10, 30)).level === 'now' && restock(p(10, 30)).order === 34 && restock(p(10, 30)).cost === 340, 'ten days left with a 14 day delivery: order now')
   ok(restock({ ...p(0, 30), reserved: 3 }).order === restock(p(0, 30)).order + 3, 'units sold beyond the stock are ordered too')
+  ok(restock(p(0, 30), 14, 30, 44).level === 'ok' && restock(p(0, 30), 14, 30, 10).level === 'now' && restock(p(0, 30), 14, 30, 10).order === 34 && restock(p(0, 30), 14, 30, 10).free === 0, 'goods on the way are not ordered twice')
   ok(restock(p(18, 30)).level === 'soon' && restock(p(60, 30)).level === 'ok', 'a week of slack is soon, two months is fine')
   ok(restock(p(10, 30), 2, 30).level === 'ok', 'a faster supplier moves the line')
   const list = restockList(PS); ok(list.length > 0 && list.every((x, i) => !i || list[i - 1].r.days <= x.r.days), 'the list starts with what runs out first')
@@ -377,6 +378,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       const un = k.undoPurchase(u, { z: { shop: 4 } }, buy) as Record<string, Record<string, number>>; ok(un.z.shop === 1 && z.stock === 10 && z.cost === 5, 'an undone purchase takes its units and its cost back')
       const tr = (from: string, undone?: boolean) => ({ from, undone }) as never
       ok(!k.lastPurchase([tr('main'), tr('purchase')]) && !k.lastPurchase([tr('return')]) && !!k.lastPurchase([tr('purchase', true), tr('purchase')]), 'only the newest move can be undone, and only a purchase')
+      const inc = { id: 'in1', at: 0, to: 'shop', by: '', lines: [{ productId: 'z', qty: 5 }, { productId: 'y', qty: 2 }] }, still = k.afterArrival(inc, [{ productId: 'z', qty: 3 }, { productId: 'y', qty: 4 }])
+      ok(still?.lines.length === 1 && still.lines[0].qty === 2 && k.afterArrival(inc, inc.lines) === null && k.comingIn([inc, still]).z === 7, 'what has not come yet stays on the way')
       { const two = [{ id: 'z', name: 'Z', stock: 10, cost: 5 }, { id: 'y', name: 'Y', stock: 0, cost: 0 }] as never[], ls = [{ productId: 'z', qty: 2, cost: 7, was: 5 }, { productId: 'y', qty: 4, cost: 3, was: 0 }], got = k.receiveStock(two, {}, 'shop', ls) as never, st = () => (two as { stock: number }[]).map(q => q.stock).join()
         ok(st() === '12,4' && k.purchaseTxns(two, 6, ls).length === 2 && typeof k.undoPurchase(two, got, { to: 'shop', lines: ls }) === 'object' && st() === '10,0', 'a purchase of two products is received and undone whole') }
       const uk = L.t(x.ref); ok(uk.startsWith('Закупівля № 4') && !uk.includes('Linen'), 'the purchase line in Money is translated: ' + uk) }

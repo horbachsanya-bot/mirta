@@ -891,17 +891,18 @@ export const AUTOMATIONS: [string, string, string, boolean][] = [
 // Second wave: restock forecast, buyer risk, packing by scanning. Rules over the same demo data.
 
 export type RestockLevel = 'out' | 'now' | 'soon' | 'ok'
-export interface Restock { free: number; perDay: number; days: number; order: number; cost: number; level: RestockLevel }
-/** How long the free stock lasts at the pace of the last 30 days, and how much to order so it covers the supplier's lead time plus `cover` days. */
-export function restock(p: Product, lead = 14, cover = 30): Restock {
+export interface Restock { /** ordered from the supplier, not here yet */ coming: number; free: number; perDay: number; days: number; order: number; cost: number; level: RestockLevel }
+/** How long the free stock lasts at the pace of the last 30 days, and how much to order so it covers the supplier's lead time plus `cover` days. Goods on the way (`coming`) count as if they were here, but `free` and `days` tell what there is now. */
+export function restock(p: Product, lead = 14, cover = 30, coming = 0): Restock {
   const free = Math.max(p.stock - p.reserved, 0), perDay = p.sold30 / 30
   const days = perDay > 0 ? Math.floor(free / perDay) : Infinity
-  const level: RestockLevel = perDay === 0 ? 'ok' : free === 0 ? 'out' : days <= lead ? 'now' : days <= lead + 7 ? 'soon' : 'ok'
-  const order = level === 'ok' ? 0 : Math.max(Math.ceil(perDay * (lead + cover) - (p.stock - p.reserved)), 0)   // units sold beyond the stock are ordered too
-  return { free, perDay, days, order, cost: order * p.cost, level }
+  const have = p.stock - p.reserved + coming, lasts = Math.floor(have / perDay)
+  const level: RestockLevel = perDay === 0 ? 'ok' : have <= 0 ? 'out' : lasts <= lead ? 'now' : lasts <= lead + 7 ? 'soon' : 'ok'
+  const order = level === 'ok' ? 0 : Math.max(Math.ceil(perDay * (lead + cover) - have), 0)   // units sold beyond the stock are ordered too
+  return { coming, free, perDay, days, order, cost: order * p.cost, level }
 }
-export const restockList = (products: Product[], lead = 14, cover = 30) =>
-  products.map(p => ({ p, r: restock(p, lead, cover) })).filter(x => x.r.level !== 'ok').sort((a, b) => a.r.days - b.r.days || b.r.cost - a.r.cost)
+export const restockList = (products: Product[], lead = 14, cover = 30, coming: Record<string, number> = {}) =>
+  products.map(p => ({ p, r: restock(p, lead, cover, coming[p.id]) })).filter(x => x.r.level !== 'ok').sort((a, b) => a.r.days - b.r.days || b.r.cost - a.r.cost)
 
 export type RiskLevel = 'ok' | 'watch' | 'high'
 /** Orders the buyer cancelled or sent back, against all their orders. Two or more and at least 30% is high; one of few is worth a call first. */

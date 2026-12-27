@@ -160,7 +160,7 @@ export function groupChats(ns: Note[], text: string, route: string): Note[] {
   return [{ id: 'chats:' + ns.map(n => n.id).sort().join(), kind: 'chat', at: Math.max(...at), since: Math.min(...at), text, args: [String(ns.length)], open: { route }, late: ns.some(n => n.late) }]
 }
 
-export function notifications(orders: Order[], chats: Chat[], tasks: Task[], auto: { at: number; what: string; ref?: string }[], now = NOW): Note[] {
+export function notifications(orders: Order[], chats: Chat[], tasks: Task[], auto: { at: number; what: string; ref?: string }[], now = NOW, coming: Record<string, number> = {}): Note[] {
   const name = (id: string) => customer(id).name
   return [
     ...orders.filter(o => o.status === 'new').map((o): Note => ({ id: 'order:' + o.id, kind: 'order', at: o.createdAt, text: 'New order #{0} from {1}', args: [String(o.num), name(o.customerId)], open: { order: o.id } })),
@@ -168,7 +168,7 @@ export function notifications(orders: Order[], chats: Chat[], tasks: Task[], aut
     ...groupChats(chats.filter(c => waitingSince(c) !== null).map((c): Note => ({ id: 'chat:' + c.id + ':' + c.messages.length, kind: 'chat', at: waitingSince(c)!, text: 'Message from {0}', args: [name(c.customerId)], open: { chat: c.id }, late: isLate(c) })), 'Buyers waiting for a reply: {0}', 'chats'),
     ...chats.filter(followUpDue).map((c): Note => ({ id: 'follow:' + c.id, kind: 'follow', at: c.followUpAt!, text: 'Time to write again to {0}', args: [name(c.customerId)], open: { chat: c.id } })),
     ...tasks.filter(x => taskBucket(x, now) === 'overdue').map((x): Note => ({ id: 'task:' + x.id, kind: 'task', at: x.due, text: 'Task is overdue: {0}', args: [x.title], open: { route: 'tasks' } })),
-    ...restockList(PRODUCTS).filter(x => x.r.level !== 'soon').slice(0, 3).map((x): Note => ({ id: 'stock:' + x.p.id, kind: 'stock', at: now, text: x.r.level === 'out' ? 'Out of stock: {0}' : 'Running out: {0}', args: [x.p.name], open: { route: 'products' } })),
+    ...restockList(PRODUCTS, undefined, undefined, coming).filter(x => x.r.level !== 'soon').slice(0, 3).map((x): Note => ({ id: 'stock:' + x.p.id, kind: 'stock', at: now, text: x.r.level === 'out' ? 'Out of stock: {0}' : 'Running out: {0}', args: [x.p.name], open: { route: 'products' } })),
     ...auto.filter(a => a.what).map((a, i): Note => ({ id: 'auto:' + (auto.length - i), kind: 'auto', at: a.at, text: a.what, args: [], open: { route: 'settings' } })),
   ].sort((a, b) => b.at - a.at).slice(0, 40)
 }

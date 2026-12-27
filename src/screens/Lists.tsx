@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import { priceNow } from '../stock'
+import { priceNow, comingIn } from '../stock'
 import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload } from 'lucide-react'
 import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
@@ -118,7 +118,7 @@ export function Products() {
   useQuick('product', () => setAdding(true))
   const [buffers, setBuffers] = useState<Record<string, number>>({})
   const [buying, setBuying] = useState(false)
-  const toBuy = restockList(PRODUCTS).length
+  const { incoming } = useStore(), toBuy = restockList(PRODUCTS, undefined, undefined, comingIn(incoming)).length
   const buf = (p: Product) => buffers[p.id] ?? 3
   const sum = (p: Product) => listingSummary(p, listings, buf(p))
   const shops = (p: Product) => { const s = sum(p); return <Badge tone={s.attention ? 'amber' : s.listed ? 'gray' : 'red'} dot={false}>{s.listed ? t('Active on {0} of {1}', s.active, s.listed) : t('Not listed')}</Badge> }
@@ -167,7 +167,7 @@ export function Products() {
 
 /** Killer feature 3: one stock for every channel, with a safety buffer that pauses automatic channels before the last units sell twice. */
 function Guard({ p, buffer, onBuffer }: { p: Product; buffer: number; onBuffer: (v: number) => void }) {
-  const { listings } = useStore()
+  const { listings, incoming } = useStore()
   const alloc = allocation(p, buffer, sellingOn(p, listings))
   const free = Math.max(p.stock - p.reserved, 0)
   const paused = alloc.filter(a => a.paused)
@@ -177,7 +177,7 @@ function Guard({ p, buffer, onBuffer }: { p: Product; buffer: number; onBuffer: 
         <span className="row gap6" style={{ fontWeight: 600 }}><ShieldCheck size={16} style={{ color: 'var(--accent)' }} />{t('Oversell guard')}</span>
         <span className="muted">{t('{0} free to sell ({1} in stock, {2} reserved)', free, p.stock, p.reserved)}, {free > 0 ? t('about {0} {1} at the current pace', daysLeft(p), tn(daysLeft(p), 'day', 'days')) : t('nothing left to sell')}</span>
       </div>
-      {(() => { const r = restock(p); return r.level !== 'ok' && <div className={'hint t-' + LEVEL[r.level].tone} data-testid="restock-hint"><PackagePlus size={15} /><span>{t(LEVEL[r.level].label)}: {t('order {0} pcs to cover 14 days of delivery and 30 days of sales.', r.order)}</span></div> })()}
+      {(() => { const r = restock(p, undefined, undefined, comingIn(incoming)[p.id]); return r.level !== 'ok' && <div className={'hint t-' + LEVEL[r.level].tone} data-testid="restock-hint"><PackagePlus size={15} /><span>{t(LEVEL[r.level].label)}: {t('order {0} pcs to cover 14 days of delivery and 30 days of sales.', r.order)}</span></div> })()}
       <div className="alloc">
         {alloc.map(a => <div key={a.id} className={'alloc-c' + (a.paused ? ' paused' : '')}><Channel id={a.id} label={false} /><span>{t(CHANNELS[a.id].name)}</span>
           <b style={{ fontWeight: 600 }}>{a.paused ? t('Paused') : a.qty}</b>{!a.auto && <span className="small faint">{t('sold in chat')}</span>}</div>)}
@@ -197,9 +197,9 @@ const LEVEL: Record<Exclude<RestockLevel, 'ok'>, { label: string; tone: string }
 
 /** Restock forecast: what runs out before a new delivery can arrive, and how much to order. */
 function RestockPlan({ onClose }: { onClose: () => void }) {
-  const { toast, go } = useStore()
+  const { toast, go, incoming } = useStore()
   const [lead, setLead] = useState(14), [cover, setCover] = useState(30)
-  const list = restockList(PRODUCTS, lead, cover), total = list.reduce((s, x) => s + x.r.cost, 0)
+  const list = restockList(PRODUCTS, lead, cover, comingIn(incoming)), total = list.reduce((s, x) => s + x.r.cost, 0)
   const num = (label: string, v: number, set: (n: number) => void) => <label className="row gap6"><span className="muted">{t(label)}</span><input className="field num" style={{ width: 64 }} type="number" min={1} max={120} value={v} onChange={e => set(Math.min(120, Math.max(1, Number(e.target.value) || 1)))} /><span className="muted">{tn(v, 'day', 'days')}</span></label>
   const lines = list.filter(x => x.r.order > 0).map(x => ({ productId: x.p.id, qty: x.r.order, cost: x.p.cost }))
   const receive = () => { QUICK.open = 'receive'; QUICK.lines = lines; onClose(); go('transfers') }
@@ -210,12 +210,12 @@ function RestockPlan({ onClose }: { onClose: () => void }) {
       <div className="sec" style={{ paddingTop: 0 }} data-testid="restock">
         {list.length === 0 ? <p className="muted">{t('Nothing runs out before a new delivery can arrive.')}</p> : <div className="col" style={{ gap: 8 }}>{list.map(({ p, r }) => { const lv = LEVEL[r.level as Exclude<RestockLevel, 'ok'>]; return <div key={p.id} className="card row" style={{ padding: '10px 12px' }}>
           <Thumb name={p.name} hue={p.hue} /><span className="grow" style={{ minWidth: 0 }}><b style={{ fontWeight: 550, display: 'block' }} className="ellipsis">{t(p.name)}</b>
-            <span className="small muted">{r.free === 0 ? t('nothing left to sell') : r.days < 1 ? t('{0} left, less than a day', r.free) : t('{0} left, about {1} {2}', r.free, r.days, tn(r.days, 'day', 'days'))}, {t('{0} a day', r.perDay.toFixed(1))}</span>
+            <span className="small muted">{r.free === 0 ? t('nothing left to sell') : r.days < 1 ? t('{0} left, less than a day', r.free) : t('{0} left, about {1} {2}', r.free, r.days, tn(r.days, 'day', 'days'))}, {t('{0} a day', r.perDay.toFixed(1))}{r.coming > 0 && ', ' + t('{0} on the way', r.coming)}</span>
             <span className="row gap6" style={{ marginTop: 4 }}><Badge tone={lv.tone} dot={false}>{t(lv.label)}</Badge></span></span>
           <span className="col" style={{ alignItems: 'flex-end', flex: 'none' }}><b className="num" style={{ fontWeight: 600 }}>{r.order} {t('pcs')}</b><span className="small muted num">{money(r.cost)}</span></span></div> })}</div>}
       </div>
       <div className="sec row wrap"><span className="small muted" style={{ flexBasis: '100%' }}>{t('Forecast from sales of the last 30 days, without seasons. Nothing is sent to a supplier.')}</span>
-        {list.length > 0 && <b className="num grow">{t('{0} at cost', money(total))}</b>}<button className="btn" onClick={onClose}>{t('Close')}</button>{list.length > 0 && <button className="btn" onClick={copy}><Copy size={15} />{t('Copy list')}</button>}{lines.length > 0 && <button className="btn primary" onClick={receive}><PackagePlus size={15} />{t('To receiving')}</button>}</div>
+        {list.length > 0 && <b className="num grow">{t('{0} at cost', money(total))}</b>}<button className="btn" onClick={onClose}>{t('Close')}</button>{list.length > 0 && <button className="btn" onClick={copy}><Copy size={15} />{t('Copy list')}</button>}{lines.length > 0 && <button className="btn primary" onClick={receive}><PackagePlus size={15} />{t('Make a purchase')}</button>}</div>
     </Modal>
   )
 }

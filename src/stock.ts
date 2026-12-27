@@ -77,9 +77,10 @@ export function stockFor(o: StockOrder, to: OrderStatus, products: Product[], ex
   return next
 }
 /** Why the warehouse cannot be removed, or '' when it can. */
-export const whyKeep = (w: Warehouse, products: Product[], extra: Extra, orders: Pick<Order, 'status' | 'warehouse'>[]) => w.id === MAIN ? 'Orders ship from this warehouse by default, so it cannot be removed.'
+export const whyKeep = (w: Warehouse, products: Product[], extra: Extra, orders: Pick<Order, 'status' | 'warehouse'>[], incoming: Incoming[] = []) => w.id === MAIN ? 'Orders ship from this warehouse by default, so it cannot be removed.'
   : products.some(p => qtyAt(p, w.id, extra) !== 0) ? 'To remove this warehouse, move its goods to another one first.'
-  : orders.some(o => o.warehouse === w.id && notShipped(o)) ? 'Some orders are still to ship from this warehouse. Pick another one for them first.' : ''
+  : orders.some(o => o.warehouse === w.id && notShipped(o)) ? 'Some orders are still to ship from this warehouse. Pick another one for them first.'
+  : incoming.some(x => x.to === w.id) ? 'Goods from a supplier are on the way to this warehouse. Receive or cancel them first.' : ''
 
 /** Units outside the main warehouse: product id, warehouse id, units. The main warehouse holds the rest of `product.stock`, so the total cannot drift and a new product starts in the main one. */
 export type Extra = Record<string, Record<string, number>>
@@ -141,7 +142,16 @@ export function applyCount(products: Product[], extra: Extra, wh: string, lines:
 }
 export const countDiff = (lines: CountLine[]) => ({ changed: lines.filter(l => l.counted !== l.was).length, net: lines.reduce((s, l) => s + l.counted - l.was, 0) })
 
-export interface Transfer { id: string; num: number; at: number; from: string; to: string; lines: Line[]; by: string; /** Undone: stays in the list, moved nothing in the end. */ undone?: boolean }
+export interface Transfer { id: string; num: number; at: number; from: string; to: string; lines: Line[]; by: string; /** Undone: stays in the list, moved nothing in the end. */ undone?: boolean; /** The supplier order it came from, as it was before: undoing puts it back. */ order?: Incoming }
+/** Goods ordered from a supplier that have not come yet. They are not in stock; the restock forecast counts them. */
+export interface Incoming { id: string; at: number; to: string; lines: Line[]; by: string }
+/** Units on the way: product id, units. */
+export const comingIn = (list: Incoming[]) => list.reduce<Record<string, number>>((m, x) => { x.lines.forEach(l => { m[l.productId] = (m[l.productId] ?? 0) + l.qty }); return m }, {})
+/** What is still on the way after `got` came; nothing left: null. */
+export function afterArrival(x: Incoming, got: Line[]): Incoming | null {
+  const lines = x.lines.map(l => ({ ...l, qty: l.qty - got.reduce((s, g) => g.productId === l.productId ? s + g.qty : s, 0) })).filter(l => l.qty > 0)
+  return lines.length ? { ...x, lines } : null
+}
 /** The purchase that can still be undone: only when nothing was moved or received after it. */
 export const lastPurchase = (transfers: Transfer[]) => { const x = transfers.find(y => !y.undone); return x?.from === 'purchase' ? x : undefined }
 /** Takes a purchase back: units off the warehouse and the cost on the card as it was. The new map, or the reason as text. Changes the products in place (demo data). */
