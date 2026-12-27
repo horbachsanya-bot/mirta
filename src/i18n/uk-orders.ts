@@ -10,7 +10,7 @@ export const UK: Record<string, string> = {
   'Any payment': 'Будь-яка оплата',
   'Manager': 'Менеджер',
   'All managers': 'Усі менеджери',
-  'Clear filters': 'Скинути фільтри',
+  'Clear filters': 'Скинути фільтри', 'Filters': 'Фільтри',
   '{0} {1}, {2}, {3} left': '{0} {1}, {2}, залишиться {3}',
   'Export started. The file will arrive by email.': 'Експорт розпочато. Файл надійде на пошту.',
   'Export': 'Експорт',

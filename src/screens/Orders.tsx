@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, toReceive, goodUnits, openWh, MAIN, type PromoCode } from '../stock'
-import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus } from 'lucide-react'
+import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, SlidersHorizontal } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
 import { useStore, Channel, Mark, StatusSelect, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
@@ -36,6 +36,7 @@ export default function Orders() {
   const toggle = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const th = (key: SortKey, label: string, right = false) => <th className={'sort' + (right ? ' right' : '')} onClick={() => setSort(s => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
     {label} {sort.key === key && (sort.dir === 1 ? <ArrowUp size={12} style={{ verticalAlign: -1 }} /> : <ArrowDown size={12} style={{ verticalAlign: -1 }} />)}</th>
+  const [unfold, setUnfold] = useState(false), folded = [mgr, wh, days].filter(Boolean).length   // on a phone these three sit behind a button
   const filtered = q || chan || pay || mgr || wh || days
 
   return (
@@ -46,13 +47,14 @@ export default function Orders() {
       </div>
       <div className="toolbar">
         <label className="field grow" style={{ maxWidth: 230, minWidth: 160 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Number, buyer, phone, product or tracking')} aria-label={t('Search orders')} /></label>
+        <button className="btn only-m" aria-expanded={unfold} onClick={() => setUnfold(v => !v)}><SlidersHorizontal size={15} />{t('Filters')}{folded > 0 && <span className="pill num">{folded}</span>}</button>
         <select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label={t('Channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
         <select className="btn" value={pay} onChange={e => setPay(e.target.value as PayStatus | '')} aria-label={t('Payment')}><option value="">{t('Any payment')}</option>{Object.entries(PAY).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}</select>
-        <select className="btn only-d" value={mgr} onChange={e => setMgr(e.target.value)} aria-label={t('Manager')}><option value="">{t('All managers')}</option>{TEAM.slice(0, 3).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
-        <select className="btn only-d" value={wh} onChange={e => setWh(e.target.value)} aria-label={t('Warehouse')}><option value="">{t('All warehouses')}</option>{WAREHOUSES.filter(w => !w.removed || orders.some(o => o.warehouse === w.id)).map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
-        <select className="btn only-d" value={days} onChange={e => setDays(e.target.value)} aria-label={t('Period')}><option value="">{t('All time')}</option><option value="1">{t('Last 24 hours')}</option><option value="7">{t('7 days')}</option><option value="30">{t('30 days')}</option></select>
+        <select className={'btn' + (unfold ? '' : ' only-d')} value={mgr} onChange={e => setMgr(e.target.value)} aria-label={t('Manager')}><option value="">{t('All managers')}</option>{TEAM.slice(0, 3).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
+        <select className={'btn' + (unfold ? '' : ' only-d')} value={wh} onChange={e => setWh(e.target.value)} aria-label={t('Warehouse')}><option value="">{t('All warehouses')}</option>{WAREHOUSES.filter(w => !w.removed || orders.some(o => o.warehouse === w.id)).map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
+        <select className={'btn' + (unfold ? '' : ' only-d')} value={days} onChange={e => setDays(e.target.value)} aria-label={t('Period')}><option value="">{t('All time')}</option><option value="1">{t('Last 24 hours')}</option><option value="7">{t('7 days')}</option><option value="30">{t('30 days')}</option></select>
         {filtered && <button className="btn ghost" onClick={() => { setQ(''); setChan(''); setPay(''); setMgr(''); setWh(''); setDays('') }}><X size={15} />{t('Clear filters')}</button>}
-        <span className="grow only-d" /><span className="small muted only-d num">{t('{0} {1}, {2}, {3} left', rows.length, tn(rows.length, 'order', 'orders'), money(rows.reduce((s, o) => s + o.total, 0)), money(rows.reduce((s, o) => s + orderProfit(o).profit, 0)))}</span>
+        <span className="grow only-d" /><span className={'small muted num' + (filtered ? '' : ' only-d')}>{t('{0} {1}, {2}, {3} left', rows.length, tn(rows.length, 'order', 'orders'), money(rows.reduce((s, o) => s + o.total, 0)), money(rows.reduce((s, o) => s + orderProfit(o).profit, 0)))}</span>
         <button className="btn only-d" onClick={() => setImporting(true)}><Upload size={15} />{t('Import')}</button>
         <button className="btn only-d" onClick={() => toast(t('Export started. The file will arrive by email.'))}><Download size={15} />{t('Export')}</button>
       </div>
