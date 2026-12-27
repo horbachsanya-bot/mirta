@@ -1,7 +1,7 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
 // Demo only: three warehouses at the start, a new one is kept while the app is open, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
 import { t } from './i18n.ts'
-import { PRODUCTS, NOW, DAY, type Order, type Product } from './data.ts'
+import { PRODUCTS, NOW, DAY, type Order, type OrderItem, type Product } from './data.ts'
 
 export interface Warehouse { id: string; name: string; city: string; note: string; removed?: boolean }
 export const MAIN = 'main'
@@ -30,8 +30,17 @@ export function editWarehouse(list: Warehouse[], w: Warehouse, x: WhForm): Wareh
   const f = whForm(list.filter(y => y !== w), x), keep = (v: string, old: string) => v === t(old) ? old : v
   return typeof f === 'string' ? f : { ...w, name: keep(f.name, w.name), city: keep(f.city, w.city), note: keep(f.note, w.note) }
 }
+/** A warehouse by id, a removed one too; without an id: the main one. */
+export const whOf = (id = MAIN) => WAREHOUSES.find(w => w.id === id)!
+/** The order is still in the shop, so the warehouse it ships from can be changed. */
+export const notShipped = (o: Pick<Order, 'status'>) => o.status === 'new' || o.status === 'confirmed' || o.status === 'packing'
+/** Products of the order the warehouse does not hold enough of. */
+export const shortAt = (items: Pick<OrderItem, 'productId' | 'qty'>[], wh: string, products: Product[], extra: Extra) =>
+  products.filter(p => { const need = items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, 0); return need > 0 && need > qtyAt(p, wh, extra) })
 /** Why the warehouse cannot be removed, or '' when it can. */
-export const whyKeep = (w: Warehouse, products: Product[], extra: Extra) => w.id === MAIN ? 'Orders ship from this warehouse, so it cannot be removed.' : products.some(p => qtyAt(p, w.id, extra) !== 0) ? 'To remove this warehouse, move its goods to another one first.' : ''
+export const whyKeep = (w: Warehouse, products: Product[], extra: Extra, orders: Pick<Order, 'status' | 'warehouse'>[]) => w.id === MAIN ? 'Orders ship from this warehouse by default, so it cannot be removed.'
+  : products.some(p => qtyAt(p, w.id, extra) !== 0) ? 'To remove this warehouse, move its goods to another one first.'
+  : orders.some(o => o.warehouse === w.id && notShipped(o)) ? 'Some orders are still to ship from this warehouse. Pick another one for them first.' : ''
 
 /** Units outside the main warehouse: product id, warehouse id, units. The main warehouse holds the rest of `product.stock`, so the total cannot drift and a new product starts in the main one. */
 export type Extra = Record<string, Record<string, number>>

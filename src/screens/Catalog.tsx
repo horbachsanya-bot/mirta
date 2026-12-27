@@ -4,10 +4,9 @@ import { ArrowRight, ArrowLeftRight, ClipboardCheck, Percent, Plus, Trash2 } fro
 import { t, tn, cur, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, Badge, Seg, Modal } from '../ui'
-import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
+import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
-const wh = (id: string) => WAREHOUSES.find(w => w.id === id)!
 const prod = (id: string) => PRODUCTS.find(p => p.id === id)
 const goods = (lines: { productId: string; qty?: number }[]) => lines.map(l => t(prod(l.productId)?.name ?? '') + (l.qty ? ' × ' + l.qty : '')).join(', ')
 const when = (at: number) => <span className="muted num">{dayLabel(at)}, {clock(at)}</span>
@@ -34,9 +33,9 @@ export function Stock() {
 }
 
 function WarehouseForm({ w, onClose }: { w?: Warehouse; onClose: () => void }) {
-  const { extra, toast } = useStore()
+  const { extra, orders, toast } = useStore()
   const [name, setName] = useState(w ? t(w.name) : ''), [city, setCity] = useState(w ? t(w.city) : ''), [note, setNote] = useState(w?.note ? t(w.note) : ''), [err, setErr] = useState('')
-  const stays = w && whyKeep(w, PRODUCTS, extra)
+  const stays = w && whyKeep(w, PRODUCTS, extra, orders)
   // WAREHOUSES is the shared demo list, like PRODUCTS: changed in place
   const save = () => { const x = { name, city, note }, r = w ? editWarehouse(WAREHOUSES, w, x) : newWarehouse(WAREHOUSES, x); if (typeof r === 'string') return setErr(r)
     if (w) { Object.assign(w, r); toast(t('Warehouse saved: {0}', t(r.name))) } else { WAREHOUSES.push(r); toast(t('Warehouse added: {0}', r.name)) }
@@ -66,7 +65,7 @@ export function Warehouses() {
     <button className="btn" onClick={() => go('stocktake')}><ClipboardCheck size={15} />{t('Count the stock')}</button>
     <button className="btn primary" onClick={() => go('transfers')}><ArrowLeftRight size={15} />{t('Move goods')}</button></div>
     <Body><Rows<{ w: Warehouse; s: ReturnType<typeof whStats> }> rows={rows} id={r => r.w.id} onOpen={r => setForm(r.w)} none="No warehouses yet" cols={[
-      { h: 'Warehouse', c: r => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(r.w.name)}{r.w.id === MAIN && <span style={{ marginLeft: 8 }}><Badge tone="blue" dot={false}>{t('Ships orders')}</Badge></span>}</span><span className="small muted">{t(r.w.note)}</span></span>, s: r => t(r.w.name) },
+      { h: 'Warehouse', c: r => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(r.w.name)}{r.w.id === MAIN && <span style={{ marginLeft: 8 }}><Badge tone="blue" dot={false}>{t('Ships by default')}</Badge></span>}</span><span className="small muted">{t(r.w.note)}</span></span>, s: r => t(r.w.name) },
       { h: 'City', c: r => <span className="muted">{t(r.w.city)}</span>, s: r => t(r.w.city) },
       { h: 'Products', right: true, lab: true, c: r => r.s.skus, s: r => r.s.skus },
       { h: 'Units', right: true, lab: true, c: r => r.s.units, s: r => r.s.units },

@@ -68,6 +68,8 @@ export interface Order {
   id: string; num: number; createdAt: number; customerId: string; channel: ChannelId; status: OrderStatus; pay: PayStatus
   items: OrderItem[]; shipping: number; discount: number; total: number; carrier: string; tracking: string; managerId: string; note: string
   events: OrderEvent[]; delivery?: Delivery; eta?: number
+  /** The warehouse it ships from (ids in src/stock.ts); the main one when missing. */
+  warehouse?: string
   /** The promo code that gave `discount`, when there was one. */
   promoCode?: string
   /** The pay link sent to the buyer: when it went out, was opened and was paid. */

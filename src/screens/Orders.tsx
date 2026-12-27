@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { priceNow, readCode, codeOff, codeFits, codeTaken, type PromoCode } from '../stock'
+import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, shortAt, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
@@ -98,13 +98,14 @@ export default function Orders() {
 }
 
 export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () => void }) {
-  const { setStatus, payOrder, toast, go, openChat, chats, orders } = useStore()
+  const { setStatus, payOrder, patchOrder, toast, go, openChat, chats, orders, extra } = useStore()
   const [shipping, setShipping] = useState(false)
   const c = customer(o.customerId), m = member(o.managerId)
   const markPaid = () => payOrder(o.id, false)   // the built-in automation: a paid new order is confirmed without a click
   const sub = o.items.reduce((s, i) => s + i.qty * i.price, 0)
   const chat = chats.find(ch => ch.customerId === c.id)
   const mine = orders.filter(x => x.customerId === c.id)
+  const from = o.warehouse ?? MAIN, short = notShipped(o) ? shortAt(o.items, from, PRODUCTS, extra) : []
   return (
     <Drawer onClose={onClose}>
       <div className="sec row">
@@ -135,6 +136,8 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('Delivery and payment')}</h3>
           <div className="kv">{o.delivery && <><span>{t('Recipient')}</span><span>{o.delivery.name}, {o.delivery.phone}</span></>}
             <span>{t('Address')}</span><span>{o.delivery?.address ?? place(c)}</span>
+            <span>{t('Ships from')}</span>{notShipped(o) ? <span className="col gap4" style={{ alignItems: 'flex-start' }}><select className="btn sm" style={{ maxWidth: '100%' }} value={from} onChange={e => patchOrder(o.id, { warehouse: e.target.value }, `Ships from: ${whOf(e.target.value).name}`)} aria-label={t('Ships from')}>{WAREHOUSES.filter(w => !w.removed || w.id === from).map(w => <option key={w.id} value={w.id}>{t(w.name)}, {t(w.city)}</option>)}</select>
+              {short.length > 0 && <span className="small" style={{ color: 'var(--tone-red)' }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}</span>}</span> : <span>{t(whOf(from).name)}, {t(whOf(from).city)}</span>}
             <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{o.carrier}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
             <span>{t('Tracking')}</span><span className="num">{o.tracking || <span className="faint">{t('Added when the parcel ships')}</span>}</span>
             <span>{t('Payment')}</span><span className="row gap6"><PayBadge p={o.pay} />{!!o.refunded && o.pay === 'paid' && <span className="small muted">{t('{0} refunded', money(o.refunded, 2))}</span>}</span>

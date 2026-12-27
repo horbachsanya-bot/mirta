@@ -407,7 +407,10 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       const r = k.editWarehouse(ls, b, { name: ' Big  hub ', city: 'Odesa', note: '' }) as typeof b
       ok(r.id === 'b' && r.name === 'Big hub' && r.city === 'Odesa' && r.note === '' && b.name === 'Hub' && typeof k.editWarehouse(ls, b, b) !== 'string' && typeof k.editWarehouse(ls, b, { ...b, name: 'showroom' }) === 'string' && typeof k.editWarehouse(ls, b, { ...b, city: '' }) === 'string', 'a warehouse is edited by the same rules as a new one and may keep its name')
       const one = [{ id: 'p', stock: 5, cost: 1 }] as never[]
-      ok(!!k.whyKeep(k.WAREHOUSES[0], one, {}) && !!k.whyKeep(b, one, { p: { b: 2 } }) && k.whyKeep(b, one, { p: { a: 2, b: 0 } }) === '', 'only an empty warehouse that is not the main one can be removed')
+      ok(!!k.whyKeep(k.WAREHOUSES[0], one, {}, []) && !!k.whyKeep(b, one, { p: { b: 2 } }, []) && k.whyKeep(b, one, { p: { a: 2, b: 0 } }, [{ status: 'shipped', warehouse: 'b' }, { status: 'new' }]) === ''
+        && !!k.whyKeep(b, one, {}, [{ status: 'packing', warehouse: 'b' }]), 'only an empty warehouse that is not the main one and has no orders to ship can be removed')
+      const ex = { p: { b: 2 } }, line = (qty: number) => ({ productId: 'p', qty })
+      ok(!k.shortAt([line(2)], 'b', one, ex).length && k.shortAt([line(2), line(1)], 'b', one, ex).length === 1 && !k.shortAt([line(3)], k.MAIN, one, ex).length && k.shortAt([line(4)], k.MAIN, one, ex).length === 1 && k.whOf().id === k.MAIN, 'an order sees whether its warehouse holds all its goods')
       const gone = [{ ...a, removed: true }, b]
       ok(k.openWh(gone).length === 1 && (k.newWarehouse(gone, { name: 'Showroom', city: 'Lviv' }) as { id: string }).id === 'w3', 'a removed warehouse leaves the lists, frees its name and never gives its id away') }
     { const cs = d.CUSTOMERS, one = cs.find(c => c.phone && !c.mergedInto)!, bad = (x: object) => typeof d.newCustomer(cs, { name: 'Test Buyer', phone: '', email: '', city: '', channel: 'instagram', ...x }) === 'string'

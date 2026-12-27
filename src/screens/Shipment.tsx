@@ -4,11 +4,12 @@ import { CARRIERS, SHIPPED_TEXT, customer, product, money, dayLabel, etaOf, befo
 import { useStore, Modal, Thumb, Badge, Mark } from '../ui'
 import { t, tn, forBuyer } from '../i18n'
 import { fire } from '../automations'
+import { whOf } from '../stock'
 
 /** Pack, pick a carrier, create the label. The tracking number goes to the buyer's chat by itself. */
 export default function Shipment({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const { patchOrder, sendMessage, chats, toast } = useStore()
-  const c = customer(o.customerId)
+  const c = customer(o.customerId), from = whOf(o.warehouse)
   const [counts, setCounts] = useState<number[]>(o.items.map(() => 0))   // units packed per line
   const [code, setCode] = useState(''), [scanErr, setScanErr] = useState('')
   const scan = () => { const r = scanPack(o.items, counts, code); setCounts(r.counts); setCode('')
@@ -53,6 +54,7 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
   return (
     <Modal onClose={onClose} title={t('Ship order #{0}', o.num)} top>
       <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('1. Pack and check each item')}</h3>
+        <div className="small muted" style={{ marginBottom: 8 }}>{t('Take the goods from: {0}', t(from.name) + ', ' + t(from.city))}</div>
         <div className="col" style={{ gap: 8 }}>{o.items.map((it, i) => { const p = product(it.productId), on = counts[i] >= it.qty; return (
           <button key={i} className={'opt' + (on ? ' on' : '')} onClick={() => { setScanErr(''); setCounts(l => l.map((x, n) => n === i ? (on ? 0 : it.qty) : x)) }} role="checkbox" aria-checked={on}>
             <span className={'check' + (on ? ' on' : '')}><Check size={11} strokeWidth={3} /></span><Thumb name={p.name} hue={p.hue} />
