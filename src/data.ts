@@ -979,8 +979,13 @@ export function newCustomer(existing: Customer[], x: { name: string; phone: stri
   return { id: 'i' + (existing.length + 1), name, phone, email, city: x.city.trim(), country: '', channel: x.channel, orders: 0, spent: 0, lastOrder: 0, tags: [], hue: [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7) }
 }
 
-/** Does a buyer card match what was typed: name, email, city, or a part of the phone in any spelling. Leading zeros are dropped only from six digits on (0038067…): in a short query 050 would find any number with 50. */
+/** Is what was typed a part of this phone, in any spelling? Leading zeros are dropped only from six digits on (0038067…): in a short query 050 would find any number with 50. */
+export function phoneMatches(phone: string, text: string): boolean {
+  const raw = /^[\d\s()+-]+$/.test(text) ? text.replace(/\D/g, '') : '', digits = raw.length >= 6 ? raw.replace(/^0+/, '') : raw
+  return digits.length >= 2 && phone.replace(/\D/g, '').includes(digits)
+}
+/** Does a buyer card match what was typed: name, email, city or phone. */
 export function customerMatches(c: Customer, text: string): boolean {
-  const q = text.trim().toLowerCase(), raw = /^[\d\s()+-]+$/.test(q) ? q.replace(/\D/g, '') : '', digits = raw.length >= 6 ? raw.replace(/^0+/, '') : raw
-  return !q || (c.name + c.email + c.city).toLowerCase().includes(q) || (digits.length >= 2 && c.phone.replace(/\D/g, '').includes(digits))
+  const q = text.trim().toLowerCase()
+  return !q || (c.name + c.email + c.city).toLowerCase().includes(q) || phoneMatches(c.phone, q)
 }
