@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { priceNow } from '../stock'
 import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload } from 'lucide-react'
 import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
@@ -123,6 +123,11 @@ export function Products() {
   const sum = (p: Product) => listingSummary(p, listings, buf(p))
   const shops = (p: Product) => { const s = sum(p); return <Badge tone={s.attention ? 'amber' : s.listed ? 'gray' : 'red'} dot={false}>{s.listed ? t('Active on {0} of {1}', s.active, s.listed) : t('Not listed')}</Badge> }
   const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [view, setView] = useState<'list' | 'grid'>('list'); const [lowOnly, setLowOnly] = useState(false)
+  // a product found in Ctrl K: drop the filters that could hide it, unfold it and bring it into view
+  const [found, setFound] = useState('')
+  useQuick('product-card', () => { setQ(''); setCat(''); setLowOnly(false); setAttn(false); setView('list'); setOpenId(QUICK.id); setFound(QUICK.id) })
+  useEffect(() => { if (!found) return; setFound('')
+    for (const el of document.querySelectorAll<HTMLElement>(`[data-product="${found}"]`)) if (el.offsetParent) el.scrollIntoView({ block: 'center' }) }, [found])
   const cats = [...new Set(PRODUCTS.map(p => p.category))]
   const avail = (p: typeof PRODUCTS[0]) => p.stock - p.reserved
   const sort = useSort<Product>({ name: p => t(p.name), sku: p => p.sku, cat: p => t(p.category), price: p => p.price, margin: p => 1 - p.cost / p.price, stock: p => p.stock, reserved: p => p.reserved, sold: p => p.sold30 })
@@ -144,12 +149,12 @@ export function Products() {
       <div className="grow" style={{ overflow: 'auto' }}>
         {view === 'list' ? <>
           <table className="table"><thead><tr>{sort.th('name', t('Product'))}{sort.th('sku', t('SKU'))}{sort.th('cat', t('Category'))}{sort.th('price', t('Price'), true)}{sort.th('margin', t('Margin'), true)}{sort.th('stock', t('Stock'), false, { width: 200 })}{sort.th('reserved', t('Reserved'), true)}{sort.th('sold', t('Sold, 30 days'), true)}<th>{t('Stock and shops')}</th></tr></thead>
-            <tbody>{list.map(p => <Fragment key={p.id}><tr onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><td><span className="row">{openId === p.id ? <ChevronDown size={15} className="faint" /> : <ChevronRight size={15} className="faint" />}<Thumb name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{t(p.name)}</b></span></td><td className="muted num">{p.sku}</td><td className="muted">{t(p.category)}</td>
+            <tbody>{list.map(p => <Fragment key={p.id}><tr data-product={p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><td><span className="row">{openId === p.id ? <ChevronDown size={15} className="faint" /> : <ChevronRight size={15} className="faint" />}<Thumb name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{t(p.name)}</b></span></td><td className="muted num">{p.sku}</td><td className="muted">{t(p.category)}</td>
               <td className="num right" style={{ whiteSpace: 'nowrap' }}>{price(p)}</td><td className="num right muted">{Math.round((1 - p.cost / priceNow(promos, p)) * 100)}%</td>
               <td><span className="row"><span className="bar grow"><i style={{ width: Math.min(100, p.stock / 2.4) + '%', background: avail(p) < 8 ? 'var(--tone-amber)' : 'var(--accent)' }} /></span><span className="num" style={{ width: 30, textAlign: 'right' }}>{p.stock}</span></span></td>
               <td className="num right muted">{p.reserved}</td><td className="num right">{p.sold30}</td><td><span className="row gap6">{stockBadge(p)}{shops(p)}</span></td></tr>
               {openId === p.id && <tr className="expand"><td colSpan={9}><div className="col" style={{ gap: 18, width: 0, minWidth: '100%' }}><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></td></tr>}</Fragment>)}</tbody></table>
-          <div className="mlist">{list.map(p => <Fragment key={p.id}><button className="mrow" onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><Thumb name={p.name} hue={p.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{t(p.name)}</b><b className="num" style={{ whiteSpace: 'nowrap' }}>{price(p)}</b></span><span className="row between small muted"><span className="num">{p.sku}, {p.stock} {t('pcs')}</span><span className="row gap6">{stockBadge(p)}{shops(p)}</span></span></span></button>
+          <div className="mlist">{list.map(p => <Fragment key={p.id}><button className="mrow" data-product={p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><Thumb name={p.name} hue={p.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{t(p.name)}</b><b className="num" style={{ whiteSpace: 'nowrap' }}>{price(p)}</b></span><span className="row between small muted"><span className="num">{p.sku}, {p.stock} {t('pcs')}</span><span className="row gap6">{stockBadge(p)}{shops(p)}</span></span></span></button>
             {openId === p.id && <div className="mrow expand"><div className="col" style={{ gap: 18, width: '100%' }}><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></div>}</Fragment>)}</div>
         </> : <div className="pgrid">{list.map(p => <article key={p.id} className="card" style={{ padding: 10 }}><Thumb name={p.name} hue={p.hue} size="lg" /><div style={{ padding: '10px 4px 4px' }}><b style={{ fontWeight: 550 }} className="ellipsis" title={t(p.name)}>{t(p.name)}</b><div className="row between" style={{ marginTop: 6 }}><span className="num" style={{ fontWeight: 600 }}>{money(p.price)}</span><span className="small muted num">{p.stock} {t('pcs')}</span></div><div style={{ marginTop: 8 }}>{stockBadge(p)}</div></div></article>)}</div>}
         {adding && <AddProducts onClose={() => setAdding(false)} />}
