@@ -128,6 +128,9 @@ export const averageCost = (p: Pick<Product, 'stock' | 'cost'>, qty: number, pri
 export const keepCost = (orders: Order[], p: Pick<Product, 'id' | 'cost'>): Order[] => orders.map(o => notShipped(o) || !o.items.some(i => i.productId === p.id && i.cost === undefined) ? o
   : { ...o, items: o.items.map(i => i.productId === p.id && i.cost === undefined ? { ...i, cost: p.cost } : i) })
 
+/** A cost typed by hand on the card: transfers forget the cost they would put back, so undoing an older purchase does not wipe it. */
+export const forgetCost = (transfers: Transfer[], id: string): Transfer[] => transfers.map(x => x.lines.some(l => l.productId === id && l.was !== undefined) ? { ...x, lines: x.lines.map(l => l.productId === id ? { ...l, was: undefined } : l) } : x)
+
 export interface CountLine { productId: string; was: number; counted: number; /** of a unit on the day of the count, dollars */ cost: number }
 /** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */
 export function applyCount(products: Product[], extra: Extra, wh: string, lines: CountLine[]): Extra {

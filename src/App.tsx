@@ -21,7 +21,7 @@ import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, lastPurchase, undoPurchase, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -243,6 +243,8 @@ export default function App() {
       const r = undoPurchase(PRODUCTS, extra, x); if (typeof r === 'string') return r
       setExtra(r); setTransfers(l => l.map(y => y.id === x.id ? { ...y, undone: true } : y)); setTxns(l => l.filter(y => y.transfer !== x.id))
       const back = x.order; if (back) setIncoming(l => [back, ...l.filter(y => y.id !== back.id)]); return null },
+    setCost: (id, cost) => { const p = PRODUCTS.find(x => x.id === id); if (!p || !(cost > 0)) return
+      const was = p.cost; setOrders(os => keepCost(os, { id, cost: was })); p.cost = cost; setTransfers(l => forgetCost(l, id)) },
     countStock: (wh, lines) => { setExtra(applyCount(PRODUCTS, extra, wh, lines)); setStockCounts(l => [{ id: 'sc' + (l.length + 1), num: l.length + 1, at: NOW, wh, lines, by: ME.name }, ...l]) },
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
     }

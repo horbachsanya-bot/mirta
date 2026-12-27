@@ -380,6 +380,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       const u = [{ id: 'z', stock: 13, cost: 6 }] as never[], buy = { to: 'shop', lines: [{ productId: 'z', qty: 3, cost: 7, was: 5 }] }, z = u[0] as { stock: number; cost: number }
       ok(typeof k.undoPurchase(u, { z: { shop: 2 } }, buy) === 'string' && z.stock === 13 && z.cost === 6, 'a purchase whose goods have left cannot be undone')
       const un = k.undoPurchase(u, { z: { shop: 4 } }, buy) as Record<string, Record<string, number>>; ok(un.z.shop === 1 && z.stock === 10 && z.cost === 5, 'an undone purchase takes its units and its cost back')
+      { const q = [{ id: 'z', stock: 13, cost: 9 }] as never[], [y] = k.forgetCost([buy as never], 'z'), [same] = k.forgetCost([buy as never], 'y'); k.undoPurchase(q, { z: { shop: 4 } }, y)
+        ok((q[0] as { cost: number }).cost === 9 && same === buy, 'undoing a purchase keeps the cost typed by hand after it') }
       const tr = (from: string, undone?: boolean) => ({ from, undone }) as never
       ok(!k.lastPurchase([tr('main'), tr('purchase')]) && !k.lastPurchase([tr('return')]) && !!k.lastPurchase([tr('purchase', true), tr('purchase')]), 'only the newest move can be undone, and only a purchase')
       const inc = { id: 'in1', at: 0, to: 'shop', by: '', lines: [{ productId: 'z', qty: 5 }, { productId: 'y', qty: 2 }] }, still = k.afterArrival(inc, [{ productId: 'z', qty: 3 }, { productId: 'y', qty: 4 }])

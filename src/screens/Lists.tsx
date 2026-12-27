@@ -5,7 +5,7 @@ import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, ag
 import { Listings, AddProducts } from './ProductParts'
 import ImportData from './ImportData'
 import { useSort, useStore, useQuick, QUICK, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
-import { t, tn } from '../i18n'
+import { t, tn, cur, toShown, fromShown } from '../i18n'
 
 function NewCustomerForm({ onClose, onDone }: { onClose: () => void; onDone: (c: Customer) => void }) {
   const { toast } = useStore()
@@ -153,9 +153,9 @@ export function Products() {
               <td className="num right" style={{ whiteSpace: 'nowrap' }}>{price(p)}</td><td className="num right muted">{Math.round((1 - p.cost / priceNow(promos, p)) * 100)}%</td>
               <td><span className="row"><span className="bar grow"><i style={{ width: Math.min(100, p.stock / 2.4) + '%', background: avail(p) < 8 ? 'var(--tone-amber)' : 'var(--accent)' }} /></span><span className="num" style={{ width: 30, textAlign: 'right' }}>{p.stock}</span></span></td>
               <td className="num right muted">{p.reserved}</td><td className="num right">{p.sold30}</td><td><span className="o-cell" style={{ gap: 4, justifyItems: 'start' }}>{stockBadge(p)}{shops(p)}</span></td></tr>
-              {openId === p.id && <tr className="expand"><td colSpan={7}><div className="col" style={{ gap: 18, width: 0, minWidth: '100%' }}><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></td></tr>}</Fragment>)}</tbody></table>
+              {openId === p.id && <tr className="expand"><td colSpan={7}><div className="col" style={{ gap: 18, width: 0, minWidth: '100%' }}><CostField p={p} /><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></td></tr>}</Fragment>)}</tbody></table>
           <div className="mlist">{list.map(p => <Fragment key={p.id}><button className="mrow" data-product={p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><Thumb name={p.name} hue={p.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{t(p.name)}</b><b className="num" style={{ whiteSpace: 'nowrap' }}>{price(p)}</b></span><span className="row between wrap small muted" style={{ gap: '4px 10px' }}><span className="num" style={{ whiteSpace: 'nowrap' }}>{p.sku}, {p.stock} {t('pcs')}</span><span className="row wrap gap6">{stockBadge(p)}{shops(p)}</span></span></span></button>
-            {openId === p.id && <div className="mrow expand"><div className="col" style={{ gap: 18, width: '100%' }}><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></div>}</Fragment>)}</div>
+            {openId === p.id && <div className="mrow expand"><div className="col" style={{ gap: 18, width: '100%' }}><CostField p={p} /><Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></div>}</Fragment>)}</div>
         </> : <div className="pgrid">{list.map(p => <article key={p.id} className="card" style={{ padding: 10 }}><Thumb name={p.name} hue={p.hue} size="lg" /><div style={{ padding: '10px 4px 4px' }}><b style={{ fontWeight: 550 }} className="ellipsis" title={t(p.name)}>{t(p.name)}</b><div className="row between" style={{ marginTop: 6 }}><span className="num" style={{ fontWeight: 600 }}>{money(p.price)}</span><span className="small muted num">{p.stock} {t('pcs')}</span></div><div style={{ marginTop: 8 }}>{stockBadge(p)}</div></div></article>)}</div>}
         {adding && <AddProducts onClose={() => setAdding(false)} />}
         {buying && <RestockPlan onClose={() => setBuying(false)} />}
@@ -163,6 +163,24 @@ export function Products() {
       </div>
     </div>
   )
+}
+
+/** The cost of a unit, typed by hand. A purchase still moves it to the average. */
+function CostField({ p }: { p: Product }) {
+  const { promos, setCost, toast } = useStore()
+  const [text, setText] = useState<string | null>(null)   // null: nothing typed, the field shows the card
+  const shown = String(+toShown(p.cost).toFixed(2)), v = text ?? shown, n = Number(v.replace(/\s/g, '').replace(',', '.')), cost = fromShown(n)
+  const ok = n > 0 && Number.isFinite(n), changed = v.trim() !== shown && !(ok && n === Number(shown)), price = priceNow(promos, p)
+  const save = () => { if (!ok || !changed) return; setCost(p.id, cost); setText(null); toast(t('Cost saved: {0}', money(cost, 2))) }
+  return <form className="col" style={{ gap: 8, width: '100%' }} data-testid="cost-field" onSubmit={e => { e.preventDefault(); save() }}>
+    <div className="row wrap" style={{ gap: '8px 12px' }}>
+      <span style={{ fontWeight: 600 }}>{t('Cost of a unit')}</span>
+      <label className="field" style={{ width: 130 }}><input className="num" inputMode="decimal" autoComplete="off" value={v} onChange={e => setText(e.target.value)} aria-label={t('Cost of a unit')} aria-invalid={!ok} /><span className="muted">{cur()}</span></label>
+      {changed && <><button className="btn primary" disabled={!ok}>{t('Save')}</button><button type="button" className="btn" onClick={() => setText(null)}>{t('Cancel')}</button></>}
+      <span className="small num" style={{ color: !ok || cost >= price ? 'var(--tone-red)' : 'var(--text-2)' }}>{!ok ? t('Enter a cost above zero') : cost > price ? t('Below cost: {0} a piece, you lose {1}', money(price, 2), money(cost - price, 2)) : t('{0} left from a sale at {1}', money(price - cost, 2), money(price, 2))}</span>
+    </div>
+    <span className="small muted">{t('Orders already shipped keep their old cost. The next purchase moves the cost to the average.')}</span>
+  </form>
 }
 
 /** Killer feature 3: one stock for every channel, with a safety buffer that pauses automatic channels before the last units sell twice. */
