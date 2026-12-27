@@ -4,7 +4,7 @@ import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Percent, Plus,
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Badge, Seg, Modal } from '../ui'
-import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
+import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const prod = (id: string) => PRODUCTS.find(p => p.id === id)
@@ -83,6 +83,7 @@ export function Transfers() {
   // goods from outside may be of any product, also one that has run out
   const p = prod(pid), there = receive ? PRODUCTS : PRODUCTS.filter(x => qtyAt(x, from, extra) > 0)
   const buy = from === 'purchase', cost = fromShown(Number(price.replace(/\s/g, '').replace(',', '.'))), ready = !!pid && !!qty && !!to && (!buy || cost >= 0)
+  const nextCost = p ? averageCost(p, Number(qty), cost) : 0
   const pick = (id: string) => { setPid(id); const c = prod(id)?.cost; setPrice(c ? String(+toShown(c).toFixed(2)) : '') }
   const move = () => { const err = moveStock(from, to, [{ productId: pid, qty: Number(qty), ...(buy ? { cost } : {}) }]); if (err) return toast(t(err))
     toast(t(receive ? 'Received at {0}: {1}' : 'Moved to {0}: {1}', t(wh(to).name), t(p!.name) + ' × ' + qty)); setPid(''); setQty('') }
@@ -91,7 +92,7 @@ export function Transfers() {
     <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
     {buy && p && <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><span className="small muted">{t('{0} each', cur())}</span></label>}
     <button className="btn primary" onClick={move} disabled={!ready}>{receive ? <PackagePlus size={15} /> : <ArrowLeftRight size={15} />}{t(receive ? 'Receive the goods' : 'Move the goods')}</button>
-    {buy && p && Number(qty) > 0 && <span className="small muted num">{!(cost >= 0) ? t('Enter the price as a number') : cost > 0 ? t('Goes to expenses: {0}', money(cost * Number(qty), 2)) : t('No price, so no expense is written')}</span>}
+    {buy && p && Number(qty) > 0 && <span className="small muted num">{!(cost >= 0) ? t('Enter the price as a number') : cost > 0 ? t('Goes to expenses: {0}', money(cost * Number(qty), 2)) + (nextCost !== p.cost ? '. ' + t('Average cost: {0} → {1}', money(p.cost, 2), money(nextCost, 2)) : '') : t('No price, so no expense is written')}</span>}
     <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>
     <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[
       { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },

@@ -62,7 +62,7 @@ export interface Customer { id: string; name: string; email: string; phone: stri
   /** This card was merged into another one and is no longer shown. */
   mergedInto?: string }
 export interface Delivery { name: string; phone: string; address: string }
-export interface OrderItem { productId: string; qty: number; price: number }
+export interface OrderItem { productId: string; qty: number; price: number; /** What a unit cost when the order shipped, kept once a purchase changes the cost on the card. */ cost?: number }
 export interface OrderEvent { at: number; text: string; by?: string }
 export interface Order {
   id: string; num: number; createdAt: number; customerId: string; channel: ChannelId; status: OrderStatus; pay: PayStatus
@@ -352,7 +352,7 @@ export interface Profit { revenue: number; goods: number; fee: number; delivery:
 export function orderProfit(o: Order): Profit {
   const f = FEES[o.channel]
   const pcs = o.items.reduce((s, i) => s + i.qty, 0)
-  const goods = o.items.reduce((s, i) => s + i.qty * product(i.productId).cost, 0)
+  const goods = o.items.reduce((s, i) => s + i.qty * (i.cost ?? product(i.productId).cost), 0)
   const fee = o.total * f.pct + f.fixed
   const delivery = 4.6 + 0.9 * (pcs - 1)          // what the carrier charges the seller
   const ads = o.total * f.ads

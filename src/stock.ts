@@ -112,6 +112,13 @@ export function receiveStock(products: Product[], extra: Extra, to: string, line
 export const purchaseTxns = (products: Product[], num: number, lines: Line[]): Omit<Txn, 'id' | 'at'>[] => lines.flatMap(l => { const p = products.find(x => x.id === l.productId), cost = l.cost ?? p?.cost ?? 0
   return p && cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: +(cost * l.qty).toFixed(6), method: 'Bank transfer', ref: `Purchase № ${num}: ${p.name} × ${l.qty}` }] : [] })
 
+/** The average cost of a unit after a purchase: what is in stock at the old cost plus what came at the new one. A purchase without a price does not change it; with nothing in stock or no cost on the card the new price is the cost. */
+export const averageCost = (p: Pick<Product, 'stock' | 'cost'>, qty: number, price: number) =>
+  !(price > 0) || !(qty > 0) ? p.cost : p.stock <= 0 || p.cost <= 0 ? price : +((p.stock * p.cost + qty * price) / (p.stock + qty)).toFixed(6)
+/** Orders that already left keep the cost they were sold at, so a new purchase does not change their profit. */
+export const keepCost = (orders: Order[], p: Pick<Product, 'id' | 'cost'>): Order[] => orders.map(o => notShipped(o) || !o.items.some(i => i.productId === p.id && i.cost === undefined) ? o
+  : { ...o, items: o.items.map(i => i.productId === p.id && i.cost === undefined ? { ...i, cost: p.cost } : i) })
+
 export interface CountLine { productId: string; was: number; counted: number }
 /** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */
 export function applyCount(products: Product[], extra: Extra, wh: string, lines: CountLine[]): Extra {
