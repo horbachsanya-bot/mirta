@@ -401,6 +401,11 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(typeof k.addCode(codes, { code: 'a10', pct: 5 }, 1000) === 'string' && typeof k.addCode(codes, { code: 'ab', pct: 5 }, 1000) === 'string' && typeof k.addCode(codes, { code: 'NEW', pct: 95 }, 1000) === 'string'
       && typeof k.addCode(codes, { code: 'NEW', pct: 5, to: 900 }, 1000) === 'string' && (k.addCode(codes, { code: 'new5', pct: 5 }, 1000) as { code: string }[])[0].code === 'NEW5', 'a new promo code needs a sane name, discount and last day, and no twin')
     ok(k.CODES.some((c: never) => !k.codeOver(c)) && k.CODES.some((c: never) => k.codeOver(c)), 'the demo has a working promo code and an ended one')
+    const lim = [{ code: 'FULL', pct: 5, used: 2, limit: 2 }, { code: 'ROOM', pct: 5, used: 1, limit: 2, min: 30 }]
+    ok(typeof k.readCode(lim, 'FULL', 1000) === 'string' && typeof k.readCode(lim, 'ROOM', 1000) !== 'string', 'a promo code is refused once its limit of uses is reached')
+    ok(!k.codeFits(lim[1], 29.99) && k.codeFits(lim[1], 30) && k.codeFits(lim[0], 0), 'a promo code with a least total works from that total of goods')
+    ok(typeof k.addCode(lim, { code: 'NEW', pct: 5, limit: 0 }, 1000) === 'string' && typeof k.addCode(lim, { code: 'NEW', pct: 5, limit: 1.5 }, 1000) === 'string' && typeof k.addCode(lim, { code: 'NEW', pct: 5, min: -1 }, 1000) === 'string'
+      && (k.addCode(lim, { code: 'NEW', pct: 5, limit: 3, min: 0 }, 1000) as { limit?: number; min?: number }[])[0].limit === 3, 'a new promo code needs a sane limit and least total')
   }
   const texts = [...w.TASKS.map((x: { title: string }) => x.title), ...w.SEQUENCES.flatMap((x: { name: string; goal: string; steps: [number, string][] }) => [x.name, x.goal, ...x.steps.map(y => y[1])]), ...w.CONTRACTS.map((x: { title: string }) => x.title), ...w.SERVICES.flatMap((x: { name: string; note: string; unit: string }) => [x.name, x.note, x.unit]), 'Tasks', 'Companies', 'Message sequences', 'Proposals', 'Contracts', 'Invoices', 'Forecast', 'Activity']
   ok(Object.values(d.LOST_REASONS).every(r => !/[a-z]{3}/.test(L.t('Lost: ' + r))), 'a lost reason is translated whole: ' + Object.values(d.LOST_REASONS).map(r => L.t('Lost: ' + r)).join('; '))

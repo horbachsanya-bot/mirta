@@ -93,26 +93,32 @@ export const PROMOS: Promo[] = [
 ]
 
 // Promo codes: a percent off a whole order, typed by the manager in the new order form. Demo only: no shop or marketplace knows them.
-export interface PromoCode { code: string; pct: number; /** end of the last day; none: no end */ to?: number; used: number }
+export interface PromoCode { code: string; pct: number; /** end of the last day; none: no end */ to?: number; used: number; /** most orders it may be used in */ limit?: number; /** least goods total, dollars */ min?: number }
 export const codeOver = (c: PromoCode, now = NOW) => c.to !== undefined && now > c.to
+export const codeSpent = (c: PromoCode) => c.limit !== undefined && c.used >= c.limit
+/** The goods of the order reach the least total of the code. */
+export const codeFits = (c: PromoCode, sub: number) => !c.min || sub >= c.min
 /** The code for what was typed, or the reason as text. */
 export function readCode(codes: PromoCode[], text: string, now = NOW): PromoCode | string {
   const c = codes.find(x => x.code === text.trim().toUpperCase())
-  return !c ? 'There is no such promo code' : codeOver(c, now) ? 'This promo code is over' : c
+  return !c ? 'There is no such promo code' : codeOver(c, now) ? 'This promo code is over' : codeSpent(c) ? 'This promo code has been used up' : c
 }
 /** Money off an order: the percent of the goods, to the cent. */
 export const codeOff = (sub: number, pct: number) => Math.round(sub * pct) / 100
 /** Returns the new list, or the reason as text. */
-export function addCode(codes: PromoCode[], x: { code: string; pct: number; to?: number }, now = NOW): PromoCode[] | string {
+export function addCode(codes: PromoCode[], x: { code: string; pct: number; to?: number; limit?: number; min?: number }, now = NOW): PromoCode[] | string {
   const code = x.code.trim().toUpperCase()
   if (!/^[A-Z0-9]{3,20}$/.test(code)) return 'A code is 3 to 20 Latin letters and digits'
   if (!Number.isInteger(x.pct) || x.pct < 1 || x.pct > 90) return 'The discount is a whole number from 1 to 90'
   if (x.to !== undefined && x.to < now) return 'These days have already passed'
+  if (x.limit !== undefined && (!Number.isInteger(x.limit) || x.limit < 1)) return 'The limit is a whole number from 1'
+  if (x.min !== undefined && !(x.min >= 0)) return 'The least total cannot be below zero'
   if (codes.some(c => c.code === code)) return 'There is already such a code'
-  return [{ code, pct: x.pct, to: x.to, used: 0 }, ...codes]
+  return [{ code, pct: x.pct, to: x.to, used: 0, limit: x.limit, min: x.min || undefined }, ...codes]
 }
 export const CODES: PromoCode[] = [
-  { code: 'WELCOME10', pct: 10, used: 34 },
-  { code: 'XMAS15', pct: 15, to: day0(NOW + 6 * DAY) + DAY - 1, used: 12 },
+  { code: 'WELCOME10', pct: 10, used: 34, min: 20 },
+  { code: 'XMAS15', pct: 15, to: day0(NOW + 6 * DAY) + DAY - 1, used: 12, limit: 100 },
+  { code: 'BLOG5', pct: 5, used: 20, limit: 20 },
   { code: 'AUTUMN20', pct: 20, to: day0(NOW - 25 * DAY) + DAY - 1, used: 57 },
 ]

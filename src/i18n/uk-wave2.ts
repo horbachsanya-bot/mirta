@@ -404,6 +404,17 @@ export const W: Record<string, string> = {
   // the Create menu in the top bar
   'Create': 'Створити',
   // promo codes
+  'This promo code has been used up': 'Цей промокод уже використано повністю',
+  'The limit is a whole number from 1': 'Ліміт — ціле число від 1',
+  'The least total cannot be below zero': 'Мінімальна сума не може бути меншою за нуль',
+  'Works for goods from {0}': 'Діє для товарів на суму від {0}',
+  'How many orders may use the code, empty: no limit': 'У скількох замовленнях можна використати код; порожньо — без ліміту',
+  'Least goods total for the code, empty: any order': 'Мінімальна сума товарів для коду; порожньо — будь-яке замовлення',
+  'Limit of uses': 'Ліміт використань',
+  'Goods from, {0}': 'Товарів від, {0}',
+  'Goods from': 'Товарів від',
+  'Any order': 'Будь-яке замовлення',
+  'Used up': 'Вичерпано',
   'Promo codes': 'Промокоди',
   'Delete': 'Видалити',
   'Promo code': 'Промокод',

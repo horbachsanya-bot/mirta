@@ -1,10 +1,10 @@
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, Percent } from 'lucide-react'
-import { t, tn } from '../i18n'
+import { t, tn, cur, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, Badge, Seg } from '../ui'
-import { WAREHOUSES, MAIN, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
+import { WAREHOUSES, MAIN, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const wh = (id: string) => WAREHOUSES.find(w => w.id === id)!
@@ -111,21 +111,24 @@ const PromoSwitch = ({ view, set }: { view: PromoView; set: (v: PromoView) => vo
 
 function PromoCodes({ view, set }: { view: PromoView; set: (v: PromoView) => void }) {
   const { codes, addCode, removeCode, toast } = useStore()
-  const [code, setCode] = useState(''), [pct, setPct] = useState(''), [to, setTo] = useState('')
-  const save = () => { const err = addCode({ code, pct: Number(pct), to: to ? dayStart(to) + DAY - 1 : undefined }); if (err) return toast(t(err))
-    toast(t('Promo code saved: {0}, −{1}%', code.trim().toUpperCase(), pct)); setCode(''); setPct(''); setTo('') }
+  const [code, setCode] = useState(''), [pct, setPct] = useState(''), [to, setTo] = useState(''), [limit, setLimit] = useState(''), [min, setMin] = useState('')
+  const save = () => { const err = addCode({ code, pct: Number(pct), to: to ? dayStart(to) + DAY - 1 : undefined, limit: limit ? Number(limit) : undefined, min: min ? fromShown(Number(min)) : undefined }); if (err) return toast(t(err))
+    toast(t('Promo code saved: {0}, −{1}%', code.trim().toUpperCase(), pct)); setCode(''); setPct(''); setTo(''); setLimit(''); setMin('') }
   return <Page><div className="toolbar"><PromoSwitch view={view} set={set} />
     <label className="field" style={{ width: 230 }}><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder={t('Code, for example SPRING10')} aria-label={t('Code')} autoComplete="off" /></label>
     <label className="field" style={{ width: 120 }}><input type="number" min={1} max={90} value={pct} onChange={e => setPct(e.target.value)} placeholder={t('Discount, %')} aria-label={t('Discount, %')} /></label>
     <label className="field" style={{ width: 150 }} title={t('Last day, empty: no end')}><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label={t('Last day, empty: no end')} /></label>
+    <label className="field" style={{ width: 180 }} title={t('How many orders may use the code, empty: no limit')}><input type="number" min={1} value={limit} onChange={e => setLimit(e.target.value)} placeholder={t('Limit of uses')} aria-label={t('Limit of uses')} /></label>
+    <label className="field" style={{ width: 170 }} title={t('Least goods total for the code, empty: any order')}><input type="number" min={0} value={min} onChange={e => setMin(e.target.value)} placeholder={t('Goods from, {0}', cur())} aria-label={t('Goods from, {0}', cur())} /></label>
     <button className="btn primary" onClick={save} disabled={!code.trim() || !pct}><Percent size={15} />{t('Save the code')}</button>
     <span className="grow" /><Demo>Demo: the manager types the code in a new order made by hand. Shops and marketplaces do not know these codes.</Demo></div>
     <Body><Rows<PromoCode> rows={codes} id={x => x.code} none="No promo codes yet" cols={[
       { h: 'Code', c: x => <b className="num" style={{ fontWeight: 550 }}>{x.code}</b>, s: x => x.code },
       { h: 'Discount', right: true, c: x => <b className="num" style={{ fontWeight: 550 }}>−{x.pct}%</b>, s: x => x.pct },
       { h: 'Last day', lab: true, c: x => <span className="muted num">{x.to ? dayLabel(x.to) : t('No end')}</span>, s: x => x.to ?? Infinity },
-      { h: 'Used', right: true, lab: true, c: x => <span className="num">{x.used} {tn(x.used, 'order', 'orders')}</span>, s: x => x.used },
-      { h: 'State', c: x => codeOver(x) ? <Badge tone="gray">{t('Over')}</Badge> : <Badge tone="green">{t('Works')}</Badge>, s: x => codeOver(x) ? 1 : 0 },
+      { h: 'Used', right: true, lab: true, c: x => <span className="num">{x.limit ? t('{0} of {1}', x.used, x.limit) : <>{x.used} {tn(x.used, 'order', 'orders')}</>}</span>, s: x => x.used },
+      { h: 'Goods from', right: true, lab: true, c: x => <span className="muted num">{x.min ? money(x.min) : t('Any order')}</span>, s: x => x.min ?? 0 },
+      { h: 'State', c: x => codeOver(x) ? <Badge tone="gray">{t('Over')}</Badge> : codeSpent(x) ? <Badge tone="gray">{t('Used up')}</Badge> : <Badge tone="green">{t('Works')}</Badge>, s: x => codeOver(x) ? 2 : codeSpent(x) ? 1 : 0 },
       { h: '', right: true, c: x => <button className="btn sm" onClick={() => { removeCode(x.code); toast(t('Promo code {0} is deleted', x.code)) }}>{t('Delete')}</button> },
     ]} /></Body></Page>
 }

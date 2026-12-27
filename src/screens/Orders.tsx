@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { priceNow, readCode, codeOff, type PromoCode } from '../stock'
+import { priceNow, readCode, codeOff, codeFits, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
@@ -175,13 +175,13 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const sub = items.reduce((s, i) => s + i.qty * i.price, 0)
   // a promo code takes its percent off the goods, on top of promo prices
   const [codeText, setCodeText] = useState(''), [code, setCode] = useState<PromoCode | null>(null), [codeErr, setCodeErr] = useState('')
-  const off = code ? codeOff(sub, code.pct) : 0, total = Math.round((sub - off) * 100) / 100
+  const live = code && codeFits(code, sub) ? code : null, off = live ? codeOff(sub, live.pct) : 0, total = Math.round((sub - off) * 100) / 100
   const applyCode = () => { const r = readCode(codes, codeText); if (typeof r === 'string') { setCode(null); setCodeErr(r) } else { setCode(r); setCodeErr(''); setCodeText('') } }
   const setItem = (n: number, patch: Partial<OrderItem>) => setItems(l => l.map((it, i) => i === n ? { ...it, ...patch } : it))
   const save = () => {
-    const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: 'new', pay, items, shipping: 0, discount: off, total, promoCode: code?.code,
-      carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(code ? [{ at: NOW, text: `Promo code ${code.code} applied, −${code.pct}%`, by: ME.name }] : [])] }
-    if (code) spendCode(code.code)
+    const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: 'new', pay, items, shipping: 0, discount: off, total, promoCode: live?.code,
+      carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : [])] }
+    if (live) spendCode(live.code)
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
     addOrder(o, preset?.chatId); onClose()
     if (preset?.chatId) {
@@ -219,7 +219,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
         </div>
       </div>
       <div className="sec row" style={{ flexWrap: 'wrap' }} data-testid="order-code">
-        {code ? <><Badge tone="green" dot={false}>{code.code}, −{code.pct}%</Badge><span className="small muted num">−{money(off, 2)}</span><button className="btn sm ghost" onClick={() => setCode(null)}>{t('Remove')}</button></>
+        {code ? <><Badge tone={live ? 'green' : 'gray'} dot={false}>{code.code}, −{code.pct}%</Badge>{live ? <span className="small muted num">−{money(off, 2)}</span> : <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Works for goods from {0}', money(code.min ?? 0))}</span>}<button className="btn sm ghost" onClick={() => setCode(null)}>{t('Remove')}</button></>
           : <><label className="field" style={{ width: 170 }}><input value={codeText} onChange={e => { setCodeText(e.target.value); setCodeErr('') }} onKeyDown={e => { if (e.key === 'Enter' && codeText.trim()) applyCode() }} placeholder={t('Promo code')} aria-label={t('Promo code')} autoComplete="off" /></label><button className="btn" disabled={!codeText.trim()} onClick={applyCode}>{t('Apply')}</button></>}
         {codeErr && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(codeErr)}</span>}</div>
       <div className="sec row" style={{ flexWrap: 'wrap' }}><span className="muted">{t('Total')}</span>{off > 0 && <s className="faint small num" style={{ whiteSpace: 'nowrap' }}>{money(sub, 2)}</s>}<b className="num" style={{ fontSize: 18, whiteSpace: 'nowrap' }}>{money(total, 2)}</b><span className="grow" /><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" onClick={save}>{t('Create order')}</button></div>
