@@ -148,7 +148,8 @@ export default function App() {
     // the user's own rules look at an order after every change; a status they ask for is set here
     let map = extra   // several orders may move in one go
     const stock = (o: Order, to: OrderStatus) => { const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
-    const custom = (next: Order) => { const st = runCustom(next); if (st && stock(next, st)) setOrders(os => os.map(x => x.id === next.id ? { ...withStatus(x, st), events: [...x.events, { at: NOW, text: `Automation: status changed to ${STATUSES[st].label}` }] } : x)) }
+    const custom = (next: Order) => { const st = runCustom(next); if (!st) return; const moved = stock(next, st)
+      setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => { const id = 'x' + ++booked; setTxns(l => [{ ...t, id, at: NOW }, ...l]) }
     const store: Store = {
@@ -218,8 +219,9 @@ export default function App() {
           setCustEdits(e => ({ ...e, [c.id]: { ...e[c.id], note: [e[c.id]?.note, t('Returned order #{0}, {1}', o.num, dayLabel(NOW))].filter(Boolean).join('\n') } })); auto[o.id] = 'Automation: note added to the buyer card' }
       }
       ids = ids.filter(id => !short.some(o => o.id === id))
-      setOrders(os => os.map(o => ids.includes(o.id) ? { ...withStatus(o, s), events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }, ...(auto[o.id] ? [{ at: NOW, text: auto[o.id] }] : [])] } : o))
-      orders.filter(o => ids.includes(o.id)).forEach(o => custom(withStatus(o, s)))
+      const moved = (o: Order): Order => ({ ...withStatus(o, s), ...(s === 'cancelled' && o.status !== s && !auto[o.id] && !o.received ? { held: o.status } : {}) })
+      setOrders(os => os.map(o => ids.includes(o.id) ? { ...moved(o), events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }, ...(auto[o.id] ? [{ at: NOW, text: auto[o.id] }] : [])] } : o))
+      orders.filter(o => ids.includes(o.id)).forEach(o => custom(moved(o)))
       setToast(short.length ? t('Not enough goods in the warehouse: {0}', short.map(o => '#' + o.num).join(', ')) : ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(STATUSES[s].label)) : t('Moved to {0}', t(STATUSES[s].label)))
     },
     addOrder: (o: Order, chatId) => {
@@ -374,7 +376,7 @@ export default function App() {
         </div>
         {canCreate && route !== 'c-chats' && route !== 'c-settings' && <button className="fab" onClick={create} aria-label={createLabel}><Plus size={24} /></button>}
 
-        {open && <OrderDrawer order={open} onClose={() => setOpenId(null)} />}
+        {open && <OrderDrawer key={open.id} order={open} onClose={() => setOpenId(null)} />}
         {creating && <NewOrder customerId={creating.customerId} preset={creating.preset} onClose={() => setCreating(null)} />}
         {visit && <VisitDrawer visit={visit} />}
         {clinic.booking && <BookVisit />}

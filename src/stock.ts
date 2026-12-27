@@ -37,7 +37,7 @@ export const notShipped = (o: Pick<Order, 'status'>) => o.status === 'new' || o.
 /** Products of the order the warehouse does not hold enough of. */
 export const shortAt = (items: Pick<OrderItem, 'productId' | 'qty'>[], wh: string, products: Product[], extra: Extra) =>
   products.filter(p => { const need = items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, 0); return need > 0 && need > qtyAt(p, wh, extra) })
-type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse' | 'received'>
+type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse' | 'received' | 'held'>
 const imported = (o: Pick<Order, 'id'>) => o.id.startsWith('imp')   // orders from another system touch no stock (src/importer.ts)
 /** Goods an order that has not shipped yet lacks in its warehouse. */
 export const lacking = (o: StockOrder, products: Product[], extra: Extra) => notShipped(o) && !imported(o) ? shortAt(o.items, o.warehouse ?? MAIN, products, extra) : []
@@ -50,15 +50,23 @@ export function goodUnits(items: Pick<OrderItem, 'productId' | 'qty'>[], typed: 
   return items.map((it, i) => ({ productId: it.productId, qty: n[i] })).filter(l => l.qty > 0)
 }
 /** The order in another status: goods taken back count only while it stays returned. */
-export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, received: status === o.status ? o.received : undefined })
+export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, ...(status === o.status ? {} : { received: undefined, held: undefined }) })
 /** What an order holds: units in reserve until it ships, units gone after it (a return does not bring them back by itself: the button in the order does, see `received`), nothing when cancelled. */
 const holds = (s: OrderStatus) => notShipped({ status: s }) ? 'reserve' : s === 'cancelled' ? 'none' : 'gone'
-/** Moves stock and reserve when an order goes to a new status: the new map, or the reason it cannot ship. Works both ways, so a status set by mistake can be set back. Changes the products in place (demo data).
- *  shortcut: goes by the old status; an order cancelled while the rule "goods returned to stock" is off keeps its reserve, and reopening it reserves twice. Keep the hold on the order when that matters. */
+/** Units off one warehouse: the new map, or null when it does not hold them all. Changes `product.stock` in place (demo data). */
+function takeOff(products: Product[], extra: Extra, wh: string, lines: Line[]): Extra | null {
+  if (lines.some(l => !products.some(p => p.id === l.productId)) || shortAt(lines, wh, products, extra).length) return null
+  const next = { ...extra }
+  for (const l of lines) { products.find(p => p.id === l.productId)!.stock -= l.qty
+    if (wh !== MAIN) next[l.productId] = { ...next[l.productId], [wh]: (next[l.productId]?.[wh] ?? 0) - l.qty } }
+  return next
+}
+/** Moves stock and reserve when an order goes to a new status: the new map, or the reason it cannot ship. Works both ways, so a status set by mistake can be set back. Changes the products in place (demo data). */
 export function stockFor(o: StockOrder, to: OrderStatus, products: Product[], extra: Extra): Extra | string {
-  // shortcut: an order sent again takes all its units, also when only a part came back; so "returned" set by mistake and set back after a part was received loses the rest twice
-  const was = o.received ? 'none' : holds(o.status), now = holds(to)
+  const was = o.received ? 'none' : holds(o.held ?? o.status), now = holds(to)
   if (o.status === to || was === now || imported(o)) return extra
+  // the return was a mistake: only what was taken back goes off the stock again. To any other status the order is sent anew, with all its units
+  if (o.received && to === 'delivered') return takeOff(products, extra, o.received.wh, o.received.lines) ?? 'Not enough goods in the warehouse'
   if (now === 'gone' && shortAt(o.items, o.warehouse ?? MAIN, products, extra).length) return 'Not enough goods in the warehouse'
   const wh = whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN, next = { ...extra }
   for (const l of o.items) { const p = products.find(x => x.id === l.productId); if (!p) continue
@@ -138,11 +146,8 @@ export interface Transfer { id: string; num: number; at: number; from: string; t
 export const lastPurchase = (transfers: Transfer[]) => { const x = transfers.find(y => !y.undone); return x?.from === 'purchase' ? x : undefined }
 /** Takes a purchase back: units off the warehouse and the cost on the card as it was. The new map, or the reason as text. Changes the products in place (demo data). */
 export function undoPurchase(products: Product[], extra: Extra, x: Pick<Transfer, 'to' | 'lines'>): Extra | string {
-  const of = (l: Line) => products.find(p => p.id === l.productId)
-  if (x.lines.some(l => { const p = of(l); return !p || qtyAt(p, x.to, extra) < l.qty })) return 'Some of these goods have already left the warehouse'
-  const next = { ...extra }
-  for (const l of x.lines) { const p = of(l)!; p.stock -= l.qty; if (l.was !== undefined) p.cost = l.was
-    if (x.to !== MAIN) next[p.id] = { ...next[p.id], [x.to]: (next[p.id]?.[x.to] ?? 0) - l.qty } }
+  const next = takeOff(products, extra, x.to, x.lines); if (!next) return 'Some of these goods have already left the warehouse'
+  for (const l of x.lines) if (l.was !== undefined) products.find(p => p.id === l.productId)!.cost = l.was
   return next
 }
 export interface StockCount { id: string; num: number; at: number; wh: string; lines: CountLine[]; by: string }

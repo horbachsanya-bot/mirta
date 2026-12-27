@@ -71,7 +71,9 @@ export interface Order {
   /** The warehouse it ships from (ids in src/stock.ts); the main one when missing. */
   warehouse?: string
   /** Goods of a returned order taken back: the warehouse and how many good units (0: all damaged); cleared when the status changes. */
-  received?: { wh: string; units: number }
+  received?: { wh: string; units: number; lines: { productId: string; qty: number }[] }
+  /** A cancelled order whose goods were not put back (that rule is off): the status whose stock it still holds. */
+  held?: OrderStatus
   /** The promo code that gave `discount`, when there was one. */
   promoCode?: string
   /** The pay link sent to the buyer: when it went out, was opened and was paid. */
@@ -353,6 +355,7 @@ export function orderProfit(o: Order): Profit {
   const f = FEES[o.channel]
   const pcs = o.items.reduce((s, i) => s + i.qty, 0)
   const goods = o.items.reduce((s, i) => s + i.qty * (i.cost ?? product(i.productId).cost), 0)
+    - (o.received?.lines ?? []).reduce((s, l) => s + l.qty * (o.items.find(i => i.productId === l.productId)?.cost ?? product(l.productId).cost), 0)   // units that came back are not spent
   const fee = o.total * f.pct + f.fixed
   const delivery = 4.6 + 0.9 * (pcs - 1)          // what the carrier charges the seller
   const ads = o.total * f.ads

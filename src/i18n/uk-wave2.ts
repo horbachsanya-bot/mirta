@@ -434,6 +434,7 @@ export const W: Record<string, string> = {
   'Some orders are still to ship from this warehouse. Pick another one for them first.': 'З цього складу ще мають відправити замовлення. Спершу виберіть для них інший.',
   'Take the goods back into stock': 'Повернути товар на склад', 'Take the goods back': 'Прийняти товар назад',
   'Goods taken back': 'Товар повернено на', 'Goods taken back: {0}, {1} of {2}': 'Товар повернено на склад: {0}, {1} з {2}',
+  'Automation: status not changed, the warehouse lacks goods': 'Автоматизація: статус не змінено, на складі не вистачає товару',
   'Return closed: no good units': 'Повернення закрито: цілих одиниць немає', 'no good units': 'цілих одиниць немає', 'Close without goods': 'Закрити без товару',
   'Leave only the good units: damaged ones do not go into stock.': 'Залиште лише цілі одиниці: пошкоджені на склад не потраплять.',
   'Enter a whole number, not more than was in the order.': 'Вкажіть ціле число, не більше ніж було в замовленні.',

@@ -99,7 +99,7 @@ export default function Orders() {
 
 export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const { setStatus, payOrder, patchOrder, moveStock, toast, go, openChat, chats, orders, extra } = useStore()
-  const [shipping, setShipping] = useState(false), [back, setBack] = useState(whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN), [good, setGood] = useState(() => o.items.map(i => String(i.qty)))
+  const [shipping, setShipping] = useState(false), [toWh, setBack] = useState(''), back = toWh || (whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN), [good, setGood] = useState(() => o.items.map(i => String(i.qty)))
   const c = customer(o.customerId), m = member(o.managerId)
   const markPaid = () => payOrder(o.id, false)   // the built-in automation: a paid new order is confirmed without a click
   const sub = o.items.reduce((s, i) => s + i.qty * i.price, 0)
@@ -108,7 +108,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
   const units = o.items.reduce((s, i) => s + i.qty, 0), goodLines = goodUnits(o.items, good)
   const takeBack = () => { if (!goodLines) return
     const n = goodLines.reduce((s, l) => s + l.qty, 0), err = n ? moveStock('return', back, goodLines) : null; if (err) return toast(t(err))
-    patchOrder(o.id, { received: { wh: back, units: n } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
+    patchOrder(o.id, { received: { wh: back, units: n, lines: goodLines } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
     toast(n ? t('Goods taken back: {0}, {1} of {2}', t(whOf(back).name), n, units) : t('Return closed: no good units')) }
   const from = o.warehouse ?? MAIN, short = lacking(o, PRODUCTS, extra)
   return (
