@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
-import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, BarChart3, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Building2, Send, FileText, FileSignature, Receipt, CreditCard, ConciergeBell, TrendingUp, Boxes, Warehouse, ClipboardCheck, ArrowLeftRight, Percent, Truck, Activity as Pulse } from 'lucide-react'
+import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
+import { SHOP_NAV, type NavItem } from './nav'
 import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
@@ -24,33 +25,6 @@ import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
-type NavItem = { id: Route; label: string; icon: typeof LayoutGrid; group?: string }
-const SHOP_NAV: NavItem[] = [
-  { id: 'home', label: 'Today', icon: LayoutGrid },
-  { id: 'chats', label: 'Chats', icon: MessageCircle },
-  { id: 'tasks', label: 'Tasks', icon: ListChecks },
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  { id: 'orders', label: 'Orders', icon: ShoppingBag, group: 'Sales' },
-  { id: 'pipeline', label: 'Pipeline', icon: Kanban },
-  { id: 'companies', label: 'Companies', icon: Building2 },
-  { id: 'customers', label: 'Customers', icon: Users },
-  { id: 'sequences', label: 'Message sequences', icon: Send },
-  { id: 'products', label: 'Products', icon: Package, group: 'Catalog' },
-  { id: 'stock', label: 'Stock levels', icon: Boxes },
-  { id: 'warehouses', label: 'Warehouses', icon: Warehouse },
-  { id: 'stocktake', label: 'Stock-taking', icon: ClipboardCheck },
-  { id: 'transfers', label: 'Transfers', icon: ArrowLeftRight },
-  { id: 'promos', label: 'Promotions', icon: Percent },
-  { id: 'proposals', label: 'Proposals', icon: FileText, group: 'Documents' },
-  { id: 'contracts', label: 'Contracts', icon: FileSignature },
-  { id: 'invoices', label: 'Invoices', icon: Receipt },
-  { id: 'payments', label: 'Payments', icon: CreditCard },
-  { id: 'services', label: 'Services', icon: ConciergeBell },
-  { id: 'forecast', label: 'Forecast', icon: TrendingUp, group: 'Insights' },
-  { id: 'finance', label: 'Money', icon: Wallet },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'activity', label: 'Activity', icon: Pulse },
-]
 const CLINIC_NAV: NavItem[] = [
   { id: 'c-home', label: 'Today', icon: LayoutGrid },
   { id: 'c-calendar', label: 'Calendar', icon: CalendarDays },

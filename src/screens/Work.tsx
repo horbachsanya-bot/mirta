@@ -58,11 +58,11 @@ export function Tasks() {
   </Page>
 }
 
-const CAL = { task: ['Task', 'violet'], follow: ['Write again', 'amber'], delivery: ['Delivery', 'teal'] } as const
+const CAL = { task: ['Task', 'violet'], follow: ['Write again', 'amber'], delivery: ['Delivery', 'teal'], supply: ['From a supplier', 'blue'] } as const
 export function Calendar() {
-  const { tasks, chats, orders, openOrder, openChat } = useStore(), [off, setOff] = useState(0)
+  const { tasks, chats, orders, incoming, go, openOrder, openChat } = useStore(), [off, setOff] = useState(0)
   const mon = new Date(NOW); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7 + off * 7)
-  const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(mon); d.setDate(d.getDate() + i); return d }), items = calendarItems(tasks, chats, orders)
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = new Date(mon); d.setDate(d.getDate() + i); return d }), items = calendarItems(tasks, chats, orders, NOW, incoming)
   return <Page>
     <div className="toolbar"><button className="btn icon" onClick={() => setOff(off - 1)} aria-label={t('Previous week')}><ChevronLeft size={16} /></button>
       <button className="btn" onClick={() => setOff(0)} disabled={!off}>{t('This week')}</button>
@@ -71,8 +71,8 @@ export function Calendar() {
       {Object.values(CAL).map(([l, tone]) => <Badge key={l} tone={tone}>{t(l)}</Badge>)}</div>
     <Body><div className="cal-week" data-testid="cal-week">{days.map(d => { const list = items.filter(x => new Date(x.at).toDateString() === d.toDateString()), today = d.toDateString() === new Date(NOW).toDateString()
       return <div key={+d} className={'cal-day' + (today ? ' today' : '')}><div className="cal-head"><span className="muted">{d.toLocaleDateString(dateLocale(), { weekday: 'short' })}</span><b className="num">{d.getDate()}</b></div>
-        {list.length ? list.map((x, i) => <button key={i} className={'cal-item t-' + CAL[x.kind][1] + (x.done ? ' done' : '')} disabled={x.kind === 'task'} onClick={() => x.kind === 'delivery' ? openOrder(x.ref!) : openChat(x.ref!)}>
-          <span className="small num">{x.kind === 'delivery' ? t('Delivery') : clock(x.at)}{x.late && !x.done ? ', ' + t('late') : ''}</span><span>{x.kind === 'follow' ? t('Write to {0}', x.text) : t(x.text)}</span></button>)
+        {list.length ? list.map((x, i) => <button key={i} className={'cal-item t-' + CAL[x.kind][1] + (x.done ? ' done' : '')} disabled={x.kind === 'task'} onClick={() => x.kind === 'supply' ? go('transfers') : x.kind === 'delivery' ? openOrder(x.ref!) : openChat(x.ref!)}>
+          <span className="small num">{x.kind === 'delivery' || x.kind === 'supply' ? t(CAL[x.kind][0]) : clock(x.at)}{x.late && !x.done ? ', ' + t('late') : ''}</span><span>{x.kind === 'follow' ? t('Write to {0}', x.text) : x.kind === 'supply' ? t('Goods: {0} units', x.text) : t(x.text)}</span></button>)
           : <span className="small faint">{t('Nothing planned')}</span>}</div> })}</div></Body>
   </Page>
 }

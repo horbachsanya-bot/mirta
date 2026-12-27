@@ -341,6 +341,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const cal = w.calendarItems(w.TASKS, CHATS, d.ORDERS)
   ok(cal.length >= w.TASKS.length && cal.every((x: { at: number }, i: number) => !i || cal[i - 1].at <= x.at), 'the calendar holds every task, in order of time')
   ok(cal.filter((x: { kind: string }) => x.kind === 'delivery').length === d.ORDERS.filter((o: { customerId: string; status: string }) => o.status === 'shipped').length, 'every shipped order has its delivery day')
+  { const x = { id: 's1', at: NOW, to: 'main', by: '', lines: [{ productId: 'p1', qty: 2 }, { productId: 'p2', qty: 3 }] }, l = w.calendarItems([], [], [], NOW, [{ ...x, due: NOW - 1 }, x])
+    ok(l.length === 1 && l[0].kind === 'supply' && l[0].text === '5' && l[0].late, 'goods from a supplier stand in the calendar on their expected day') }
   const act = w.activity(d.ORDERS, CHATS, w.TASKS, [])
   ok(act.length > 0 && act.every((x: { at: number }, i: number) => !i || act[i - 1].at >= x.at), 'the activity feed is newest first')
   const nt = w.notifications(d.ORDERS, CHATS, w.TASKS, [{ at: NOW, what: 'Stock returned' }])

@@ -32,13 +32,14 @@ const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Dat
 export const taskBucket = (t: Task, now = NOW): TaskBucket => t.done ? 'done' : sameDay(t.due, now) ? 'today' : t.due < now ? 'overdue' : 'upcoming'
 
 // --- Calendar: everything that has a date
-export interface CalItem { at: number; kind: 'task' | 'follow' | 'delivery'; text: string; /** order id of a delivery, chat id of a reminder */ ref?: string; late?: boolean; done?: boolean }
-/** Tasks, reminders to write again in chats and expected deliveries of shipped orders. */
-export function calendarItems(tasks: Task[], chats: Chat[], orders: Order[], now = NOW): CalItem[] {
+export interface CalItem { at: number; kind: 'task' | 'follow' | 'delivery' | 'supply'; /** supply: the number of units */ text: string; /** order id of a delivery, chat id of a reminder */ ref?: string; late?: boolean; done?: boolean }
+/** Tasks, reminders to write again in chats and expected deliveries of shipped orders, goods expected from suppliers. */
+export function calendarItems(tasks: Task[], chats: Chat[], orders: Order[], now = NOW, incoming: Incoming[] = []): CalItem[] {
   return [
     ...tasks.map((t): CalItem => ({ at: t.due, kind: 'task', text: t.title, late: taskBucket(t, now) === 'overdue', done: !!t.done })),
     ...chats.filter(ch => ch.followUpAt !== undefined).map((ch): CalItem => ({ at: ch.followUpAt!, kind: 'follow', text: customer(ch.customerId).name, ref: ch.id, late: ch.followUpAt! < now })),
     ...orders.filter(o => o.status === 'shipped').map((o): CalItem => ({ at: o.eta ?? etaOf(o.carrier, o.createdAt + DAY), kind: 'delivery', text: '#' + o.num, ref: o.id })),
+    ...incoming.filter(x => x.due !== undefined).map((x): CalItem => ({ at: x.due!, kind: 'supply', text: String(x.lines.reduce((s, l) => s + l.qty, 0)), late: isOverdue(x, now) })),
   ].sort((a, b) => a.at - b.at)
 }
 

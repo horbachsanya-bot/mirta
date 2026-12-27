@@ -375,8 +375,8 @@ svg text { font-family: var(--font); }
 .kpi-cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .kpi-card { padding: 14px 16px; }
 .pill { font-size: 12px; font-weight: 550; padding: 2px 9px; border-radius: 999px; background: var(--raised); color: var(--text-2); white-space: nowrap; flex: none; }
-.bento .q-row { align-items: flex-start; }
-.bento .flow-legend { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.bento .q-row, .today .q-row { align-items: flex-start; }
+.bento .flow-legend, .today .flow-legend { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 @media (max-width: 1100px) { .bento { grid-template-columns: minmax(0, 1fr); } .bento-rail { order: -1; } .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .huge { font-size: 30px; } }
 
@@ -544,25 +544,16 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 .top.slim { padding-top: 8px; padding-bottom: 8px; }
 
 /* Today from widgets: the chooser, one column when a side is empty, managers' plans as a card */
-.bento.one { grid-template-columns: minmax(0, 1fr); }
 .bento-top { grid-column: 1 / -1; display: grid; justify-items: end; gap: 8px; margin-bottom: -4px; }
-.widget-set { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 12px 16px; justify-self: stretch; }
-.widget-set > .small { flex-basis: 100%; }
 .plans-grid .plan-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; width: auto; max-width: none; border: 0; padding: 0; margin: 0; }
 
 /* phone: a long switch (the five kinds on Analytics) scrolls sideways instead of pushing the page wider */
 @media (max-width: 860px) { .seg { max-width: 100%; overflow-x: auto; scrollbar-width: none; } .seg::-webkit-scrollbar { display: none; } .seg button { flex: none; white-space: nowrap; } }
 @media (max-width: 860px) { .flow button { padding: 0 3px; min-width: 4px; } }   /* 18 channels fit the bar on a phone */
 
-/* Today: chats as their own column between the main part and the action queue */
-.bento.three { grid-template-columns: minmax(0, 1fr) 290px 340px; }
-.bento.pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-.bento-chats { min-width: 0; padding-bottom: 6px; }
 .chat-mini { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 16px; text-align: left; border-top: 1px solid var(--line); }
 .chat-mini:hover { background: var(--raised); }
 .chat-mini b { font-weight: 550; }
-@media (max-width: 1100px) { .bento.three, .bento.pair { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 1700px) { .bento.three .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }   /* the main column is narrow next to two side columns */
 
 /* orders table: two lines in a cell, so every column fits without sideways scroll */
 .o-cell { display: grid; min-width: 0; line-height: 1.3; }
@@ -607,3 +598,19 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
   .app:not(.collapsed) .orders-t .thumb { display: none; }
 }
 @media (max-width: 1210px) { .app:not(.collapsed) .table { display: none; } .app:not(.collapsed) .mlist { display: block; } }
+
+/* Today as a board: widgets fill the grid without holes and swap places by the handle */
+.today { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); align-content: start; }
+.today .bento-top { margin: 0; }
+.widget-set { display: grid; gap: 12px; padding: 14px 16px; justify-self: stretch; }
+.widget-group { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 8px 12px; align-items: start; } .widget-group > b { font-weight: 550; }
+.widget-group > div { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.w-board { display: grid; grid-auto-rows: 4px; grid-auto-flow: row dense; column-gap: 14px; }
+.bd-cell { min-width: 0; } .bd-in { position: relative; container-type: inline-size; }
+.bd-grip { position: absolute; top: 0; left: 50%; margin-left: -22px; width: 44px; height: 16px; display: grid; place-items: center; z-index: 2; border-radius: 0 0 8px 8px; color: var(--text-3); opacity: .45; cursor: grab; touch-action: none; }
+.bd-grip:hover, .bd-grip:focus-visible, .drag .bd-grip { opacity: 1; background: var(--raised); }
+.w-board.dragging { user-select: none; } .bd-cell.drag { position: relative; z-index: 5; pointer-events: none; opacity: .85; } .bd-cell.drag .bd-grip { cursor: grabbing; }
+.bd-cell.over .bd-in { border-radius: var(--r-lg); outline: 2px solid var(--accent); outline-offset: 2px; }
+.today .hero-body { flex-wrap: wrap; }
+@container (max-width: 760px) { .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .widget-group { grid-template-columns: minmax(0, 1fr); } .bd-grip { height: 20px; width: 60px; margin-left: -30px; } }
