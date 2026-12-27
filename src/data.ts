@@ -71,7 +71,7 @@ export interface Order {
   /** The warehouse it ships from (ids in src/stock.ts); the main one when missing. */
   warehouse?: string
   /** Goods of a returned order taken back: the warehouse and how many good units (0: all damaged); cleared when the status changes. */
-  received?: { wh: string; units: number; lines: { productId: string; qty: number }[] }
+  received?: { at?: number; wh: string; units: number; lines: { productId: string; qty: number }[] }
   /** A cancelled order whose goods were not put back (that rule is off): the status whose stock it still holds. */
   held?: OrderStatus
   /** The promo code that gave `discount`, when there was one. */
@@ -102,7 +102,7 @@ export interface Chat { id: string; customerId: string; channel: ChannelId; unre
 /** `after` is how many messages the chat had when the note was written, so it stays in its place in the thread. */
 export interface Note { id: string; at: number; by: string; text: string; after: number }
 export interface Template { id: string; text: string; group?: string }
-export interface Txn { /** The transfer (src/stock.ts) this supplier payment is for: undoing the purchase takes the line away. */ transfer?: string; id: string; at: number; kind: 'income' | 'expense'; category: string; amount: number; method: string; ref: string }
+export interface Txn { /** The transfer (src/stock.ts) this supplier payment is for: undoing the purchase takes the line away. */ transfer?: string; id: string; at: number; /** a loss is goods spoiled, not money paid: it is listed but stays out of the totals */ kind: 'income' | 'expense' | 'loss'; category: string; amount: number; method: string; ref: string }
 
 // --- seeded random so the demo looks the same on every load
 let seed = 20261225
@@ -968,11 +968,13 @@ export function sortBy<T>(rows: T[], val: (r: T) => number | string, dir: 1 | -1
 }
 
 /** The money ledger: lines of one kind, period and category, newest first, with what came in and went out over them. `days` 0 is the whole history. */
-export function ledger(txns: Txn[], f: { kind?: 'all' | 'income' | 'expense'; days?: number; category?: string; match?: (x: Txn) => boolean }, now = NOW) {
+export function ledger(txns: Txn[], f: { kind?: 'all' | Txn['kind']; days?: number; category?: string; match?: (x: Txn) => boolean }, now = NOW) {
   const rows = txns.filter(x => (!f.kind || f.kind === 'all' || x.kind === f.kind) && (!f.days || now - x.at < f.days * DAY) && (!f.category || x.category === f.category) && (!f.match || f.match(x))).sort((a, b) => b.at - a.at)
   const sum = (k: Txn['kind']) => rows.filter(x => x.kind === k).reduce((n, x) => n + x.amount, 0)
-  return { rows, inc: sum('income'), exp: sum('expense') }
+  return { rows, inc: sum('income'), exp: sum('expense'), loss: sum('loss') }
 }
+/** Damaged units of returned orders at cost, a line per order. Read from the orders, so a return that is taken back takes its loss away. */
+export const lossTxns = (orders: Order[]): Txn[] => orders.filter(o => o.status === 'returned' && o.received).map((o): Txn => ({ id: 'loss' + o.id, at: o.received!.at ?? NOW, kind: 'loss', category: 'Damaged goods', amount: orderProfit(o).goods, method: 'Write-off', ref: '#' + o.num })).filter(x => x.amount > 0.005)
 export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Other income']
 
 /** A buyer card made by hand, or the reason as text. Ids are `i…`, like imported buyers, so the card shows in the list without orders. */

@@ -300,6 +300,8 @@ export const W: Record<string, string> = {
   'Late deliveries from suppliers': 'Запізнення постачальників', 'Goods from the supplier are late: {0} units': 'Товар від постачальника запізнюється, одиниць: {0}', 'Expected on': 'Очікувана дата приїзду',
   'Doctors today': 'Лікарі сьогодні', 'Sections': 'Розділи', 'Waiting for a reply: {0}': 'Чекають на відповідь: {0}', 'New: {0}, waiting for a time: {1}': 'Нових: {0}, чекають на час: {1}', 'Did not come and have no new time: {0}': 'Не прийшли й не мають нового запису: {0}',
   'Stopped: the warehouse lacks goods, the status is not changed. The rule tries again after the next change of the order.': 'Зупинено: на складі не вистачає товару, статус не змінено. Правило спробує ще раз після наступної зміни замовлення.',
+  'Damaged goods': 'Пошкоджений товар', 'Write-off': 'Списання', 'Losses': 'Збитки', 'Loss: {0}': 'Збиток: {0}', 'Loss on damaged goods: {0}. It goes to Money.': 'Збиток за пошкоджений товар: {0}. Він запишеться в «Гроші».',
+  'Losses on damaged goods: {0}. They are not in the difference: these goods were paid for when they were bought.': 'Збитки за пошкоджений товар: {0}. У різницю не входять: за цей товар уже заплачено під час закупівлі.',
   'Make wide: {0}': 'Зробити широким: {0}', 'Make narrow: {0}': 'Зробити вузьким: {0}', 'Make it wide': 'Зробити широким', 'Make it narrow': 'Зробити вузьким',
   'See all': 'Відкрити',   'Demo: nothing is sent': 'Демо: нічого не надсилається',
   'Drag onto another widget to swap them': 'Перетягніть на інший віджет, щоб поміняти їх місцями',

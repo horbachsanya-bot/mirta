@@ -109,9 +109,10 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
   const chat = chats.find(ch => ch.customerId === c.id)
   const mine = orders.filter(x => x.customerId === c.id)
   const units = o.items.reduce((s, i) => s + i.qty, 0), goodLines = goodUnits(o.items, good)
+  const loss = goodLines ? orderProfit({ ...o, received: { wh: back, units: 0, lines: goodLines } }).goods : 0, lost = o.received ? orderProfit(o).goods : 0   // damaged units at cost
   const takeBack = () => { if (!goodLines) return
     const n = goodLines.reduce((s, l) => s + l.qty, 0), err = n ? moveStock('return', back, goodLines) : null; if (err) return toast(t(err))
-    patchOrder(o.id, { received: { wh: back, units: n, lines: goodLines } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
+    patchOrder(o.id, { received: { at: NOW, wh: back, units: n, lines: goodLines } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
     toast(n ? t('Goods taken back: {0}, {1} of {2}', t(whOf(back).name), n, units) : t('Return closed: no good units')) }
   const from = o.warehouse ?? MAIN, short = lacking(o, PRODUCTS, extra)
   return (
@@ -132,7 +133,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
             <span className="small muted num" style={{ minWidth: 40 }}>{t('of {0}', it.qty)}</span></label> })}
           <div className="row gap6 wrap"><select className="btn sm" value={back} onChange={e => setBack(e.target.value)} aria-label={t('To warehouse')}>{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
             <button className="btn sm primary" disabled={!goodLines} onClick={takeBack}><PackagePlus size={14} />{t(goodLines && !goodLines.length ? 'Close without goods' : 'Take the goods back')}</button></div>
-          {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
+          {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}{loss > 0.005 && <b style={{ fontWeight: 550, display: 'block', color: 'var(--tone-red)' }}>{t('Loss on damaged goods: {0}. It goes to Money.', money(loss, 2))}</b>}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
         {(() => { const r = buyerRisk(c.id, orders); return r.level !== 'ok' && o.status !== 'delivered' && o.status !== 'returned' && o.status !== 'cancelled' && <div className="sec" style={{ paddingTop: 0 }} data-testid="buyer-risk"><div className={'hint t-' + RISK[r.level].tone}><ShieldAlert size={16} /><span><b style={{ fontWeight: 600 }}>{t(RISK[r.level].label)}.</b> {t('This buyer cancelled or returned {0} of {1} orders.', r.bad, r.all)} {o.pay === 'paid' ? t('This order is already paid.') : t(RISK[r.level].advice)}</span></div></div> })()}
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('Items')}</h3>
@@ -153,7 +154,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
             <span>{t('Address')}</span><span>{o.delivery?.address ?? place(c)}</span>
             <span>{t('Ships from')}</span>{notShipped(o) ? <span className="col gap4" style={{ alignItems: 'flex-start' }}><select className="btn sm" style={{ maxWidth: '100%' }} value={from} onChange={e => patchOrder(o.id, { warehouse: e.target.value }, `Ships from: ${whOf(e.target.value).name}`)} aria-label={t('Ships from')}>{WAREHOUSES.filter(w => !w.removed || w.id === from).map(w => <option key={w.id} value={w.id}>{t(w.name)}, {t(w.city)}</option>)}</select>
               {short.length > 0 && <span className="small" style={{ color: 'var(--tone-red)' }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}</span>}</span> : <span>{t(whOf(from).name)}, {t(whOf(from).city)}</span>}
-            {o.received && <><span>{t('Goods taken back')}</span><span>{o.received.units ? t('{0}, {1} of {2}', t(whOf(o.received.wh).name), o.received.units, units) : t('no good units')}</span></>}
+            {o.received && <><span>{t('Goods taken back')}</span><span>{o.received.units ? t('{0}, {1} of {2}', t(whOf(o.received.wh).name), o.received.units, units) : t('no good units')}{lost > 0.005 && <span className="small" style={{ color: 'var(--tone-red)', display: 'block' }}>{t('Loss: {0}', money(lost, 2))}</span>}</span></>}
             <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{o.carrier}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
             <span>{t('Tracking')}</span><span className="num">{o.tracking || <span className="faint">{t('Added when the parcel ships')}</span>}</span>
             <span>{t('Payment')}</span><span className="row gap6"><PayBadge p={o.pay} />{!!o.refunded && o.pay === 'paid' && <span className="small muted">{t('{0} refunded', money(o.refunded, 2))}</span>}</span>

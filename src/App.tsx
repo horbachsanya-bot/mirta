@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, lossTxns, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -119,7 +119,7 @@ export default function App() {
     const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => { const id = 'x' + ++booked; setTxns(l => [{ ...t, id, at: NOW }, ...l]) }
     const store: Store = {
-    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns, addTxn: book, listings,
+    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns: [...lossTxns(orders), ...txns], addTxn: book, listings,
     setListing: (pid, ch, l) => setListings(all => { const row = { ...all[pid] }; if (l) row[ch] = l; else delete row[ch]; return { ...all, [pid]: row } }),
     addProducts: (list, channels) => {
       const made = list.map((x, i) => makeProduct(x, PRODUCTS.length + i + 1))

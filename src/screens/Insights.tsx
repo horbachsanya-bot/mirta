@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, Plus } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, PackageX, Plus } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
 import { useStore, useQuick, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
@@ -14,7 +14,7 @@ export const kfmt = (usd: number) => { const n = toShown(usd), k = n / 1000
 /** Money is the ledger: every payment received and every expense, line by line. Charts and trends over the same lines are on Analytics. */
 export function Finance() {
   const { txns, orders, openOrder, addTxn, go, toast } = useStore()
-  const [kind, setKind] = useState<'all' | 'income' | 'expense'>('all'), [days, setDays] = useState<'7' | '30' | 'all'>('30'), [cat, setCat] = useState(''), [q, setQ] = useState('')
+  const [kind, setKind] = useState<'all' | Txn['kind']>('all'), [days, setDays] = useState<'7' | '30' | 'all'>('30'), [cat, setCat] = useState(''), [q, setQ] = useState('')
   const [form, setForm] = useState<null | { kind: 'income' | 'expense'; category: string; amount: string; ref: string; method: string }>(null)
   useQuick('expense', () => setForm({ kind: 'expense', category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer' }))
   const led = ledger(txns, { kind, days: days === 'all' ? 0 : Number(days), category: cat, match: x => has(t(x.category) + t(x.ref) + x.ref + t(x.method), q) })
@@ -28,7 +28,7 @@ export function Finance() {
   return (
     <Page>
       <div className="toolbar"><Find q={q} set={setQ} hint="Search by order, category or method" />
-        <Seg value={kind} onChange={k => { setKind(k); setCat('') }} options={[{ value: 'all', label: t('All') }, { value: 'income', label: t('In') }, { value: 'expense', label: t('Out') }]} />
+        <Seg value={kind} onChange={k => { setKind(k); setCat('') }} options={[{ value: 'all', label: t('All') }, { value: 'income', label: t('In') }, { value: 'expense', label: t('Out') }, { value: 'loss', label: t('Losses') }]} />
         <select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
         <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }, { value: 'all', label: t('All time') }]} />
         <span className="grow" /><button className="btn" onClick={() => go('analytics')}>{t('Charts are in Analytics')}</button>
@@ -46,12 +46,13 @@ export function Finance() {
           <div className="kpi"><div className="small muted">{t('Money out')}</div><div className="big num" style={{ margin: '6px 0 2px' }}>{money(led.exp)}</div><span className="small faint">{tp(led.rows.filter(x => x.kind === 'expense').length, '{0} expense', '{0} expenses')}</span></div>
           <div className="kpi"><div className="small muted">{t('Difference')}</div><div className="big num" style={{ margin: '6px 0 2px', color: led.inc - led.exp < 0 ? 'var(--tone-red)' : undefined }}>{money(led.inc - led.exp)}</div><span className="small faint">{t('Over the lines below, before taxes')}</span></div>
         </div>
+        {led.loss > 0 && <p className="small muted" style={{ padding: '4px 20px 8px' }} data-testid="losses">{t('Losses on damaged goods: {0}. They are not in the difference: these goods were paid for when they were bought.', money(led.loss, 2))}</p>}
         <Rows<Txn> rows={led.rows} id={x => x.id} onOpen={x => { const o = orderOf(x); if (o) openOrder(o.id) }} none="No lines match" cols={[
-          { h: 'What', c: x => <span className={'row t-' + (x.kind === 'income' ? 'green' : 'gray')}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : <ArrowUpRight size={15} />}</span>{t(x.category)}</span>, s: x => t(x.category) },
+          { h: 'What', c: x => <span className={'row t-' + (x.kind === 'income' ? 'green' : x.kind === 'loss' ? 'red' : 'gray')}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : x.kind === 'loss' ? <PackageX size={15} /> : <ArrowUpRight size={15} />}</span>{t(x.category)}</span>, s: x => t(x.category) },
           { h: 'Reference', c: x => orderOf(x) ? <span className="num" style={{ color: 'var(--accent)' }}>{t('Order {0}', x.ref)}</span> : <span className="muted">{t(x.ref)}</span>, s: x => x.ref },
-          { h: 'Method', c: x => <span className="row gap6 muted"><Mark name={x.method} />{t(x.method)}</span>, s: x => t(x.method) },
+          { h: 'Method', c: x => <span className="row gap6 muted">{x.kind !== 'loss' && <Mark name={x.method} />}{t(x.method)}</span>, s: x => t(x.method) },
           { h: 'Date', c: x => <span className="muted num">{dayLabel(x.at)}, {clock(x.at)}</span>, s: x => x.at },
-          { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550, color: x.kind === 'income' ? 'var(--tone-green)' : undefined }}>{sign(x)}{money(x.amount, 2)}</b>, s: x => x.kind === 'income' ? x.amount : -x.amount },
+          { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550, color: x.kind === 'income' ? 'var(--tone-green)' : x.kind === 'loss' ? 'var(--tone-red)' : undefined }}>{sign(x)}{money(x.amount, 2)}</b>, s: x => x.kind === 'income' ? x.amount : -x.amount },
         ]} /></Body>
     </Page>
   )
