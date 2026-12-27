@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import { priceNow } from '../stock'
 import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload } from 'lucide-react'
-import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
+import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
 import ImportData from './ImportData'
 import { useSort, useStore, useQuick, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
@@ -39,11 +39,11 @@ export function Customers() {
   const risk = (c: Customer) => { const r = buyerRisk(c.id, orders); return r.level === 'high' && <Badge tone={RISK[r.level].tone} dot={false}>{t(RISK[r.level].label)}</Badge> }
   const allTags = [...new Set([...TAG_PRESETS.map(x => x.name), ...CUSTOMERS.flatMap(tagsOf)])]
   const sort = useSort<Customer>({ name: c => c.name, chan: c => t(CHANNELS[c.channel].name), place, orders: c => c.orders, spent: c => c.spent, last: c => c.lastOrder ?? 0 })
-  const list = sort.sorted(CUSTOMERS.filter(c => (c.orders > 0 || c.id[0] === 'i') && (!chan || c.channel === chan) && (!tag || tagsOf(c).includes(tag)) && (!q || (c.name + c.email + c.city).toLowerCase().includes(q.toLowerCase()))).sort((a, b) => b.spent - a.spent))
+  const list = sort.sorted(CUSTOMERS.filter(c => (c.orders > 0 || c.id[0] === 'i') && (!chan || c.channel === chan) && (!tag || tagsOf(c).includes(tag)) && customerMatches(c, q)).sort((a, b) => b.spent - a.spent))
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="toolbar">
-        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Name, email or city')} aria-label={t('Search customers')} /></label>
+        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Name, phone, email or city')} aria-label={t('Search customers')} /></label>
         <select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label={t('First channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
         <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select>
         <span className="grow" /><span className="small muted num only-d">{list.length} {tn(list.length, 'customer', 'customers')}</span>

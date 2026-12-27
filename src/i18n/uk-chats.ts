@@ -116,7 +116,7 @@ export const UK: Record<string, string> = {
   'Reply in the chat': 'Відповісти в чаті',
   'Waiting for the buyer': 'Чекаємо на покупця',
   // --- Customers
-  'Name, email or city': 'Ім’я, ел. пошта або місто',
+  'Name, phone, email or city': 'Ім’я, телефон, пошта або місто',
   'Search customers': 'Пошук покупців',
   'First channel': 'Перший канал',
   'All channels': 'Усі канали',

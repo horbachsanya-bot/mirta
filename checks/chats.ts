@@ -406,6 +406,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     { const cs = d.CUSTOMERS, one = cs.find(c => c.phone && !c.mergedInto)!, bad = (x: object) => typeof d.newCustomer(cs, { name: 'Test Buyer', phone: '', email: '', city: '', channel: 'instagram', ...x }) === 'string'
       const made = d.newCustomer(cs, { name: ' Test  Buyer ', phone: '+380 50 000 00 01', email: '', city: 'Kyiv', channel: 'telegram' })
       ok(bad({}) && bad({ name: ' ', phone: '0500000001' }) && bad({ phone: '12' }) && bad({ email: 'nope' }) && bad({ phone: one.phone }) && typeof made !== 'string' && made.name === 'Test Buyer' && made.id[0] === 'i' && !cs.some(c => c.id === made.id), 'a new buyer needs a name and a sane phone or email, and no card with the same contact') }
+    { const c = { name: 'Oksana Hrytsenko', email: 'oksana@mail.example', city: 'Lutsk', phone: '+380 67 555 01 02' } as Parameters<typeof d.customerMatches>[0]
+      ok(['', '067 555', '(067) 555-01', '+380 67', '0038067555', '0102', ' oksana ', 'lutsk'].every(q => d.customerMatches(c, q)) && ['050', '999', '+', 'kyiv 067'].every(q => !d.customerMatches(c, q)), 'a buyer is found by any way of writing the phone, and by name, email and city') }
     const lim = [{ code: 'FULL', pct: 5, used: 2, limit: 2 }, { code: 'ROOM', pct: 5, used: 1, limit: 2, min: 30 }]
     ok(typeof k.readCode(lim, 'FULL', 1000) === 'string' && typeof k.readCode(lim, 'ROOM', 1000) !== 'string', 'a promo code is refused once its limit of uses is reached')
     ok(!k.codeFits(lim[1], 29.99) && k.codeFits(lim[1], 30) && k.codeFits(lim[0], 0), 'a promo code with a least total works from that total of goods')
