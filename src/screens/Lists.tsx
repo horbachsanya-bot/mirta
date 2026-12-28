@@ -87,7 +87,7 @@ export function Customers() {
           <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('Orders')}</h3><div className="col" style={{ gap: 8 }}>{orders.filter(o => o.customerId === open.id).map(o => <button key={o.id} className="card row" style={{ padding: '10px 12px', width: '100%' }} onClick={() => { setOpen(null); openOrder(o.id) }}>
             <b className="num" style={{ fontWeight: 550 }}>#{o.num}</b><span className="small muted grow">{ago(o.createdAt)}</span><StatusBadge s={o.status} /><span className="num" style={{ width: 70, textAlign: 'right' }}>{money(o.total, 2)}</span></button>)}</div></div>
         </div>
-        <div className="sec row" style={{ borderTop: '1px solid var(--line)' }}>{(() => { const ch = chats.find(c => c.customerId === open.id); return ch && <button className="btn" onClick={() => { setOpen(null); openChat(ch.id) }}><MessageCircle size={15} />{t('Open chat')}</button> })()}<span className="grow" /><button className="btn primary" onClick={() => { const id = open.id; setOpen(null); newOrder(id) }}><Plus size={15} />{t('New order for {0}', open.name.split(' ')[0])}</button></div>
+        <div className="sec row" style={{ borderTop: '1px solid var(--line)' }}>{(() => { const ch = chats.find(c => c.customerId === open.id); return ch && <button className="btn" onClick={() => { setOpen(null); openChat(ch.id) }}><MessageCircle size={15} />{t('Open chat')}</button> })()}<span className="grow" /><button className="btn primary" onClick={() => { const id = open.id; setOpen(null); newOrder(id) }}><Plus size={15} /><span className="only-d">{t('New order for {0}', open.name.split(' ')[0])}</span><span className="only-m">{t('New order')}</span></button></div>
       </Drawer>}
     </div>
   )
