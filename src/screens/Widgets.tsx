@@ -91,8 +91,8 @@ export function WidgetScreen<T extends string>({ w, children }: { w: ReturnType<
       <div className="sec row between"><h1>{t('Widgets')}</h1><button className="btn ghost icon" onClick={() => setSetup(false)} aria-label={t('Close')}><X size={18} /></button></div>
       <div className="sec widget-set" data-testid="widget-set"><span className="small muted">{t('The same sections as in the menu. Drag a widget by its handle onto another one to swap them, on a wide screen the arrows next to it change its width. Kept in this browser.')}</span>
         {w.groups.map(g => <div key={g.label} className="widget-group"><b>{t(g.label)}</b><div>{g.items.map(([id, l]) => <label key={id} className="row gap6"><button className={'switch' + (w.on.includes(id) ? ' on' : '')} role="switch" aria-checked={w.on.includes(id)} aria-label={t(l)} onClick={() => w.flip(id)} />{t(l)}</label>)}</div></div>)}</div>
-      <div className="sec row"><button className="btn" onClick={w.reset}>{t('As it was at first')}</button></div></Drawer>}
-    {w.on.length === 0 && <div className="empty">{t('No widgets are on. Pick them under the cog above.')}</div>}
+      <div className="sec row"><button className="btn" onClick={w.reset}>{t('Reset to default')}</button></div></Drawer>}
+    {w.on.length === 0 && <div className="empty">{t('No widgets are on. Pick some with the cog at the top.')}</div>}
     <Board ids={w.on} span={id => !w.isWide(id) ? 1 : id === 'kpi' ? 4 : 2} onOrder={w.keep} onSize={w.size} name={id => t(w.names[id])}>{children}</Board>
   </div>
 }

@@ -119,7 +119,7 @@ export function receiveStock(products: Product[], extra: Extra, to: string, line
 
 /** What a purchase writes to Money: the cost of each product, nothing for one without a cost. Not rounded to cents: a price typed in hryvnias has to come back the same. */
 export const purchaseTxns = (products: Product[], num: number, lines: Line[]): Omit<Txn, 'id' | 'at'>[] => lines.flatMap(l => { const p = products.find(x => x.id === l.productId), cost = l.cost ?? p?.cost ?? 0
-  return p && cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: +(cost * l.qty).toFixed(6), method: 'Bank transfer', ref: `Purchase № ${num}: ${p.name} × ${l.qty}` }] : [] })
+  return p && cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: +(cost * l.qty).toFixed(6), method: 'Bank transfer', ref: `Purchase No. ${num}: ${p.name} × ${l.qty}` }] : [] })
 
 /** The average cost of a unit after a purchase: what is in stock at the old cost plus what came at the new one. A purchase without a price does not change it; with nothing in stock or no cost on the card the new price is the cost. */
 export const averageCost = (p: Pick<Product, 'stock' | 'cost'>, qty: number, price: number) =>
@@ -181,7 +181,7 @@ export function shortTxns(counts: StockCount[]): Txn[] {
       for (let i = out.length - 1; i >= 0 && found > 0; i--) if (out[i].l.productId === l.productId) { const n = Math.min(found, out[i].qty); out[i].qty -= n; found -= n } }
     for (const l of x.lines) if (l.counted < l.was) out.push({ x, l, qty: l.was - l.counted })
   }
-  return out.filter(s => s.qty > 0 && s.l.cost > 0).map(({ x, l, qty }): Txn => ({ id: 'short' + x.id + l.productId, at: x.at, kind: 'loss', category: 'Stock shortage', amount: qty * l.cost, method: 'Write-off', ref: `Count № ${x.num}: ${PRODUCTS.find(p => p.id === l.productId)?.name ?? ''} × ${qty}` }))
+  return out.filter(s => s.qty > 0 && s.l.cost > 0).map(({ x, l, qty }): Txn => ({ id: 'short' + x.id + l.productId, at: x.at, kind: 'loss', category: 'Stock shortage', amount: qty * l.cost, method: 'Write-off', ref: `Count No. ${x.num}: ${PRODUCTS.find(p => p.id === l.productId)?.name ?? ''} × ${qty}` }))
 }
 export const TRANSFERS: Transfer[] = [
   { id: 'tr3', num: 3, at: NOW - 2 * DAY, from: MAIN, to: 'shop', lines: [{ productId: P(0), qty: 6 }, { productId: P(6), qty: 4 }], by: 'Leon Fischer' },

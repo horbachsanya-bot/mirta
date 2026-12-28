@@ -117,7 +117,7 @@ export function Transfers() {
         {x.id === arrived ? <><span className="small muted">{t('Check the quantity and the price in the form above')}</span><button className="btn sm" onClick={clear}>{t('Not yet')}</button></>
           : <span className="row gap6"><button className="btn sm" onClick={() => { dropIncoming(x.id); toast(t('The order to the supplier is cancelled')) }}>{t('Cancel')}</button><button className="btn sm primary" onClick={() => arrive(x)}><PackagePlus size={14} />{t('It has come')}</button></span>}</div> })}</div>}
     <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[
-      { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },
+      { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>{t('No. {0}', x.num)}</span>, s: x => x.num },
       { h: 'Date', c: x => when(x.at), s: x => x.at },
       { h: 'Route', c: x => <span className="row gap6">{fromName(x.from)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}{x.undone && <Badge tone="gray">{t('Cancelled')}</Badge>}
         {x === last && <button className="btn sm" onClick={() => setUndoing(true)}><Undo2 size={13} />{t('Cancel the purchase')}</button>}</span>, s: x => fromName(x.from) },
@@ -132,7 +132,7 @@ function UndoPurchase({ x, onClose }: { x: Transfer; onClose: () => void }) {
   const { txns, undoPurchase, toast } = useStore(), spent = txns.filter(y => y.transfer === x.id).reduce((s, y) => s + y.amount, 0)
   const back = x.lines.flatMap(l => { const p = prod(l.productId); return p && l.was !== undefined && l.was !== p.cost ? [{ p, was: l.was }] : [] })
   const yes = () => { toast(t(undoPurchase() ?? 'Purchase cancelled, the expense is removed')); onClose() }
-  return <Modal onClose={onClose} title={t('Cancel purchase № {0}?', x.num)}>
+  return <Modal onClose={onClose} title={t('Cancel purchase No. {0}?', x.num)}>
     <div className="sec col" style={{ gap: 10 }} data-testid="undo-purchase">
       <span>{t('Leaves the stock of “{0}”:', t(wh(x.to).name))} {goods(x.lines)}</span>
       {spent > 0 && <span>{t('Removed from expenses: {0}', money(spent, 2))}</span>}
@@ -167,7 +167,7 @@ export function Stocktake() {
   return <Page><div className="toolbar"><WhSelect v={w} set={setW} label="Warehouse" /><button className="btn primary" onClick={() => setDraft({})} disabled={!lines.length}><ClipboardCheck size={15} />{t('Start a count')}</button>
     <span className="grow" /><Demo>A saved count changes the stock of that warehouse at once; a shortage goes to Money as a loss.</Demo></div>
     <Body><Rows<StockCount> rows={stockCounts} id={x => x.id} none="No counts yet" cols={[
-      { h: 'Count', c: x => <span className="num" style={{ fontWeight: 550 }}>№ {x.num}</span>, s: x => x.num },
+      { h: 'Count', c: x => <span className="num" style={{ fontWeight: 550 }}>{t('No. {0}', x.num)}</span>, s: x => x.num },
       { h: 'Date', c: x => when(x.at), s: x => x.at },
       { h: 'Warehouse', c: x => t(wh(x.wh).name), s: x => t(wh(x.wh).name) },
       { h: 'Lines', right: true, lab: true, c: x => x.lines.length, s: x => x.lines.length },

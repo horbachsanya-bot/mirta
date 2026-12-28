@@ -188,11 +188,11 @@ function CostHistory({ id }: { id: string }) {
   const { costLog } = useStore(), [all, setAll] = useState(false), log = costLog.filter(c => c.productId === id)
   return <div className="col" style={{ gap: 6 }} data-testid="cost-history">
     <b style={{ fontWeight: 600 }}>{t('Cost history')}</b>
-    {!log.length && <span className="small muted">{t('The cost has not changed yet. A change by hand, a purchase or its cancelling will show here.')}</span>}
+    {!log.length && <span className="small muted">{t('The cost has not changed yet. Changes by hand, purchases and cancelled purchases will show here.')}</span>}
     {(all ? log : log.slice(0, 5)).map((c, i) => <div key={log.length - i} className="row wrap small" style={{ gap: '2px 12px' }}>
       <span className="num">{money(c.was, 2)} → <b style={{ fontWeight: 600 }}>{money(c.now, 2)}</b></span>
       <span className="num" style={{ color: c.now > c.was ? 'var(--tone-red)' : 'var(--tone-green)' }}>{c.now > c.was ? '+' : '−'}{money(Math.abs(c.now - c.was), 2)}</span>
-      <span>{c.why === 'hand' ? t('By hand') : t(c.why === 'undo' ? 'Purchase № {0} cancelled' : 'Purchase № {0}', c.num ?? '')}</span>
+      <span>{c.why === 'hand' ? t('By hand') : t(c.why === 'undo' ? 'Purchase No. {0} cancelled' : 'Purchase No. {0}', c.num ?? '')}</span>
       <span className="muted">{c.by}, {dayLabel(c.at)}, {clock(c.at)}</span>
     </div>)}
     {!all && log.length > 5 && <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAll(true)}>{t('Show all: {0}', log.length)}</button>}
