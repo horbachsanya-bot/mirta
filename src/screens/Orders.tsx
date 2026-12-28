@@ -164,8 +164,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('History')}</h3>
           <div className="tl">{[...o.events].reverse().map((e, i) => <div key={i} className="tl-i"><div>{t(e.text)}</div><div className="small faint">{dayLabel(e.at)}, {clock(e.at)}{e.by ? ' ' + t('by {0}', e.by) : ''}</div></div>)}</div></div>
       </div>
-      <div className="sec row" style={{ borderTop: '1px solid var(--line)' }}>
-        <span className="grow" />
+      <div className="sec row d-foot">
         {o.pay === 'unpaid' && o.status !== 'cancelled' && <button className="btn" onClick={markPaid}>{t('Mark as paid')}</button>}
         {o.status === 'new' && o.pay !== 'unpaid' && <button className="btn primary" onClick={() => setStatus([o.id], 'confirmed')}>{t('Confirm order')}</button>}
         {o.status === 'confirmed' && <button className="btn primary" onClick={() => setStatus([o.id], 'packing')}>{t('Start packing')}</button>}
