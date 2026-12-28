@@ -69,5 +69,5 @@ export const cur = () => locale === 'uk' ? '₴' : '$'
 export const toShown = (usd: number) => locale === 'uk' ? usd * UAH_RATE : usd
 export const fromShown = (shown: number) => locale === 'uk' ? shown / UAH_RATE : shown
 export const money = (n: number, frac = 0) => locale === 'uk'
-  ? (n * UAH_RATE).toLocaleString('uk-UA', { minimumFractionDigits: frac, maximumFractionDigits: frac }) + ' ₴'
+  ? (n * UAH_RATE).toLocaleString('uk-UA', { minimumFractionDigits: frac, maximumFractionDigits: frac }) + '\u00a0₴'   // no-break space, as between the thousands: the sign never goes to a new line alone
   : '$' + n.toLocaleString('en-US', { minimumFractionDigits: frac, maximumFractionDigits: frac })

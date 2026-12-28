@@ -263,7 +263,7 @@ export const UK: Record<string, string> = {
   'Cash on delivery is possible in some countries. Tell me yours and I’ll check.': 'Післяплата доступна в деяких країнах. Напишіть свою, і я перевірю.',
   'We ship within 1 working day. Delivery in the EU takes 3–5 days, tracking number included.': 'Відправляємо протягом 1 робочого дня. Доставка в межах ЄС триває 3–5 днів, номер відстеження надаємо.',
   'Order {order} is on its way. Tracking number: {tracking}.': 'Замовлення {order} уже в дорозі. Номер відстеження: {tracking}.',
-  'Delivery is free from $80. Below that it is $4.90 to a parcel locker and $6.50 to the door.': 'Доставка безкоштовна від 3 360 ₴. Якщо сума менша: 206 ₴ до поштомата і 273 ₴ до дверей.',
+  'Delivery is free from $80. Below that it is $4.90 to a parcel locker and $6.50 to the door.': 'Доставка безкоштовна від 3\u00a0360\u00a0₴. Якщо сума менша: 206\u00a0₴ до поштомата і 273\u00a0₴ до дверей.',
   'Could you send the full address: street, house, postcode, city and a phone for the courier?': 'Надішліть, будь ласка, повну адресу: вулиця, будинок, індекс, місто і телефон для кур’єра.',
   'Yes, we can deliver before the holidays if you order by tomorrow 14:00.': 'Так, встигнемо доставити до свят, якщо замовите до 14:00 завтра.',
   'I checked with the carrier: the parcel is at the sorting centre and should move again within a day. I’ll keep an eye on it.': 'Я уточнив у перевізника: посилка в сортувальному центрі й має рушити далі протягом доби. Стежитиму за нею.',

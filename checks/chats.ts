@@ -173,7 +173,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     const p = refundPatch(o, 1000 / 42)!
     ok(m(p.refunded!, 2).startsWith('1') && /000,00/.test(m(p.refunded!, 2)) && p.pay === 'paid', 'a refund of 1000 hryvnias is booked as 1000 hryvnias')
     ok(refundPatch({ ...o, ...p }, refundLeft({ ...o, ...p }))?.pay === 'refunded' && refundPatch({ ...o, ...p }, refundLeft({ ...o, ...p }) + 0.01) === null, 'the rest can be refunded in full, and not a kopiyka more')
-    ok(/^Повернено 1.000,00 ₴: /.test(t('Refunded $23.8095: Item returned')), 'an old refund line in the order history is shown in hryvnias')
+    ok(/^Повернено 1.000,00\u00a0₴: /.test(t('Refunded $23.8095: Item returned')), 'an old refund line in the order history is shown in hryvnias')
   }
   ok(fillTemplate('{total}', CHATS.find(c => ORDERS.some(o => o.customerId === c.customerId))!).startsWith('$'), 'a template for the buyer keeps dollars in the Ukrainian interface')
   setLocale('en')

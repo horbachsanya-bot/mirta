@@ -9,7 +9,7 @@ export const tp = (n: number, one: string, many: string, ...a: unknown[]) => t(t
 /** Short money for chart axes: $1.2k, or «50 тис. ₴» in Ukrainian. Takes dollars. */
 export const kfmt = (usd: number) => { const n = toShown(usd), k = n / 1000
   if (getLocale() !== 'uk') return n >= 1000 ? '$' + k.toFixed(1) + 'k' : '$' + Math.round(n)
-  return n >= 1000 ? `${k < 10 ? k.toFixed(1).replace('.', ',') : Math.round(k)} тис. ${cur()}` : `${Math.round(n)} ${cur()}` }
+  return n >= 1000 ? `${k < 10 ? k.toFixed(1).replace('.', ',') : Math.round(k)}\u00a0тис.\u00a0${cur()}` : `${Math.round(n)}\u00a0${cur()}` }
 
 /** Money is the ledger: every payment received and every expense, line by line. Charts and trends over the same lines are on Analytics. */
 export function Finance() {
