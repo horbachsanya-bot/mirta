@@ -61,7 +61,7 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
             <span className={'check' + (on ? ' on' : '')}><Check size={11} strokeWidth={3} /></span><Thumb name={p.name} hue={p.hue} />
             <span className="grow"><span style={{ display: 'block', fontWeight: 500 }}>{t(p.name)}</span><span className="small muted">{p.sku}</span></span><b className="num" style={{ fontWeight: 600 }}>{counts[i] > 0 && !on ? `${counts[i]} / ${it.qty}` : `× ${it.qty}`}</b></button>) })}</div>
         <form className="col gap6" style={{ marginTop: 10 }} data-testid="scan" onSubmit={e => { e.preventDefault(); scan() }}>
-          <label className="field"><ScanLine size={15} /><input value={code} onChange={e => setCode(e.target.value)} placeholder={t('Scan a barcode or type the SKU, then Enter')} aria-label={t('Scan a barcode or type the SKU, then Enter')} autoFocus autoComplete="off" /></label>
+          <label className="field"><ScanLine size={15} /><input value={code} onChange={e => setCode(e.target.value)} placeholder={t('Barcode or SKU, then Enter')} aria-label={t('Barcode or SKU, then Enter')} autoFocus autoComplete="off" /></label>
           {scanErr ? <span className="small late" role="alert">{scanErr}</span> : <span className="small faint">{t('A scanner types the code like a keyboard. In the demo the barcode is the SKU. You can also tick a line by hand.')}</span>}
         </form></div>
       <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('2. Where it goes')}</h3>
@@ -71,7 +71,7 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
         <div className="col" style={{ gap: 8 }} role="radiogroup">{options.map(k => (
           <button key={k} className={'opt' + (k === carrier ? ' on' : '')} onClick={() => setCarrier(k)} role="radio" aria-checked={k === carrier}>
             <span className="radio" /><Mark name={k} size="lg" /><span className="grow"><span style={{ display: 'block', fontWeight: 550 }}>{k}</span><span className="small muted">{t('Arrives by {0}', dayLabel(etaOf(k)))}</span></span>
-            {beforeNewYear(k) && <Badge tone="green" dot={false}>{t('Before New Year')}</Badge>}<b style={{ fontWeight: 600, width: 54, textAlign: 'right' }}>{money(CARRIERS[k].price, 2)}</b></button>))}</div></div>
+            {beforeNewYear(k) && <span className="opt-note"><Badge tone="green" dot={false}>{t('Before New Year')}</Badge></span>}<b style={{ fontWeight: 600, minWidth: 54, textAlign: 'right', whiteSpace: 'nowrap' }}>{money(CARRIERS[k].price, 2)}</b></button>))}</div></div>
       <div className="sec row"><span className="small muted grow">{allPacked ? t('Everything is packed.') : t('Tick {0} more {1} to continue.', left, tn(left, 'item', 'items'))}</span>
         <button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={!allPacked || short.length > 0} onClick={create}>{t('Create label and ship')}</button></div>
     </Modal>

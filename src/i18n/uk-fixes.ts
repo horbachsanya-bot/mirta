@@ -21,7 +21,7 @@ export const UK: Record<string, string> = {
   'This is outside the working hours of {0}.': '{0} у цей час не працює: це поза робочими годинами.',
   'Nothing is free on {0} yet. You are on our waiting list: we will write as soon as a time opens up.': 'Вільного часу поки немає ({0}). Ви в нашому листі очікування: напишемо, щойно час звільниться.',
   'No-shows': 'Неявки',
-  'No consent, call instead': 'Немає згоди, зателефонуйте',
+  'No consent, call instead': 'Немає згоди, дзвоніть',
   'SKU': 'Артикул',
   'Send pay link for #{0}': 'Посилання на оплату #{0}',
   'Write again later': 'Нагадати пізніше',

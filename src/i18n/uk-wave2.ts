@@ -607,7 +607,7 @@ export const W: Record<string, string> = {
   'Confirm the order by phone or in the chat before you ship.': 'Підтвердьте замовлення телефоном або в чаті перед відправкою.',
   'This buyer cancelled or returned {0} of {1} orders.': 'Цей покупець скасував або повернув {0} із {1} замовлень.',
   'This order is already paid.': 'Це замовлення вже оплачене.',
-  'Scan a barcode or type the SKU, then Enter': 'Відскануйте штрихкод або введіть артикул і натисніть Enter',
+  'Barcode or SKU, then Enter': 'Штрихкод або артикул, потім Enter',
   'A scanner types the code like a keyboard. In the demo the barcode is the SKU. You can also tick a line by hand.': 'Сканер вводить код як клавіатура. У демо штрихкод збігається з артикулом. Рядок можна позначити й вручну.',
   '{0} is not in this order. Put it back.': '{0} немає в цьому замовленні. Покладіть назад.',
   '{0} is already packed in full.': '{0} уже спаковано повністю.',

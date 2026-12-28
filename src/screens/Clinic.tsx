@@ -3,7 +3,7 @@ import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, P
 import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, cChatQueue, chatLate, CHAT_VIA, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
 import { ME, clock } from '../data'
 import { useClinic } from '../clinicStore'
-import { useQuick, useSort, useStore, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
+import { useQuick, useSort, useStore, Filters, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
 import { ConsentField, IfBookable, VisitBadge } from './ClinicCalendar'
 import { t, tn } from '../i18n'
 import { CLINIC_NAV } from '../nav'
@@ -214,8 +214,8 @@ export function ClinicPatients() {
   return (
     <div>
       <div className="toolbar"><label className="field grow" style={{ maxWidth: 360 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search by name or phone')} aria-label={t('Search patients')} /></label>
-        <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select>
-        <span className="grow" /><button className="btn" onClick={() => setAdding(true)}><UserPlus size={15} />{t('New patient')}</button></div>
+        <Filters n={+!!tag}><select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select></Filters>
+        <span className="grow only-d" /><button className="btn m-icon" onClick={() => setAdding(true)} aria-label={t('New patient')}><UserPlus size={15} /><span>{t('New patient')}</span></button></div>
       {adding && <NewPatientForm onClose={() => setAdding(false)} />}
       <table className="table"><thead><tr>{sort.th('name', t('Patient'))}<th>{t('Phone')}</th><th>{t('Reminders')}</th>{sort.th('came', t('Came'))}{sort.th('missed', t('No-shows'))}{sort.th('next', t('Next visit'))}</tr></thead>
         <tbody>{list.map(p => { const i = info(p); return <tr key={p.id} onClick={() => setOpen(p)}><td><button className="row"><Avatar name={p.name} hue={p.hue} /><b style={{ fontWeight: 550 }}>{p.name}</b>{p.tags?.map(x => <Tag key={x} t={x} presets={P_TAG_PRESETS} />)}</button></td><td>{p.phone}</td><td>{p.consent ? VIA[p.via] : <span className="faint">{t('No consent')}</span>}</td><td>{i.came}</td><td>{missed(i.missed) ?? '0'}</td><td>{i.next ? when(i.next.start) : <span className="faint">{t('None')}</span>}</td></tr> })}</tbody></table>

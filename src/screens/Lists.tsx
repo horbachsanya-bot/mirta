@@ -106,7 +106,7 @@ function DupCard({ g, onMerge, onSkip }: { g: DupGroup; onMerge: (keepId: string
         <span className="radio" /><Avatar name={c.name} hue={c.hue} /><span className="grow" style={{ minWidth: 0, textAlign: 'left' }}><span className="row gap6"><b style={{ fontWeight: 550 }} className="ellipsis">{c.name}</b><Channel id={c.channel} label={false} /></span>
           <span className="small muted ellipsis" style={{ display: 'block' }}>{[c.phone, c.email].filter(Boolean).join(', ')}</span></span>
         <span className="col small" style={{ alignItems: 'flex-end', flex: 'none' }}><span className="num">{c.orders} {tn(c.orders, 'order', 'orders')}</span><span className="muted num">{money(c.spent)}</span></span></button>)}</div>
-      <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn ghost" onClick={onSkip}>{t('Different people')}</button><button className="btn primary" onClick={() => onMerge(keep)}>{t('Merge, keep the marked card')}</button></div>
+      <div className="row wrap" style={{ justifyContent: 'flex-end' }}><button className="btn ghost" onClick={onSkip}>{t('Different people')}</button><button className="btn primary" onClick={() => onMerge(keep)}>{t('Merge, keep the marked card')}</button></div>
     </div>
   )
 }
