@@ -67,7 +67,9 @@ export function Board<T extends string>({ ids, span, onOrder, onSize, name, chil
 function Cell({ id, grow, style, onMeasure, cls, children }: { id: string; grow: number; style: CSSProperties; onMeasure: (w: number, h: number) => void; cls: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null), now = useRef({ grow, onMeasure }); now.current = { grow, onMeasure }
   // the added height is taken off, so the board always counts from the widget's own height
-  useLayoutEffect(() => { const el = ref.current!, read = () => now.current.onMeasure(el.offsetWidth, el.offsetHeight - now.current.grow); read(); const ro = new ResizeObserver(read); ro.observe(el); return () => ro.disconnect() }, [])
+  useLayoutEffect(() => { const el = ref.current!, read = () => now.current.onMeasure(el.offsetWidth, el.offsetHeight - now.current.grow); read(); const ro = new ResizeObserver(read); ro.observe(el)
+    // the added height may go while the widget itself grows by as much: the size is the same and the observer says nothing
+    const f = requestAnimationFrame(read); return () => { ro.disconnect(); cancelAnimationFrame(f) } }, [grow, style.width])
   return <div className={'bd-cell' + cls} data-w={id} style={style}><div ref={ref} className="bd-in" style={{ '--grow': grow + 'px' } as CSSProperties}>{children}</div></div>
 }
 
