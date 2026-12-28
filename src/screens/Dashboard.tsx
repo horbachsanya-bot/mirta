@@ -180,6 +180,6 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
 
 const Delta = ({ v }: { v: number }) => <span className={'delta ' + (v >= 0 ? 'up' : 'down')}>{v >= 0 ? '+' : ''}{v}%</span>
 function Kpi({ label, value, delta, note, onClick }: { label: string; value: string; delta?: number; note?: string; onClick: () => void }) {
-  return <button className="card kpi-card" onClick={onClick}><div className="row between"><span className="small muted">{label}</span>{delta !== undefined && <Delta v={delta} />}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{value}</div>
+  return <button className="card kpi-card" onClick={onClick}><div className="row between" style={{ minHeight: 22 }}><span className="small muted">{label}</span>{delta !== undefined && <Delta v={delta} />}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{value}</div>
     <span className="small faint">{delta !== undefined ? t('vs yesterday') : note}</span></button>
 }

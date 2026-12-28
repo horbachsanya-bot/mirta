@@ -438,7 +438,7 @@ svg text { font-family: var(--font); }
 /* language switch in the top bar */
 
 /* Figure cards on Today open the screen behind the number. */
-button.kpi-card { display: block; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: transform .15s; }
+button.kpi-card { display: grid; align-content: start; width: 100%; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: transform .15s; }
 button.kpi-card:hover { border-color: color-mix(in srgb, var(--text) 28%, transparent); transform: translateY(-1px); }
 
 .ok-text { color: var(--green, #2f8f5b); }
@@ -610,6 +610,9 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 @media (max-width: 1100px) { .bd-in > .kpi-cards { --rows: 2; } }
 .bd-cell { position: absolute; min-width: 0; } .bd-in { position: relative; container-type: inline-size; }
 .bd-bar { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; z-index: 2; }
+/* the figures are several cards: the middle of the row is the gap between two, so the handle stands over the first card */
+.bd-in:has(> .kpi-cards) > .bd-bar { left: calc((100% - 42px) / 8); }
+@media (max-width: 1100px) { .bd-in:has(> .kpi-cards) > .bd-bar { left: calc((100% - 14px) / 4); } }
 .bd-grip, .bd-size { width: 44px; height: 16px; display: grid; place-items: center; border-radius: 0 0 8px 8px; color: var(--text-3); opacity: .45; } .bd-size { width: 26px; opacity: 0; }
 .bd-grip { cursor: grab; touch-action: none; }
 .bd-in:hover .bd-size { opacity: .6; } .bd-grip:hover, .bd-grip:focus-visible, .drag .bd-grip, .bd-bar .bd-size:hover, .bd-size:focus-visible { opacity: 1; background: var(--raised); }
@@ -619,7 +622,7 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 .today .hero-body { flex-wrap: wrap; }
 /* a narrow "Where orders come from": no percent on the bar, two columns with counts only */
 @container (max-width: 480px) { .today .flow button { padding: 0; min-width: 4px; font-size: 0; } .today .flow-legend { grid-template-columns: repeat(2, minmax(0, 1fr)); } .today .flow-legend .only-d { display: none; } }
-@container (max-width: 760px) { .bd-in > .kpi-cards { --rows: 2; } .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 760px) { .bd-in:has(> .kpi-cards) > .bd-bar { left: calc((100% - 14px) / 4); } .bd-in > .kpi-cards { --rows: 2; } .kpi-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 860px) { .bd-grip { height: 20px; width: 60px; } .bd-size { height: 20px; width: 34px; } }
 /* on a phone the message stands above the tab bar and wraps instead of running off the screen */
 @media (max-width: 860px) { .toast { bottom: calc(76px + env(safe-area-inset-bottom)); width: max-content; max-width: calc(100% - 24px); white-space: normal; border-radius: 18px; } }
