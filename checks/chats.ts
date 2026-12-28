@@ -379,6 +379,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       ok(twice[0].items[0].cost === 99 && twice[1].items[0].cost === undefined && d.orderProfit(twice[0]).goods === 99, 'a shipped order keeps the cost it was sold at')
       const u = [{ id: 'z', stock: 13, cost: 6 }] as never[], buy = { to: 'shop', lines: [{ productId: 'z', qty: 3, cost: 7, was: 5 }] }, z = u[0] as { stock: number; cost: number }
       ok(typeof k.undoPurchase(u, { z: { shop: 2 } }, buy) === 'string' && z.stock === 13 && z.cost === 6, 'a purchase whose goods have left cannot be undone')
+      { const c = k.undoneCosts(u, { num: 7, lines: buy.lines }, 'Me'), one = [{ id: 'z', cost: 5 }] as never[]
+        ok(c.length === 1 && c[0].was === 6 && c[0].now === 5 && c[0].num === 7 && !k.undoneCosts(one, { num: 7, lines: buy.lines }, 'Me').length, 'undoing a purchase tells how the cost goes back, and nothing when it is the same') }
       const un = k.undoPurchase(u, { z: { shop: 4 } }, buy) as Record<string, Record<string, number>>; ok(un.z.shop === 1 && z.stock === 10 && z.cost === 5, 'an undone purchase takes its units and its cost back')
       { const q = [{ id: 'z', stock: 13, cost: 9 }] as never[], [y] = k.forgetCost([buy as never], 'z'), [same] = k.forgetCost([buy as never], 'y'); k.undoPurchase(q, { z: { shop: 4 } }, y)
         ok((q[0] as { cost: number }).cost === 9 && same === buy, 'undoing a purchase keeps the cost typed by hand after it') }

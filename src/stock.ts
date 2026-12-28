@@ -131,6 +131,12 @@ export const keepCost = (orders: Order[], p: Pick<Product, 'id' | 'cost'>): Orde
 /** A cost typed by hand on the card: transfers forget the cost they would put back, so undoing an older purchase does not wipe it. */
 export const forgetCost = (transfers: Transfer[], id: string): Transfer[] => transfers.map(x => x.lines.some(l => l.productId === id && l.was !== undefined) ? { ...x, lines: x.lines.map(l => l.productId === id ? { ...l, was: undefined } : l) } : x)
 
+/** One change of a product's cost: by hand, by a purchase (`num`) or by undoing one. Dollars. */
+export interface CostChange { productId: string; at: number; by: string; was: number; now: number; why: 'hand' | 'purchase' | 'undo'; num?: number }
+/** What undoing a purchase does to the costs; read it before `undoPurchase` changes the products. */
+export const undoneCosts = (products: Product[], x: Pick<Transfer, 'num' | 'lines'>, by: string): CostChange[] => x.lines.flatMap(l => { const p = products.find(y => y.id === l.productId)
+  return p && l.was !== undefined && l.was !== p.cost ? [{ productId: p.id, at: NOW, by, was: p.cost, now: l.was, why: 'undo' as const, num: x.num }] : [] })
+
 export interface CountLine { productId: string; was: number; counted: number; /** of a unit on the day of the count, dollars */ cost: number }
 /** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */
 export function applyCount(products: Product[], extra: Extra, wh: string, lines: CountLine[]): Extra {

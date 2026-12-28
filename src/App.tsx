@@ -21,7 +21,7 @@ import { countImported } from './importer'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -49,7 +49,7 @@ export default function App() {
   useEffect(() => { document.documentElement.lang = locale }, [locale])
   const [route, setRoute] = useState<Route>(initialRoute)
   const [tasks, setTasks] = useState(TASKS)
-  const [extra, setExtra] = useState(() => splitStock(PRODUCTS)), [transfers, setTransfers] = useState(TRANSFERS), [incoming, setIncoming] = useState<Incoming[]>([]), [stockCounts, setStockCounts] = useState(COUNTS), [promos, setPromos] = useState(PROMOS), [codes, setCodes] = useState(CODES)
+  const [extra, setExtra] = useState(() => splitStock(PRODUCTS)), [transfers, setTransfers] = useState(TRANSFERS), [incoming, setIncoming] = useState<Incoming[]>([]), [costLog, setCostLog] = useState<CostChange[]>([]), [stockCounts, setStockCounts] = useState(COUNTS), [promos, setPromos] = useState(PROMOS), [codes, setCodes] = useState(CODES)
   // the bell: what was read lives while the app is open, the switches are kept in the browser
   const [bell, setBell] = useState(false), [bellSetup, setBellSetup] = useState(false), [make, setMake] = useState(false), [seen, setSeen] = useState<string[]>([])
   const [muted, setMuted] = useState<NoteKind[]>(() => { try { return JSON.parse(localStorage.getItem('mirta-notify-off') || '[]') } catch { return [] } })
@@ -233,23 +233,26 @@ export default function App() {
     moveStock: (from, to, lines, order) => { const costs = from === 'purchase' ? lines.flatMap(l => { const p = PRODUCTS.find(x => x.id === l.productId); return p ? [{ p, was: p.cost, now: averageCost(p, l.qty, l.cost ?? p.cost) }] : [] }) : []
       const r = from in SOURCES ? receiveStock(PRODUCTS, extra, to, lines) : moveStock(PRODUCTS, extra, from, to, lines); if (typeof r === 'string') return r
       if (from === 'purchase') purchaseTxns(PRODUCTS, transfers.length + 1, lines).forEach(x => book({ ...x, transfer: 'tr' + (transfers.length + 1) }))
-      costs.filter(c => c.now !== c.was).forEach(({ p, was, now }) => { setOrders(os => keepCost(os, { id: p.id, cost: was })); p.cost = now })
+      const moved = costs.filter(c => c.now !== c.was); moved.forEach(({ p, was, now }) => { setOrders(os => keepCost(os, { id: p.id, cost: was })); p.cost = now })
+      if (moved.length) setCostLog(l => [...moved.map(({ p, was, now }) => ({ productId: p.id, at: NOW, by: ME.name, was, now, why: 'purchase' as const, num: transfers.length + 1 })), ...l])
       setExtra(r); setTransfers(l => [{ id: 'tr' + (l.length + 1), num: l.length + 1, at: NOW, from, to, lines: costs.length ? lines.map((x, i) => ({ ...x, was: costs[i]?.was })) : lines, by: ME.name, order: incoming.find(x => x.id === order) }, ...l])
       if (order) setIncoming(l => l.flatMap(x => x.id === order ? afterArrival(x, lines) ?? [] : [x])); return null },
     incoming, setDue: (id, due) => setIncoming(l => l.map(x => x.id === id ? { ...x, due } : x)), dropIncoming: id => setIncoming(l => l.filter(x => x.id !== id)),
     orderGoods: (to, lines) => { if (!lines.length || lines.some(l => !Number.isInteger(l.qty) || l.qty <= 0)) return 'Enter a whole number of units'
       const id = 'in' + ++booked; setIncoming(l => [{ id, at: NOW, due: new Date(NOW + 14 * DAY).setHours(23, 59, 59, 999), to, lines, by: ME.name }, ...l]); return null },
     undoPurchase: () => { const x = lastPurchase(transfers); if (!x) return 'There is no purchase to undo'
-      const r = undoPurchase(PRODUCTS, extra, x); if (typeof r === 'string') return r
+      const undone = undoneCosts(PRODUCTS, x, ME.name), r = undoPurchase(PRODUCTS, extra, x); if (typeof r === 'string') return r
+      setCostLog(l => [...undone, ...l])
       setExtra(r); setTransfers(l => l.map(y => y.id === x.id ? { ...y, undone: true } : y)); setTxns(l => l.filter(y => y.transfer !== x.id))
       const back = x.order; if (back) setIncoming(l => [back, ...l.filter(y => y.id !== back.id)]); return null },
-    setCost: (id, cost) => { const p = PRODUCTS.find(x => x.id === id); if (!p || !(cost > 0)) return
-      const was = p.cost; setOrders(os => keepCost(os, { id, cost: was })); p.cost = cost; setTransfers(l => forgetCost(l, id)) },
+    setCost: (id, cost) => { const p = PRODUCTS.find(x => x.id === id); if (!p || !(cost > 0) || cost === p.cost) return
+      const was = p.cost; setOrders(os => keepCost(os, { id, cost: was })); p.cost = cost; setTransfers(l => forgetCost(l, id))
+      setCostLog(l => [{ productId: id, at: NOW, by: ME.name, was, now: cost, why: 'hand' }, ...l]) }, costLog,
     countStock: (wh, lines) => { setExtra(applyCount(PRODUCTS, extra, wh, lines)); setStockCounts(l => [{ id: 'sc' + (l.length + 1), num: l.length + 1, at: NOW, wh, lines, by: ME.name }, ...l]) },
     newOrder: (customerId, preset) => setCreating({ customerId, preset }),
     }
     return store
-  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go, tasks, extra, transfers, incoming, stockCounts, promos, codes])
+  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go, tasks, extra, transfers, incoming, stockCounts, promos, codes, costLog])
 
   const counts: Partial<Record<Route, number>> = {
     orders: orders.filter(o => o.status === 'new').length,

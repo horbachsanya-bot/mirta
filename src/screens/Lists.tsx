@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { priceNow, comingIn } from '../stock'
 import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload } from 'lucide-react'
-import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
+import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, dayLabel, clock, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
 import ImportData from './ImportData'
 import { useSort, useStore, useQuick, QUICK, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
@@ -180,7 +180,23 @@ function CostField({ p }: { p: Product }) {
       <span className="small num" style={{ color: !ok || cost >= price ? 'var(--tone-red)' : 'var(--text-2)' }}>{!ok ? t('Enter a cost above zero') : cost > price ? t('Below cost: {0} a piece, you lose {1}', money(price, 2), money(cost - price, 2)) : t('{0} left from a sale at {1}', money(price - cost, 2), money(price, 2))}</span>
     </div>
     <span className="small muted">{t('Orders already shipped keep their old cost. The next purchase moves the cost to the average.')}</span>
+    <CostHistory id={p.id} />
   </form>
+}
+/** Who changed the cost, when and by how much, newest first. */
+function CostHistory({ id }: { id: string }) {
+  const { costLog } = useStore(), [all, setAll] = useState(false), log = costLog.filter(c => c.productId === id)
+  return <div className="col" style={{ gap: 6 }} data-testid="cost-history">
+    <b style={{ fontWeight: 600 }}>{t('Cost history')}</b>
+    {!log.length && <span className="small muted">{t('The cost has not changed yet. A change by hand, a purchase or its cancelling will show here.')}</span>}
+    {(all ? log : log.slice(0, 5)).map((c, i) => <div key={log.length - i} className="row wrap small" style={{ gap: '2px 12px' }}>
+      <span className="num">{money(c.was, 2)} → <b style={{ fontWeight: 600 }}>{money(c.now, 2)}</b></span>
+      <span className="num" style={{ color: c.now > c.was ? 'var(--tone-red)' : 'var(--tone-green)' }}>{c.now > c.was ? '+' : '−'}{money(Math.abs(c.now - c.was), 2)}</span>
+      <span>{c.why === 'hand' ? t('By hand') : t(c.why === 'undo' ? 'Purchase № {0} cancelled' : 'Purchase № {0}', c.num ?? '')}</span>
+      <span className="muted">{c.by}, {dayLabel(c.at)}, {clock(c.at)}</span>
+    </div>)}
+    {!all && log.length > 5 && <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAll(true)}>{t('Show all: {0}', log.length)}</button>}
+  </div>
 }
 
 /** Killer feature 3: one stock for every channel, with a safety buffer that pauses automatic channels before the last units sell twice. */
