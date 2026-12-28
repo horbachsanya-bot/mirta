@@ -42,7 +42,7 @@ export default function ClinicChats() {
               <Avatar name={c.name} hue={patients.find(x => x.id === c.patientId)?.hue ?? 210} size="lg" />
               <span className="grow"><span className="row between"><b style={{ fontWeight: c.unread ? 650 : 500 }} className="ellipsis">{c.name}</b><span className={'small ' + (chatLate(c) ? 'late' : 'faint')} style={{ flex: 'none' }}>{since !== null ? t('Waits {0}', span(C_NOW - since)) : clock(last.at)}</span></span>
                 <span className="row between"><span className={'small ellipsis ' + (c.unread ? '' : 'muted')}>{last.from === 'us' ? t('You:') + ' ' : ''}{last.text}</span>{c.unread > 0 && <span className="count hot">{c.unread}</span>}</span>
-                <span className="row gap6 small muted" style={{ marginTop: 3 }}><Channel id={c.via} label={false} size="xs" /><span className="grow">{CHAT_VIA[c.via]}</span>{!c.patientId && <span className="tag">{t('New person')}</span>}{wishFromChat(cfg, c) && <span className="tag">{t('Wants to book')}</span>}</span></span>
+                <span className="row wrap gap6 small muted" style={{ marginTop: 3 }}><Channel id={c.via} label={false} size="xs" /><span style={{ flex: '1 0 auto' }}>{CHAT_VIA[c.via]}</span>{!c.patientId && <span className="tag">{t('New person')}</span>}{wishFromChat(cfg, c) && <span className="tag">{t('Wants to book')}</span>}</span></span>
             </button>) })}
           {list.length === 0 && <div className="empty">{t('No messages match “{0}”.', q)}</div>}
         </div>

@@ -111,7 +111,7 @@ export default function Pipeline() {
       </Modal>}
       {form && <Modal onClose={() => setForm(null)} title={t('New deal')}>
         <div className="sec col" style={{ gap: 10 }} data-testid="deal-form">
-          <label className="field"><input autoFocus value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder={t('What the buyer wants, for example: 40 mugs for a café')} aria-label={t('Name')} /></label>
+          <label className="field"><input autoFocus value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder={t('Name, for example: 40 mugs')} aria-label={t('Name')} /></label>
           <div className="row gap6 wrap"><select className="btn grow" value={form.customerId} onChange={e => setForm({ ...form, customerId: e.target.value })} aria-label={t('Customer')}>{CUSTOMERS.filter(c => !c.mergedInto).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <select className="btn" value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value as ChannelId })} aria-label={t('Channel')}>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select></div>
           <div className="row gap6 wrap"><label className="field" style={{ width: 170 }}><input inputMode="decimal" value={form.value} onChange={e => setForm({ ...form, value: e.target.value })} placeholder={t('Amount, {0}', cur())} aria-label={t('Amount, {0}', cur())} /></label>

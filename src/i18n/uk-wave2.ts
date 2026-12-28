@@ -419,7 +419,7 @@ export const W: Record<string, string> = {
   'Not stated': 'Не вказано',
   'Why was the deal lost?': 'Чому угоду втрачено?',
   'Without a reason': 'Без причини',
-  'What the buyer wants, for example: 40 mugs for a café': 'Назва, наприклад: 40 горняток',
+  'Name, for example: 40 mugs': 'Назва, наприклад: 40 горняток',
   'Next step, for example: send the price list': 'Наступний крок: надіслати прайс',
   'Add the deal': 'Додати угоду',
   'Agree on the next step': 'Узгодити наступний крок',

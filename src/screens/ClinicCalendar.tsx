@@ -118,9 +118,9 @@ function BookForm() {
         {!old && !req && who === 'new' && <div className="col" style={{ gap: 10 }}>
           <div className="row"><label className="field grow"><input value={name} onChange={e => setName(e.target.value)} placeholder={t('Full name')} aria-label={t('Full name')} /></label><label className="field grow"><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder={t('Phone')} aria-label={t('Phone')} /></label></div>
           <ConsentField {...{ consent, setConsent, via, setVia }} label={t('Patient agreed to visit reminders')} /></div>}
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          {!old && <label className="grow"><span className="label">{t('Service')}</span><select className="btn" style={{ width: '100%' }} value={serviceId} onChange={e => pickService(e.target.value)}>{offered.map(s => <option key={s.id} value={s.id}>{t(s.name)}, {s.mins} {t('min')}</option>)}</select></label>}
-          <label className="grow"><span className="label">{t('Doctor')}</span><select className="btn" style={{ width: '100%' }} value={doctorId} onChange={e => setDoctor(e.target.value)}>{docs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
+        <div className="row wrap" style={{ alignItems: 'flex-end' }}>
+          {!old && <label className="grow" style={{ flexBasis: 170 }}><span className="label">{t('Service')}</span><select className="btn" style={{ width: '100%' }} value={serviceId} onChange={e => pickService(e.target.value)}>{offered.map(s => <option key={s.id} value={s.id}>{t(s.name)}, {s.mins} {t('min')}</option>)}</select></label>}
+          <label className="grow" style={{ flexBasis: 140 }}><span className="label">{t('Doctor')}</span><select className="btn" style={{ width: '100%' }} value={doctorId} onChange={e => setDoctor(e.target.value)}>{docs.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         </div>
         <label><span className="label">{t('Day')}</span><select className="btn" style={{ width: '100%' }} value={day} onChange={e => { setDay(Number(e.target.value)); setStart(null) }}>{days.map(d => <option key={d} value={d}>{dayName(d)}</option>)}</select></label>
         <div><span className="label">{req && req.part !== 'any' ? t('Free times, {0} is highlighted', t(PART[req.part])) : t('Free times')}</span>
