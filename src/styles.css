@@ -541,7 +541,6 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 .top.slim { padding-top: 8px; padding-bottom: 8px; }
 
 /* Today from widgets: the chooser, one column when a side is empty, managers' plans as a card */
-.bento-top { grid-column: 1 / -1; display: grid; justify-items: end; gap: 8px; margin-bottom: -4px; }
 .plans-grid .plan-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; width: auto; max-width: none; border: 0; padding: 0; margin: 0; }
 
 /* phone: a long switch (the five kinds on Analytics) scrolls sideways instead of pushing the page wider */
@@ -598,7 +597,6 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 
 /* Today as a board: widgets fill the grid without holes and swap places by the handle */
 .today { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); align-content: start; }
-.today .bento-top { margin: 0; }
 /* the chooser in a drawer: groups one under the other, the switches of a group in columns */
 .widget-set { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 14px; align-content: start; }
 .widget-group { display: grid; gap: 7px; } .widget-group > b { font-weight: 600; }

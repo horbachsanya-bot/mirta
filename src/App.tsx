@@ -313,6 +313,7 @@ export default function App() {
               <div className="grow" style={{ minWidth: 0 }}><h1 className="ellipsis">{isHome ? t(greeting, ME.name.split(' ')[0]) : t(TITLES[route])}</h1>
                 {isHome && <div className="top-sub ellipsis">{inClinic ? CLINIC : shopName} · {new Date(inClinic ? C_NOW : NOW).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>}</div>
               <button className="top-search only-d" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow">{t(inClinic ? 'Search patients, screens' : 'Search orders, customers')}</span><kbd>Ctrl K</kbd></button>
+              {isHome && <button className="btn ghost icon" aria-haspopup="dialog" onClick={() => quick('widgets', route)} aria-label={t('Set up the widgets')} title={t('Set up the widgets')}><Cog size={17} /></button>}
               <span className="bell">
                 <button className={'btn ghost icon' + (make ? ' on' : '')} onClick={() => { setMake(m => !m); setBell(false) }} aria-label={t('Create')} title={t('Create')} aria-expanded={make}><Plus size={18} /></button>
                 {make && <><div className="bell-back" onClick={() => setMake(false)} />
