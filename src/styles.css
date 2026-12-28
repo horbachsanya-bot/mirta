@@ -203,7 +203,7 @@ select.badge { appearance: none; border: 0; cursor: pointer; padding-right: 8px;
 .pal-item { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: var(--r-md); width: 100%; color: var(--text-2); } .pal-item.on { background: var(--raised); color: var(--text); }
 @keyframes fade { from { opacity: 0 } } @keyframes slide { from { transform: translateX(24px); opacity: 0 } }
 .sec { padding: 16px 20px; border-bottom: 1px solid var(--line); } .sec:last-child { border-bottom: 0; }
-.kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 12px; } .kv > :nth-child(odd) { color: var(--text-3); }
+.kv { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 8px 12px; } .kv > :nth-child(odd) { color: var(--text-3); }
 .tl { position: relative; padding-left: 20px; } .tl::before { content: ''; position: absolute; left: 4px; top: 6px; bottom: 6px; width: 1px; background: var(--line-strong); }
 .tl-i { position: relative; padding-bottom: 12px; } .tl-i::before { content: ''; position: absolute; left: -20px; top: 5px; width: 9px; height: 9px; border-radius: 50%; background: var(--surface); border: 2px solid var(--accent); }
 .label { display: block; font-size: 12.5px; color: var(--text-2); margin-bottom: 6px; }
@@ -334,7 +334,7 @@ svg text { font-family: var(--font); }
   .chats.has-open > .c-list, .chats:not(.has-open) > .c-thread, .chats > .c-info { display: none; }
   .pgrid { padding: 4px 14px 14px; grid-template-columns: 1fr 1fr; gap: 10px; }
   .hbar { grid-template-columns: 96px 1fr 70px; } .funnel-step { grid-template-columns: 110px 1fr 48px; }
-  .kv { grid-template-columns: 110px 1fr; }
+  .kv { grid-template-columns: 110px minmax(0, 1fr); }
   .cal-week, .rem { grid-template-columns: minmax(0, 1fr); } .cal-week section + section { border-left: 0; } .phone { position: static; order: -1; } .phone-s { min-height: 0; }
   .q-row { padding: 12px 14px; flex-wrap: wrap; } .q-row .btn { margin-left: 42px; }
   .mrow.expand { background: var(--raised); flex-direction: column; }
