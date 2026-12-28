@@ -1,6 +1,6 @@
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
-import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Truck, Undo2 } from 'lucide-react'
+import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Truck, Undo2, X } from 'lucide-react'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Filters, Badge, Seg, Modal } from '../ui'
@@ -99,8 +99,8 @@ export function Transfers() {
   const clear = () => { setArrived(''); setDraft([]); pick('') }
   const order = () => { const err = orderGoods(to, all); if (err) return toast(t(err)); toast(t('Marked as ordered. It waits below until it comes.')); clear() }
   const arrive = (x: Incoming) => { setFrom('purchase'); setTo(x.to); pick(''); setDraft(x.lines); setArrived(x.id) }
-  return <Page><div className="toolbar"><WhSelect v={from} set={v => { setFrom(v); clear() }} label="Where from" sources /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
-    <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => pick(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
+  return <Page><div className="toolbar form"><WhSelect v={from} set={v => { setFrom(v); clear() }} label="Where from" sources /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
+    <select className="btn long" style={{ maxWidth: 260 }} value={pid} onChange={e => pick(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
     <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
     {buy && p && <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><span className="small muted">{t('{0} each', cur())}</span></label>}
     <button className="btn" onClick={add} disabled={!filled}><Plus size={15} />{t('One more product')}</button>
@@ -187,16 +187,17 @@ const PromoSwitch = ({ view, set }: { view: PromoView; set: (v: PromoView) => vo
 
 function PromoCodes({ view, set }: { view: PromoView; set: (v: PromoView) => void }) {
   const { codes, addCode, removeCode, toast } = useStore()
-  const [code, setCode] = useState(''), [pct, setPct] = useState(''), [to, setTo] = useState(''), [limit, setLimit] = useState(''), [min, setMin] = useState('')
+  const [code, setCode] = useState(''), [pct, setPct] = useState(''), [to, setTo] = useState(''), [limit, setLimit] = useState(''), [min, setMin] = useState(''), [open, setOpen] = useState(false)   // on a phone the form sits behind a button
   const save = () => { const err = addCode({ code, pct: Number(pct), to: to ? dayStart(to) + DAY - 1 : undefined, limit: limit ? Number(limit) : undefined, min: min ? fromShown(Number(min)) : undefined }); if (err) return toast(t(err))
-    toast(t('Promo code saved: {0}, −{1}%', code.trim().toUpperCase(), pct)); setCode(''); setPct(''); setTo(''); setLimit(''); setMin('') }
-  return <Page><div className="toolbar"><PromoSwitch view={view} set={set} />
-    <label className="field" style={{ width: 230 }}><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder={t('Code, for example SPRING10')} aria-label={t('Code')} autoComplete="off" /></label>
+    toast(t('Promo code saved: {0}, −{1}%', code.trim().toUpperCase(), pct)); setCode(''); setPct(''); setTo(''); setLimit(''); setMin(''); setOpen(false) }
+  return <Page><div className="toolbar form"><PromoSwitch view={view} set={set} />
+    <button className="btn only-m" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? <X size={15} /> : <Plus size={15} />}{t(open ? 'Close' : 'New promo code')}</button>
+    <div className={'fold' + (open ? ' open' : '')}><label className="field long" style={{ width: 230 }}><input value={code} onChange={e => setCode(e.target.value.toUpperCase())} placeholder={t('Code, for example SPRING10')} aria-label={t('Code')} autoComplete="off" /></label>
     <label className="field" style={{ width: 120 }}><input type="number" min={1} max={90} value={pct} onChange={e => setPct(e.target.value)} placeholder={t('Discount, %')} aria-label={t('Discount, %')} /></label>
     <label className="field" style={{ width: 150 }} title={t('Last day, empty: no end')}><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label={t('Last day, empty: no end')} /></label>
     <label className="field" style={{ width: 180 }} title={t('How many orders may use the code, empty: no limit')}><input type="number" min={1} value={limit} onChange={e => setLimit(e.target.value)} placeholder={t('Limit of uses')} aria-label={t('Limit of uses')} /></label>
     <label className="field" style={{ width: 170 }} title={t('Least goods total for the code, empty: any order')}><input type="number" min={0} value={min} onChange={e => setMin(e.target.value)} placeholder={t('Goods from, {0}', cur())} aria-label={t('Goods from, {0}', cur())} /></label>
-    <button className="btn primary" onClick={save} disabled={!code.trim() || !pct}><Percent size={15} />{t('Save the code')}</button>
+    <button className="btn primary" onClick={save} disabled={!code.trim() || !pct}><Percent size={15} />{t('Save the code')}</button></div>
     <span className="grow" /><Demo>Demo: the manager types the code in a new order made by hand, once per buyer. Shops and marketplaces do not know these codes.</Demo></div>
     <Body><Rows<PromoCode> rows={codes} id={x => x.code} none="No promo codes yet" cols={[
       { h: 'Code', c: x => <b className="num" style={{ fontWeight: 550 }}>{x.code}</b>, s: x => x.code },
@@ -216,24 +217,25 @@ export function Promos() {
 
 function PromoList({ view, set }: { view: PromoView; set: (v: PromoView) => void }) {
   const { promos, addPromo, endPromo, toast } = useStore()
-  const [pid, setPid] = useState(''), [pct, setPct] = useState(''), [from, setFrom] = useState(iso(NOW)), [to, setTo] = useState(iso(NOW + 7 * DAY))
+  const [pid, setPid] = useState(''), [pct, setPct] = useState(''), [from, setFrom] = useState(iso(NOW)), [to, setTo] = useState(iso(NOW + 7 * DAY)), [open, setOpen] = useState(false)
   // the list holds products and whole categories: a category is 'cat:' plus its name
   const cat = pid.startsWith('cat:') ? pid.slice(4) : '', p = cat ? undefined : prod(pid), after = p && Number(pct) > 0 ? promoPrice(p.price, Number(pct)) : null
   const inCat = cat ? promoProducts({ productId: '', category: cat }) : [], below = Number(pct) > 0 ? inCat.filter(x => promoPrice(x.price, Number(pct)) <= x.cost).length : 0
   const count = (n: number) => n + ' ' + tn(n, 'product', 'products')
   const start = () => { const err = addPromo({ productId: cat ? '' : pid, category: cat || undefined, pct: Number(pct), from: dayStart(from), to: dayStart(to) + DAY - 1 }); if (err) return toast(t(err))
-    toast(t('Promotion saved: {0}, −{1}%', t(cat || p!.name), pct)); setPid(''); setPct('') }
+    toast(t('Promotion saved: {0}, −{1}%', t(cat || p!.name), pct)); setPid(''); setPct(''); setOpen(false) }
   // for a category the price and what is left are those of its cheapest and its thinnest product
   const priceOf = (x: Promo) => Math.min(...promoProducts(x).map(y => promoPrice(y.price, x.pct)))
   const left = (x: Promo) => Math.min(...promoProducts(x).map(y => promoPrice(y.price, x.pct) - y.cost))
-  return <Page><div className="toolbar"><PromoSwitch view={view} set={set} />
-    <select className="btn" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option><optgroup label={t('Whole category')}>{[...new Set(PRODUCTS.map(x => x.category))].map(c => <option key={c} value={'cat:' + c}>{t(c)}, {count(PRODUCTS.filter(x => x.category === c).length)}</option>)}</optgroup><optgroup label={t('One product')}>{PRODUCTS.map(x => <option key={x.id} value={x.id}>{t(x.name)} — {money(x.price)}</option>)}</optgroup></select>
+  return <Page><div className="toolbar form"><PromoSwitch view={view} set={set} />
+    <button className="btn only-m" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? <X size={15} /> : <Plus size={15} />}{t(open ? 'Close' : 'New promotion')}</button>
+    <div className={'fold' + (open ? ' open' : '')}><select className="btn long" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option><optgroup label={t('Whole category')}>{[...new Set(PRODUCTS.map(x => x.category))].map(c => <option key={c} value={'cat:' + c}>{t(c)}, {count(PRODUCTS.filter(x => x.category === c).length)}</option>)}</optgroup><optgroup label={t('One product')}>{PRODUCTS.map(x => <option key={x.id} value={x.id}>{t(x.name)} — {money(x.price)}</option>)}</optgroup></select>
     <label className="field" style={{ width: 120 }}><input type="number" min={1} max={90} value={pct} onChange={e => setPct(e.target.value)} placeholder={t('Discount, %')} aria-label={t('Discount, %')} /></label>
     <label className="field" style={{ width: 150 }}><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label={t('First day')} /></label>
     <label className="field" style={{ width: 150 }}><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label={t('Last day')} /></label>
     <button className="btn primary" onClick={start} disabled={!pid || !pct || !from || !to}><Percent size={15} />{t('Save the promotion')}</button>
     {p && after !== null && <span className="small num" data-testid="promo-hint" style={{ color: after <= p.cost ? 'var(--tone-red)' : 'var(--text-2)' }}>{after <= p.cost ? t('Below cost: {0} a piece, you lose {1}', money(after, 2), money(p.cost - after, 2)) : t('{0} a piece, {1} is left', money(after, 2), money(after - p.cost, 2))}</span>}
-    {cat && Number(pct) > 0 && <span className="small num" data-testid="promo-hint" style={{ color: below ? 'var(--tone-red)' : 'var(--text-2)' }}>{below ? t('{0}, {1} of them below cost', count(inCat.length), below) : t('{0} get the discount', count(inCat.length))}</span>}
+    {cat && Number(pct) > 0 && <span className="small num" data-testid="promo-hint" style={{ color: below ? 'var(--tone-red)' : 'var(--text-2)' }}>{below ? t('{0}, {1} of them below cost', count(inCat.length), below) : t('{0} get the discount', count(inCat.length))}</span>}</div>
     <span className="grow" /><Demo>Demo: the promo price goes into new orders made by hand. Shops and marketplaces are not updated.</Demo></div>
     <Body><Rows<Promo> rows={promos} id={x => x.id} none="No promotions yet" cols={[
       { h: 'Product', c: x => x.category ? <span><span style={{ fontWeight: 550, display: 'block' }}>{t(x.category)}</span><span className="small muted">{t('Whole category')}, {count(promoProducts(x).length)}</span></span> : <Name p={prod(x.productId)!} />, s: x => t(x.category || prod(x.productId)!.name) },

@@ -430,7 +430,7 @@ export const W: Record<string, string> = {
   'Discount, %': 'Знижка, %',
   'First day': 'Перший день',
   'Last day': 'Останній день',
-  'Save the promotion': 'Зберегти акцію',
+  'Save the promotion': 'Зберегти акцію', 'New promotion': 'Нова акція', 'New promo code': 'Новий код',
   'Promotion saved: {0}, −{1}%': 'Акцію збережено: {0}, −{1}%',
   'Below cost: {0} a piece, you lose {1}': 'Нижче собівартості: {0} за штуку, втрата {1}',
   '{0} a piece, {1} is left': '{0} за штуку, залишиться {1}',

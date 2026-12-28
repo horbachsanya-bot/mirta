@@ -315,6 +315,8 @@ svg text { font-family: var(--font); }
   .top { padding: 10px 14px; } .top h1 { font-size: 18px; }
   .only-m { display: inline-flex !important; } .only-d { display: none !important; }
   .fold:not(.open) { display: none; } .btn.m-icon { width: 34px; padding: 0; } .btn.m-icon > span { display: none; }   /* phone: filters behind a button, long buttons as icons */
+  /* phone: the fields of a form fill their rows */
+  .form select.btn, .form .field { flex: 1 1 130px; min-width: 0; max-width: none !important; } .form .long { flex: 3 1 180px !important; } .form .btn:not(.icon):not(.ghost) { flex-grow: 1; justify-content: center; } .form select.btn { justify-content: initial; } .form > .grow { display: none; }
   .pad { padding: 14px; } .tabs { padding: 0 14px; } .toolbar { padding: 10px 14px; }
   .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--line); background: var(--surface); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); flex: none; }
   .tabbar button { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 11px; color: var(--text-3); padding: 5px 0; border-radius: 10px; position: relative; font-weight: 500; }
