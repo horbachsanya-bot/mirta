@@ -331,7 +331,7 @@ export const W: Record<string, string> = {
   'to: {0}': 'на: {0}',
   '{0} in stock, {1} reserved': 'на складі {0}, у резерві {1}',
   'As it was at first': 'Повернути початкові',
-  'No widgets are on. Pick them under the “Widgets” button.': 'Жодного віджета не ввімкнено. Виберіть їх кнопкою «Віджети».',
+  'No widgets are on. Pick them under the cog above.': 'Жодного віджета не ввімкнено. Виберіть їх під шестернею вгорі.', 'Set up the widgets': 'Налаштувати віджети',
   'The same sections as in the menu. Drag a widget by its handle onto another one to swap them, on a wide screen the arrows next to it change its width. Kept in this browser.': 'Ті самі розділи, що й у меню. Щоб поміняти віджети місцями, перетягніть один на інший за ручку вгорі; на широкому екрані стрілки поруч змінюють ширину. Зберігається в цьому браузері.',
   'Make a purchase': 'Оформити закупівлю', 'Mark as ordered': 'Замовлено, в дорозі', 'Marked as ordered. It waits below until it comes.': 'Позначено як замовлене. Чекає приймання нижче.', 'On the way': 'У дорозі', '{0} on the way': 'у дорозі: {0}', 'Ordered {0}, to: {1}': 'Замовлено {0}, на: {1}', 'Check the quantity and the price in the form above': 'Перевірте кількість і ціну у формі вище', 'Not yet': 'Ще ні', 'It has come': 'Приїхало', 'The order to the supplier is cancelled': 'Замовлення постачальнику скасовано', 'Goods from a supplier are on the way to this warehouse. Receive or cancel them first.': 'На цей склад їде товар від постачальника. Спершу прийміть або скасуйте його.',
   'Change {0}': 'Змінити: {0}',

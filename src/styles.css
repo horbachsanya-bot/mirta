@@ -599,10 +599,10 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 /* Today as a board: widgets fill the grid without holes and swap places by the handle */
 .today { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .today .bento-top { margin: 0; }
-/* the chooser: a column per group, the columns share the whole width */
-.widget-set { display: flex; flex-wrap: wrap; gap: 12px 20px; padding: 14px 16px; justify-self: stretch; } .widget-set > :first-child { flex: 1 0 100%; } .widget-set > :first-child > span { flex: 1 1 260px; }
-.widget-group { flex: 1 1 150px; display: grid; gap: 7px; align-content: start; } .widget-group > b { font-weight: 550; } .widget-group .switch { flex: none; }
-.widget-group > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr)); gap: 7px 16px; }
+/* the chooser in a drawer: groups one under the other, the switches of a group in columns */
+.widget-set { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 14px; align-content: start; }
+.widget-group { display: grid; gap: 7px; } .widget-group > b { font-weight: 600; }
+.widget-group > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 7px 16px; }
 .w-board { position: relative; }
 /* --grow: the height a widget gets on top of its own, to meet the wide widget under it */
 .bd-in > .card::after { content: ''; display: block; height: var(--grow); }

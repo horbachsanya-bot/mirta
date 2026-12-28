@@ -1,9 +1,9 @@
 // Today's board: where the widgets stand and a short widget for every section of the menu.
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
-import { LayoutDashboard, GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
+import { Settings as Cog, X, GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { t, tn } from '../i18n'
 import { NOW, DAY, CUSTOMERS, PRODUCTS, STAGES, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
-import { useStore, Badge, type Route } from '../ui'
+import { useStore, Badge, Drawer, type Route } from '../ui'
 import { GAP, arrange, lay, type Plan } from '../board'
 import { AUTO_LOG } from '../automations'
 import { SOURCES, WAREHOUSES, openWh, qtyAt, promoState, countDiff, isOverdue } from '../stock'
@@ -83,14 +83,17 @@ export function useWidgets<T extends string>(key: string, groups: { label: strin
   const keep = (n: T[]) => { setOn(n); save(key, n) }, resize = (n: typeof sizes) => { setSizes(n); save(key + '-wide', n) }
   return { groups, names, on, keep, isWide: (w: T) => sizes[w] ?? wide.includes(w), size: (w: T, big: boolean) => resize({ ...sizes, [w]: big }), flip: (w: T) => keep(on.includes(w) ? on.filter(x => x !== w) : [...on, w]), reset: () => { keep(first); resize({}) } }
 }
-/** A Today screen: the "Widgets" button with the chooser and the board under it. The figures (`kpi`) take the whole row when wide. */
+/** A Today screen: the cog that opens the chooser in a drawer and the board under it. The figures (`kpi`) take the whole row when wide. */
 export function WidgetScreen<T extends string>({ w, children }: { w: ReturnType<typeof useWidgets<T>>; children: (id: T) => ReactNode }) {
   const [setup, setSetup] = useState(false)
   return <div className="pad today">
-    <div className="bento-top"><button className="btn sm ghost" aria-expanded={setup} onClick={() => setSetup(v => !v)}><LayoutDashboard size={14} />{t('Widgets')}</button>
-      {setup && <div className="card widget-set" data-testid="widget-set"><div className="row between wrap"><span className="small muted">{t('The same sections as in the menu. Drag a widget by its handle onto another one to swap them, on a wide screen the arrows next to it change its width. Kept in this browser.')}</span><button className="btn sm" onClick={w.reset}>{t('As it was at first')}</button></div>
-        {w.groups.map(g => <div key={g.label} className="widget-group"><b>{t(g.label)}</b><div>{g.items.map(([id, l]) => <label key={id} className="row gap6"><button className={'switch' + (w.on.includes(id) ? ' on' : '')} role="switch" aria-checked={w.on.includes(id)} aria-label={t(l)} onClick={() => w.flip(id)} />{t(l)}</label>)}</div></div>)}</div>}</div>
-    {w.on.length === 0 && <div className="empty">{t('No widgets are on. Pick them under the “Widgets” button.')}</div>}
+    <div className="bento-top"><button className="btn sm ghost icon" aria-haspopup="dialog" onClick={() => setSetup(true)} aria-label={t('Set up the widgets')} title={t('Set up the widgets')}><Cog size={16} /></button></div>
+    {setup && <Drawer onClose={() => setSetup(false)}>
+      <div className="sec row between"><h1>{t('Widgets')}</h1><button className="btn ghost icon" onClick={() => setSetup(false)} aria-label={t('Close')}><X size={18} /></button></div>
+      <div className="sec widget-set" data-testid="widget-set"><span className="small muted">{t('The same sections as in the menu. Drag a widget by its handle onto another one to swap them, on a wide screen the arrows next to it change its width. Kept in this browser.')}</span>
+        {w.groups.map(g => <div key={g.label} className="widget-group"><b>{t(g.label)}</b><div>{g.items.map(([id, l]) => <label key={id} className="row gap6"><button className={'switch' + (w.on.includes(id) ? ' on' : '')} role="switch" aria-checked={w.on.includes(id)} aria-label={t(l)} onClick={() => w.flip(id)} />{t(l)}</label>)}</div></div>)}</div>
+      <div className="sec row"><button className="btn" onClick={w.reset}>{t('As it was at first')}</button></div></Drawer>}
+    {w.on.length === 0 && <div className="empty">{t('No widgets are on. Pick them under the cog above.')}</div>}
     <Board ids={w.on} span={id => !w.isWide(id) ? 1 : id === 'kpi' ? 4 : 2} onOrder={w.keep} onSize={w.size} name={id => t(w.names[id])}>{children}</Board>
   </div>
 }
