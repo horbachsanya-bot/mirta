@@ -3,7 +3,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { Search, Star, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { t, tn, dateLocale } from '../i18n'
 import { NOW, DAY, TEAM, MANAGERS, customer, money, dayLabel, clock, ago } from '../data'
-import { useSort, Avatar, Badge, Seg, Mark, useStore, useQuick } from '../ui'
+import { Filters, useSort, Avatar, Badge, Seg, Mark, useStore, useQuick } from '../ui'
 import { AUTO_LOG } from '../automations'
 import { TASK_KINDS, taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSALS, PROPOSAL_STATUS, CONTRACTS, CONTRACT_STATUS, endsSoon, SERVICES, INVOICE_STATUS, invoices, payments, forecast, stageLabel, activity,
   type Task, type TaskBucket, type Company, type Proposal, type Contract, type Service, type ForecastRow, type Act } from '../work'
@@ -166,7 +166,7 @@ export function Payments() {
   const all = payments(txns).filter(x => has(x.ref + x.method, q) && (kind === 'all' || (kind === 'in') === (x.kind === 'income')))
   const got = all.filter(x => x.kind === 'income').reduce((s, x) => s + x.amount, 0), back = all.filter(x => x.kind !== 'income').reduce((s, x) => s + x.amount, 0)
   return <Page>
-    <div className="toolbar"><Find q={q} set={setQ} hint="Order or payment method" /><Seg value={kind} onChange={setKind} options={[{ value: 'all', label: t('All') }, { value: 'in', label: t('Received') }, { value: 'out', label: t('Refunds') }]} /><span className="grow" />
+    <div className="toolbar"><Find q={q} set={setQ} hint="Order or payment method" /><Filters n={+(kind !== 'all')}><Seg value={kind} onChange={setKind} options={[{ value: 'all', label: t('All') }, { value: 'in', label: t('Received') }, { value: 'out', label: t('Refunds') }]} /></Filters><span className="grow" />
       <span className="small muted">{t('Received')}: <b className="num" style={{ color: 'var(--text)' }}>{money(got)}</b>, {t('refunded')}: <b className="num" style={{ color: 'var(--text)' }}>{money(back)}</b></span></div>
     <Body><Rows rows={all} id={x => x.id} none="No payments here" cols={[
       { h: 'Payment', c: x => <span style={{ fontWeight: 550 }}>{t(x.kind === 'income' ? 'Payment for {0}' : 'Refund for {0}', x.ref)}</span>, s: x => x.ref },

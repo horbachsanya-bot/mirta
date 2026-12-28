@@ -1,6 +1,6 @@
 import type { ImportResult } from './importer'
 import { createContext, useContext, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
-import { X, Search, Plus, Globe, ArrowUp, ArrowDown } from 'lucide-react'
+import { X, Search, Plus, Globe, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
 import { t, getLocale } from './i18n'
 import { CHANNELS, STATUSES, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
@@ -129,6 +129,12 @@ export function Look({ compact }: { compact?: boolean }) {
   </div>
 }
 
+/** Filters of a toolbar: in the row on a wide screen, behind one button on a phone. `n`: how many are set. */
+export function Filters({ n, children }: { n: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return <><button className="btn only-m" aria-expanded={open} onClick={() => setOpen(v => !v)}><SlidersHorizontal size={15} />{t('Filters')}{n > 0 && <span className="pill num">{n}</span>}</button>
+    <div className={'fold' + (open ? ' open' : '')}>{children}</div></>
+}
 export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; title?: string }[] }) {
   return <div className="seg" role="tablist">{options.map(o => <button key={o.value} role="tab" aria-selected={o.value === value} title={o.title} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>
 }

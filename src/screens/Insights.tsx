@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ArrowDownLeft, ArrowUpRight, PackageX, Plus } from 'lucide-react'
+import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Plus } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
-import { useStore, useQuick, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge } from '../ui'
+import { useStore, useQuick, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
 /** A whole phrase in the right form for a count: {0} is the count, extra arguments fill {1}, {2}… */
@@ -28,11 +28,11 @@ export function Finance() {
   return (
     <Page>
       <div className="toolbar"><Find q={q} set={setQ} hint="Search by order, category or method" />
-        <Seg value={kind} onChange={k => { setKind(k); setCat('') }} options={[{ value: 'all', label: t('All') }, { value: 'income', label: t('In') }, { value: 'expense', label: t('Out') }, { value: 'loss', label: t('Losses') }]} />
-        <select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
+        <Filters n={[kind !== 'all', cat].filter(Boolean).length}><Seg value={kind} onChange={k => { setKind(k); setCat('') }} options={[{ value: 'all', label: t('All') }, { value: 'income', label: t('In') }, { value: 'expense', label: t('Out') }, { value: 'loss', label: t('Losses') }]} />
+        <select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select></Filters>
         <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }, { value: 'all', label: t('All time') }]} />
-        <span className="grow" /><button className="btn" onClick={() => go('analytics')}>{t('Charts are in Analytics')}</button>
-        <button className="btn primary" onClick={() => setForm(form ? null : { kind: 'expense', category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer' })} aria-expanded={!!form}><Plus size={15} />{t('Add a line')}</button></div>
+        <span className="grow" /><button className="btn m-icon" onClick={() => go('analytics')} aria-label={t('Charts are in Analytics')}><ChartColumn size={15} className="only-m" /><span>{t('Charts are in Analytics')}</span></button>
+        <button className="btn primary m-icon" aria-label={t('Add a line')} onClick={() => setForm(form ? null : { kind: 'expense', category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer' })} aria-expanded={!!form}><Plus size={15} /><span>{t('Add a line')}</span></button></div>
       {form && <div className="toolbar" data-testid="txn-form">
         <Seg value={form.kind} onChange={k => setForm({ ...form, kind: k, category: (k === 'income' ? INCOME_CATS : EXPENSE_CATS)[0] })} options={[{ value: 'expense', label: t('Expense') }, { value: 'income', label: t('Money in') }]} />
         <select className="btn" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} aria-label={t('Category')}>{(form.kind === 'income' ? INCOME_CATS : EXPENSE_CATS).map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
