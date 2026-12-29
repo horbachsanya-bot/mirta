@@ -610,6 +610,7 @@ export const W: Record<string, string> = {
   'Barcode or SKU, then Enter': 'Штрихкод або артикул, потім Enter',
   'A scanner types the code like a keyboard. In the demo the barcode is the SKU. You can also tick a line by hand.': 'Сканер вводить код як клавіатура. У демо штрихкод збігається з артикулом. Рядок можна позначити й вручну.',
   '{0} is not in this order. Put it back.': '{0} немає в цьому замовленні. Покладіть назад.',
+  'Search proposals': 'Пошук пропозицій', 'Search invoices': 'Пошук рахунків', 'Search payments': 'Пошук оплат',
   '{0} is already packed in full.': '{0} уже спаковано повністю.',
 }
 export const WP: Record<string, [string, string, string]> = { buyer: ['покупець', 'покупці', 'покупців'], 'open chat': ['відкритий чат', 'відкриті чати', 'відкритих чатів'], message: ['повідомлення', 'повідомлення', 'повідомлень'], deal: ['угода', 'угоди', 'угод'] }

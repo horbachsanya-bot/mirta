@@ -44,7 +44,7 @@ export function Customers() {
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="toolbar">
-        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Name, phone, email or city')} aria-label={t('Search customers')} /></label>
+        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search customers')} title={t('Name, phone, email or city')} aria-label={t('Name, phone, email or city')} /></label>
         <Filters n={[chan, tag].filter(Boolean).length}><select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label={t('First channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
         <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select></Filters>
         <span className="grow" /><span className="small muted num only-d">{list.length} {tn(list.length, 'customer', 'customers')}</span>
@@ -137,7 +137,7 @@ export function Products() {
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="toolbar">
-        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Product name or SKU')} aria-label={t('Search products')} /></label>
+        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search products')} title={t('Product name or SKU')} aria-label={t('Product name or SKU')} /></label>
         <Filters n={[cat, lowOnly, attn].filter(Boolean).length}><select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
         <button className="btn" onClick={() => setLowOnly(v => !v)} aria-pressed={lowOnly}><span className={'switch' + (lowOnly ? ' on' : '')} style={{ transform: 'scale(.8)' }} />{t('Low stock only')}</button>
         <button className="btn" onClick={() => setAttn(v => !v)} aria-pressed={attn}><span className={'switch' + (attn ? ' on' : '')} style={{ transform: 'scale(.8)' }} />{t('Shops need attention')}</button></Filters>

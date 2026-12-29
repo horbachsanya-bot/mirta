@@ -45,7 +45,7 @@ export default function Orders() {
           {s === 'all' ? t('All orders') : t(STATUSES[s].label)}<span className="count">{s === 'all' ? orders.length : orders.filter(o => o.status === s).length}</span></button>)}
       </div>
       <div className="toolbar">
-        <label className="field grow" style={{ maxWidth: 230, minWidth: 160 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Number, buyer, phone, product or tracking')} aria-label={t('Search orders')} /></label>
+        <label className="field grow" style={{ maxWidth: 230, minWidth: 160 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search orders')} title={t('Number, buyer, phone, product or tracking')} aria-label={t('Number, buyer, phone, product or tracking')} /></label>
         <select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label={t('Channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
         <select className="btn" value={pay} onChange={e => setPay(e.target.value as PayStatus | '')} aria-label={t('Payment')}><option value="">{t('Any payment')}</option>{Object.entries(PAY).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}</select>
         <Filters n={[mgr, wh, days].filter(Boolean).length}><select className="btn" value={mgr} onChange={e => setMgr(e.target.value)} aria-label={t('Manager')}><option value="">{t('All managers')}</option>{TEAM.slice(0, 3).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
@@ -136,7 +136,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('Items')}</h3>
           <div className="col" style={{ gap: 10 }}>{o.items.map((it, i) => { const p = product(it.productId); return (
-            <div key={i} className="row"><Thumb name={p.name} hue={p.hue} /><div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{t(p.name)}</div><div className="small muted">{p.sku}, {t('{0} left in stock', p.stock - p.reserved)}</div></div>
+            <div key={i} className="row"><Thumb name={p.name} hue={p.hue} /><div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{t(p.name)}</div><div className="small muted">{p.sku}, {p.stock < p.reserved ? <span style={{ color: 'var(--tone-red)' }}>{t('{0} short for all orders', p.reserved - p.stock)}</span> : t('{0} left in stock', p.stock - p.reserved)}</div></div>
               <span className="muted num">{it.qty} × {money(it.price)}</span><span className="num" style={{ minWidth: 70, whiteSpace: 'nowrap', textAlign: 'right', fontWeight: 550 }}>{money(it.qty * it.price, 2)}</span></div>) })}</div>
           <div className="col gap6" style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed var(--line-strong)' }}>
             <div className="row between muted"><span>{t('Subtotal')}</span><span className="num">{money(sub, 2)}</span></div>

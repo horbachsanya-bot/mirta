@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { X, GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { t, tn } from '../i18n'
 import { NOW, DAY, CUSTOMERS, PRODUCTS, STAGES, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
-import { useStore, useQuick, Badge, Drawer, type Route } from '../ui'
+import { useStore, useQuick, Badge, freeText, Drawer, type Route } from '../ui'
 import { GAP, arrange, lay, type Plan } from '../board'
 import { AUTO_LOG } from '../automations'
 import { SOURCES, WAREHOUSES, openWh, qtyAt, promoState, countDiff, isOverdue } from '../stock'
@@ -115,7 +115,7 @@ export function SectionWidget({ id, title }: { id: Section; title: string }) {
     customers: () => { const by = new Map<string, [n: number, sum: number]>(); s.orders.filter(o => o.status !== 'cancelled' && o.status !== 'returned').forEach(o => { const [n, sum] = by.get(o.customerId) ?? [0, 0]; by.set(o.customerId, [n + 1, sum + o.total]) })
       return [t('Who bought the most'), CUSTOMERS.filter(c => !c.mergedInto && by.has(c.id)).sort((a, b) => by.get(b.id)![1] - by.get(a.id)![1]).slice(0, 5).map(c => ({ id: c.id, title: c.name, sub: by.get(c.id)![0] + ' ' + tn(by.get(c.id)![0], 'order', 'orders'), right: money(by.get(c.id)![1]) }))] },
     sequences: () => [t('Demo: nothing is sent'), SEQUENCES.map(x => ({ id: x.id, title: t(x.name), sub: x.enrolled + ' ' + t('in the chain'), right: <Badge tone={x.on ? 'green' : 'gray'}>{t(x.on ? 'On' : 'Off')}</Badge> }))],
-    stock: () => [t('The least left to sell'), [...PRODUCTS].sort((a, b) => a.stock - a.reserved - b.stock + b.reserved).map(p => { const n = p.stock - p.reserved; return { id: p.id, title: t(p.name), sub: t('{0} in stock, {1} reserved', p.stock, p.reserved), right: n < 8 ? <Badge tone={n > 0 ? 'amber' : 'red'} dot={false}>{n}</Badge> : n } })],
+    stock: () => [t('The least left to sell'), [...PRODUCTS].sort((a, b) => a.stock - a.reserved - b.stock + b.reserved).map(p => { const n = p.stock - p.reserved; return { id: p.id, title: t(p.name), sub: t('{0} in stock, {1} reserved', p.stock, p.reserved), right: n < 8 ? <Badge tone={n > 0 ? 'amber' : 'red'} dot={false}>{freeText(n)}</Badge> : n } })],
     warehouses: () => [t('Units in each warehouse'), openWh().map(x => ({ id: x.id, title: t(x.name), sub: t(x.city), right: PRODUCTS.reduce((n, p) => n + qtyAt(p, x.id, s.extra), 0) }))],
     stocktake: () => [t('The latest counts'), s.stockCounts.map(x => { const c = countDiff(x.lines); return { id: x.id, title: wh(x.wh), sub: dayLabel(x.at) + ', ' + x.by, right: c.net === 0 ? '0' : (c.net > 0 ? '+' : '−') + Math.abs(c.net) } })],
     transfers: () => [t('On the way') + ': ' + s.incoming.length, [...s.incoming.map(x => ({ id: x.id, title: goods(x.lines), sub: t('to: {0}', wh(x.to)), right: <Badge tone={isOverdue(x) ? 'red' : 'blue'}>{x.due ? dayLabel(x.due) : t('On the way')}</Badge> })), ...s.transfers.map(x => ({ id: x.id, title: goods(x.lines), sub: wh(x.from) + ' → ' + wh(x.to), right: x.undone ? t('Cancelled') : dayLabel(x.at) }))]],

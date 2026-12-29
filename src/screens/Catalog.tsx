@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Truck, Undo2, X } from 'lucide-react'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
-import { useStore, useQuick, QUICK, Filters, Badge, Seg, Modal } from '../ui'
+import { useStore, useQuick, QUICK, Filters, Badge, freeText, Seg, Modal } from '../ui'
 import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, lastPurchase, comingIn, isOverdue, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
@@ -21,7 +21,7 @@ export function Stock() {
   const shown = openWh().filter(x => !w || x.id === w)
   const list = PRODUCTS.filter(p => has(t(p.name) + p.name + p.sku, q) && (!low || free(p) < 8) && (!w || qtyAt(p, w, extra) > 0))
   const units = list.reduce((s, p) => s + shown.reduce((a, x) => a + qtyAt(p, x.id, extra), 0), 0)
-  return <Page><div className="toolbar"><Find q={q} set={setQ} hint="Product name or SKU" /><Filters n={[w, low].filter(Boolean).length}><WhSelect v={w} set={setW} label="Warehouse" all />
+  return <Page><div className="toolbar"><Find q={q} set={setQ} hint="Product name or SKU" short="Search products" /><Filters n={[w, low].filter(Boolean).length}><WhSelect v={w} set={setW} label="Warehouse" all />
     <button className="btn" onClick={() => setLow(v => !v)} aria-pressed={low}><span className={'switch' + (low ? ' on' : '')} style={{ transform: 'scale(.8)' }} />{t('Low stock only')}</button></Filters>
     <span className="grow" /><span className="small muted num only-d">{t('{0} units, {1} products', units, list.length)}</span>
     <button className="btn primary" onClick={() => { QUICK.open = 'receive'; go('transfers') }}><PackagePlus size={15} />{t('Receive goods')}</button></div>
@@ -30,7 +30,7 @@ export function Stock() {
       ...shown.map(x => ({ h: x.name, right: true, lab: true, c: (p: Product) => qtyAt(p, x.id, extra) || <span className="faint">0</span>, s: (p: Product) => qtyAt(p, x.id, extra) })),
       { h: 'In all warehouses', right: true, lab: true, c: p => <b style={{ fontWeight: 550 }}>{p.stock}</b>, s: p => p.stock },
       { h: 'Reserved', right: true, lab: true, c: p => p.reserved, s: p => p.reserved },
-      { h: 'Free to sell', right: true, lab: true, c: p => free(p) <= 0 ? <Badge tone="red" dot={false}>{free(p)}</Badge> : free(p) < 8 ? <Badge tone="amber" dot={false}>{free(p)}</Badge> : free(p), s: free },
+      { h: 'Free to sell', right: true, lab: true, c: p => free(p) <= 0 ? <Badge tone="red" dot={false}>{freeText(free(p))}</Badge> : free(p) < 8 ? <Badge tone="amber" dot={false}>{free(p)}</Badge> : free(p), s: free },
     ]} /></Body></Page>
 }
 
@@ -154,7 +154,7 @@ export function Stocktake() {
   const loss = lines.reduce((s, p) => s + Math.max(0, was(p) - (num(p) ?? was(p))) * p.cost, 0)
   const save = () => { countStock(w, lines.map(p => ({ productId: p.id, was: was(p), counted: num(p)!, cost: p.cost }))); toast(t('Count saved, lines changed: {0}', differ)); setDraft(null); setQ('') }
   const diff = (n: number) => n === 0 ? <span className="faint">0</span> : <Badge tone={n > 0 ? 'green' : 'red'} dot={false}>{(n > 0 ? '+' : '−') + Math.abs(n)}</Badge>
-  if (draft) return <Page><div className="toolbar"><b style={{ fontWeight: 550 }}>{t('Counting: {0}', t(wh(w).name))}</b><Find q={q} set={setQ} hint="Product name or SKU" /><span className="grow" />
+  if (draft) return <Page><div className="toolbar"><b style={{ fontWeight: 550 }}>{t('Counting: {0}', t(wh(w).name))}</b><Find q={q} set={setQ} hint="Product name or SKU" short="Search products" /><span className="grow" />
     <span className="small muted num">{bad ? t('Enter whole numbers, zero or more') : t('Lines that differ: {0}', differ)}</span>
     <button className="btn" onClick={() => { setDraft(null); setQ('') }}>{t('Cancel')}</button><button className="btn primary" onClick={save} disabled={bad}>{t('Save the count')}</button>
     {loss > 0.005 && !bad && <b className="small" style={{ flexBasis: '100%', fontWeight: 550, color: 'var(--tone-red)' }} data-testid="shortage">{t('Shortage at cost: {0}. It goes to Money as a loss.', money(loss, 2))}</b>}</div>

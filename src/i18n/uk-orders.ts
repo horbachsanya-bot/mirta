@@ -43,6 +43,8 @@ export const UK: Record<string, string> = {
   'Open chat': 'Відкрити чат',
   'Write': 'Написати',
   '{0} left in stock': 'на складі: {0}',
+  '{0} short': 'бракує {0}',
+  '{0} short for all orders': 'на всі замовлення не вистачає: {0}',
   'Subtotal': 'Товари',
   'Delivery': 'Доставка',
   'Free': 'Безкоштовно',

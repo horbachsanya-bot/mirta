@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Plus } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
-import { useStore, useQuick, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge } from '../ui'
+import { useStore, useQuick, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
 /** A whole phrase in the right form for a count: {0} is the count, extra arguments fill {1}, {2}… */
@@ -27,7 +27,7 @@ export function Finance() {
   const sign = (x: Txn) => x.kind === 'income' ? '+' : '−'
   return (
     <Page>
-      <div className="toolbar"><Find q={q} set={setQ} hint="Search by order, category or method" />
+      <div className="toolbar"><Find q={q} set={setQ} hint="Search by order, category or method" short="Search" />
         <Filters n={[kind !== 'all', cat].filter(Boolean).length}><Seg value={kind} onChange={k => { setKind(k); setCat('') }} options={[{ value: 'all', label: t('All') }, { value: 'income', label: t('In') }, { value: 'expense', label: t('Out') }, { value: 'loss', label: t('Losses') }]} />
         <select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select></Filters>
         <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }, { value: 'all', label: t('All time') }]} />
@@ -133,7 +133,7 @@ export function Analytics() {
         { h: 'Product', c: x => <span className="row"><Thumb name={x.p.name} hue={x.p.hue} /><span><span style={{ fontWeight: 550, display: 'block' }}>{t(x.p.name)}</span><span className="small muted num">{x.p.sku}</span></span></span>, s: x => t(x.p.name) },
         { h: 'Revenue', right: true, lab: true, c: x => money(x.rev), s: x => x.rev },
         { h: 'Margin', right: true, lab: true, c: x => Math.round(x.margin * 100) + '%', s: x => x.margin },
-        { h: 'Free to sell', right: true, lab: true, c: x => x.p.stock - x.p.reserved, s: x => x.p.stock - x.p.reserved },
+        { h: 'Free to sell', right: true, lab: true, c: x => freeText(x.p.stock - x.p.reserved), s: x => x.p.stock - x.p.reserved },
         { h: 'What is left', right: true, c: x => <b style={{ fontWeight: 550, color: x.profit < 0 ? 'var(--tone-red)' : undefined }}>{money(x.profit)}</b>, s: x => x.profit },
       ]} /></section>}
       {tab === 'chats' && <><div className="row between wrap" style={{ marginTop: 8 }}><div><h2>{t('Chats and managers')}</h2><p className="small muted">{t('Demo history of the period plus the chats open now. Reply, create an order or mark a chat lost, and the figures move.')}</p></div>

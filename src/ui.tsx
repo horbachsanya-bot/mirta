@@ -93,6 +93,8 @@ export const Mark = ({ name, size }: { name: string; size?: 'lg' | 'xs' }) => { 
 export const Channel = ({ id, label = true, size }: { id: ChannelId; label?: boolean; size?: 'lg' | 'xs' }) =>
   <span className="chan" title={t(CHANNELS[id].name)}><span className={'chan-dot ' + (size ?? '')} style={c(CHANNELS[id].color)}>{LOGOS[id] ? <LogoSvg l={LOGOS[id]} /> : id === 'site' ? <Globe strokeWidth={2.2} aria-hidden="true" /> : CHANNELS[id].short}</span>{label && <span>{t(CHANNELS[id].name)}</span>}</span>
 
+/** Units free to sell; when more are reserved than there are, the shortage in words instead of a minus. */
+export const freeText = (n: number) => n < 0 ? t('{0} short', -n) : n
 export const Badge = ({ tone, children, dot = true }: { tone: string; children: ReactNode; dot?: boolean }) =>
   <span className={'badge t-' + tone}>{dot && <i />}{children}</span>
 export const StatusBadge = ({ s }: { s: OrderStatus }) => <Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge>

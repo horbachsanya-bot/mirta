@@ -28,7 +28,7 @@ function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange
 }
 export const Page = ({ children }: { children: ReactNode }) => <div className="col" style={{ height: '100%' }}>{children}</div>
 export const Body = ({ children }: { children: ReactNode }) => <div className="grow" style={{ overflow: 'auto' }}>{children}</div>
-export const Find = ({ q, set, hint }: { q: string; set: (s: string) => void; hint: string }) => <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => set(e.target.value)} placeholder={t(hint)} aria-label={t(hint)} /></label>
+export const Find = ({ q, set, hint, short = hint }: { q: string; set: (s: string) => void; hint: string; short?: string }) => <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => set(e.target.value)} placeholder={t(short)} title={t(hint)} aria-label={t(hint)} /></label>
 const Owners = ({ v, set }: { v: string; set: (s: string) => void }) => <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t('Manager')}><option value="">{t('All owners')}</option>{MANAGERS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
 const Who = ({ id }: { id: string }) => { const m = TEAM.find(x => x.id === id); return m ? <span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" /><span className="ellipsis">{m.name}</span></span> : null }
 const whoName = (id: string) => TEAM.find(x => x.id === id)?.name ?? ''
@@ -117,7 +117,7 @@ export function Proposals() {
   const send = (p: Proposal) => { p.status = 'sent'; p.at = NOW; tick(x => x + 1); toast(t('Proposal {0} marked as sent', p.num)) }
   return <Page>
     <Tabs value={tab} onChange={setTab} items={[['all', 'All proposals', all.length], ['draft', 'Drafts', n('draft')], ['sent', 'Sent', n('sent')], ['accepted', 'Accepted', n('accepted')], ['declined', 'Declined', n('declined')]]} />
-    <div className="toolbar"><Find q={q} set={setQ} hint="Proposal, buyer or number" /><Owners v={who} set={setWho} /><span className="grow" /><Demo>An offer for a deal from the pipeline. Demo: no file is made.</Demo></div>
+    <div className="toolbar"><Find q={q} set={setQ} hint="Proposal, buyer or number" short="Search proposals" /><Owners v={who} set={setWho} /><span className="grow" /><Demo>An offer for a deal from the pipeline. Demo: no file is made.</Demo></div>
     <Body><Rows<Proposal> rows={all.filter(p => tab === 'all' || p.status === tab)} id={p => p.id} none="No proposals here" cols={[
       { h: 'Proposal', c: p => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(p.title)}</span><span className="small muted num">{p.num}</span></span>, s: p => t(p.title) },
       { h: 'Buyer', c: p => customer(p.customerId).name, s: p => customer(p.customerId).name },
@@ -150,7 +150,7 @@ export function Invoices() {
   const pick = (k: typeof tab) => all.filter(x => k === 'all' || (k === 'overdue' ? x.overdue : x.status === k)), wait = pick('unpaid').reduce((s, x) => s + x.o.total, 0)
   return <Page>
     <Tabs value={tab} onChange={setTab} items={[['all', 'All invoices', all.length], ['unpaid', 'Waiting for payment', pick('unpaid').length], ['overdue', 'Overdue', pick('overdue').length], ['paid', 'Paid', pick('paid').length]]} />
-    <div className="toolbar"><Find q={q} set={setQ} hint="Invoice number or buyer" /><span className="grow" /><span className="small muted">{t('Waiting for payment')}: <b className="num" style={{ color: 'var(--text)' }}>{money(wait)}</b></span></div>
+    <div className="toolbar"><Find q={q} set={setQ} hint="Invoice number or buyer" short="Search invoices" /><span className="grow" /><span className="small muted">{t('Waiting for payment')}: <b className="num" style={{ color: 'var(--text)' }}>{money(wait)}</b></span></div>
     <Body><Rows rows={pick(tab)} id={x => x.o.id} onOpen={x => openOrder(x.o.id)} none="No invoices here" cols={[
       { h: 'Invoice', c: x => <span className="num" style={{ fontWeight: 550 }}>{x.no}</span>, s: x => x.no },
       { h: 'Buyer', c: x => customer(x.o.customerId).name, s: x => customer(x.o.customerId).name },
@@ -166,7 +166,7 @@ export function Payments() {
   const all = payments(txns).filter(x => has(x.ref + x.method, q) && (kind === 'all' || (kind === 'in') === (x.kind === 'income')))
   const got = all.filter(x => x.kind === 'income').reduce((s, x) => s + x.amount, 0), back = all.filter(x => x.kind !== 'income').reduce((s, x) => s + x.amount, 0)
   return <Page>
-    <div className="toolbar"><Find q={q} set={setQ} hint="Order or payment method" /><Filters n={+(kind !== 'all')}><Seg value={kind} onChange={setKind} options={[{ value: 'all', label: t('All') }, { value: 'in', label: t('Received') }, { value: 'out', label: t('Refunds') }]} /></Filters><span className="grow" />
+    <div className="toolbar"><Find q={q} set={setQ} hint="Order or payment method" short="Search payments" /><Filters n={+(kind !== 'all')}><Seg value={kind} onChange={setKind} options={[{ value: 'all', label: t('All') }, { value: 'in', label: t('Received') }, { value: 'out', label: t('Refunds') }]} /></Filters><span className="grow" />
       <span className="small muted">{t('Received')}: <b className="num" style={{ color: 'var(--text)' }}>{money(got)}</b>, {t('refunded')}: <b className="num" style={{ color: 'var(--text)' }}>{money(back)}</b></span></div>
     <Body><Rows rows={all} id={x => x.id} none="No payments here" cols={[
       { h: 'Payment', c: x => <span style={{ fontWeight: 550 }}>{t(x.kind === 'income' ? 'Payment for {0}' : 'Refund for {0}', x.ref)}</span>, s: x => x.ref },
