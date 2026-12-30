@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -294,7 +294,10 @@ export default function App() {
       const was = p.cost; setOrders(os => keepCost(os, { id, cost: was })); p.cost = cost; setTransfers(l => forgetCost(l, id))
       setCostLog(l => [{ productId: id, at: NOW, by: ME.name, was, now: cost, why: 'hand' }, ...l]) }, costLog,
     countStock: (wh, lines) => { setExtra(applyCount(PRODUCTS, extra, wh, lines)); setStockCounts(l => [{ id: 'sc' + (l.length + 1), num: l.length + 1, at: NOW, wh, lines, by: ME.name }, ...l]) },
-    newOrder: (customerId, preset) => setCreating({ customerId, preset }),
+    newOrder: (customerId, preset) => {
+      const c = preset && !preset.items && chats.find(x => x.id === preset.chatId), d = c && draftFromChat(c, p => priceNow(promos, p))
+      setCreating({ customerId, preset: d ? { ...preset, items: d.items, address: d.address ?? d.place, carrier: d.carrier } : preset })
+    },
     }
     return store
   }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go, tasks, extra, transfers, incoming, stockCounts, promos, codes, costLog])

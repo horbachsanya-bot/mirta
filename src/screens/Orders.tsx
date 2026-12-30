@@ -286,28 +286,28 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   }
   return (
     <Modal onClose={onClose} title={preset?.chatId ? t('New order from chat') : t('New order')}>
-      {preset?.chatId && <div className="hint" style={{ margin: '14px 20px 0' }}><Sparkles size={15} /><span>{t('Filled in from the conversation. Check the items before you create the order.')}</span></div>}
+      {preset?.chatId && preset.items && <div className="hint" style={{ margin: '14px 20px 0' }}><Sparkles size={15} /><span>{t('Filled in from the conversation. Check the items before you create the order.')}</span></div>}
       <div className="sec col gap16">
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <label className="grow"><span className="label">{t('Customer')}</span><select className="btn" style={{ width: '100%' }} value={cust} onChange={e => pickCustomer(e.target.value)}>{CUSTOMERS.filter(c => !c.mergedInto || c.id === cust).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           <label><span className="label">{t('Channel')}</span><select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId)}>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select></label>
         </div>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="grow" style={{ minWidth: 0 }}><span className="label">{t('Status')}</span><select className="btn" style={{ width: '100%' }} value={status} onChange={e => setStatus(e.target.value)} data-testid="new-status"><StatusOptions groups={['new', 'confirmed', 'packing']} /></select></label>
-          <label className="grow"><span className="label">{t('Payment')}</span><select className="btn" style={{ width: '100%' }} value={pay} onChange={e => setPay(e.target.value as PayStatus)}>{(['unpaid', 'paid', 'cod'] as PayStatus[]).map(p => <option key={p} value={p}>{p === 'unpaid' && preset?.chatId ? t('Send a pay link in chat') : t(PAY[p].label)}</option>)}</select></label>
+        <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          <label style={{ flex: '1 1 130px', minWidth: 0 }}><span className="label">{t('Status')}</span><select className="btn" style={{ width: '100%' }} value={status} onChange={e => setStatus(e.target.value)} data-testid="new-status"><StatusOptions groups={['new', 'confirmed', 'packing']} /></select></label>
+          <label style={{ flex: preset?.chatId ? '1 1 230px' : '1 1 130px', minWidth: 0 }}><span className="label">{t('Payment')}</span><select className="btn" style={{ width: '100%' }} value={pay} onChange={e => setPay(e.target.value as PayStatus)}>{(['unpaid', 'paid', 'cod'] as PayStatus[]).map(p => <option key={p} value={p}>{p === 'unpaid' && preset?.chatId ? t('Send a pay link in chat') : t(PAY[p].label)}</option>)}</select></label>
         </div>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          {pay !== 'paid' && <label className="grow"><span className="label">{t('Prepayment, {0}', cur())}</span><span className="field"><input inputMode="decimal" value={pre} onChange={e => setPre(e.target.value)} placeholder={t('Optional')} aria-invalid={badPre} data-testid="new-prepay" /></span></label>}
-          {(pay === 'paid' || !!pre.trim()) && <label className="grow"><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={byLink ? 'link' : how} onChange={e => setMethod(e.target.value)} data-testid="new-method">{pay !== 'paid' && <option value="link">{t('Ask by a pay link')}</option>}{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>}</div>
+        <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
+          {pay !== 'paid' && <label style={{ flex: '1 1 130px', minWidth: 0 }}><span className="label">{t('Prepayment, {0}', cur())}</span><span className="field"><input inputMode="decimal" value={pre} onChange={e => setPre(e.target.value)} placeholder={t('Optional')} aria-invalid={badPre} data-testid="new-prepay" /></span></label>}
+          {(pay === 'paid' || !!pre.trim()) && <label style={{ flex: '1 1 210px', minWidth: 0 }}><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={byLink ? 'link' : how} onChange={e => setMethod(e.target.value)} data-testid="new-method">{pay !== 'paid' && <option value="link">{t('Ask by a pay link')}</option>}{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>}</div>
         {badPre && <p className="small" role="alert" style={{ color: 'var(--tone-red)', marginTop: -8 }}>{t('A prepayment must be less than the total, {0}', money(total, 2))}</p>}
         {ask > 0 && !badPre && <p className="small muted" style={{ marginTop: -8 }} data-testid="new-ask">{t(pay === 'cod' ? 'The buyer gets a link for {0} and pays {1} on delivery.' : 'The buyer gets a link for {0}, {1} is left for later.', money(ask, 2), money(total - ask, 2))}</p>}
         <div><span className="label">{t('Items')}</span>
           <ItemLines items={items} setItems={setItems} /></div>
         <div><span className="label">{t('Delivery')}</span>
           <div className="col" style={{ gap: 8 }}>
-            <div className="row"><label className="field grow"><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} placeholder={t('Recipient')} /></label><label className="field grow"><input value={phone} onChange={e => setPhone(e.target.value)} aria-label={t('Phone')} placeholder={t('Phone')} /></label></div>
-            <div className="row"><label className="field grow"><input value={address} onChange={e => setAddress(e.target.value)} aria-label={t('Address or pickup point')} placeholder={t('Address or pickup point')} /></label>
-              <select className="btn" value={carrier} onChange={e => setCarrier(e.target.value)} aria-label={t('Carrier')}>{Object.entries(CARRIERS).map(([k, v]) => <option key={k} value={k}>{k}, {money(v.price, 2)}</option>)}</select></div>
+            <div className="row wrap"><label className="field" style={{ flex: '1 1 110px', minWidth: 0 }}><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} placeholder={t('Recipient')} /></label><label className="field" style={{ flex: '1 1 156px', minWidth: 0 }}><input value={phone} onChange={e => setPhone(e.target.value)} aria-label={t('Phone')} placeholder={t('Phone')} /></label></div>
+            <div className="row wrap"><label className="field" style={{ flex: '1 1 200px' }}><input value={address} onChange={e => setAddress(e.target.value)} aria-label={t('Address or pickup point')} placeholder={t('Address or pickup point')} /></label>
+              <select className="btn" style={{ flex: '0 1 auto', minWidth: 178 }} value={carrier} onChange={e => setCarrier(e.target.value)} aria-label={t('Carrier')}>{Object.entries(CARRIERS).map(([k, v]) => <option key={k} value={k}>{k}, {money(v.price, 2)}</option>)}</select></div>
             <div className="row gap6 small muted" data-testid="promise">{t('Arrives by {0} with {1}.', dayLabel(etaOf(carrier)), carrier)}{beforeNewYear(carrier) ? <Badge tone="green" dot={false}>{t('Before New Year')}</Badge> : <Badge tone="amber" dot={false}>{t('May miss New Year')}</Badge>}</div>
           </div></div>
         <div className="row" style={{ alignItems: 'flex-end' }}>

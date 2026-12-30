@@ -74,7 +74,7 @@ export default function Chats() {
             <button className="btn ghost icon only-m" onClick={() => setId(null)} aria-label={t('Back to chats')}><ArrowLeft size={18} /></button>
             <Avatar name={cu.name} hue={cu.hue} /><div className="grow"><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{foreign ? t('via {0}, writes in {1}', t(CHANNELS[chat.channel].name), LANGS[chat.lang]) : t('via {0}', t(CHANNELS[chat.channel].name))}</div></div>
             <button className="btn icon only-narrow" onClick={() => setInfo(v => !v)} aria-pressed={info} aria-label={t('About the buyer')} title={t('About the buyer')}><UserRound size={16} /></button>
-            {may && <button className="btn" onClick={() => newOrder(cu.id)}><Plus size={15} /><span className="only-d">{t('Create order')}</span></button>}
+            {may && <button className="btn" onClick={() => newOrder(cu.id, { chatId: chat.id })}><Plus size={15} /><span className="only-d">{t('Create order')}</span></button>}
           </div>
           <div className="row wrap gap6" style={{ padding: '8px 16px', borderBottom: '1px solid var(--line)' }}>
             <select className={'badge t-' + st.tone} disabled={!may} aria-label={t('Stage of the sale')} value={chat.stage === 'lost' ? 'lost:' + (chat.lostReason ?? 'other') : chat.stage}
@@ -112,7 +112,7 @@ export default function Chats() {
               <Sparkles size={16} />
               <span className="grow"><b style={{ fontWeight: 600 }}>{t('Looks like an order:')}</b> {draft.items.map(it => `${t(product(it.productId).name)} × ${it.qty}`).join(', ')}{draft.address || draft.place ? t(', to {0}', draft.address || draft.place) : ''}
                 <span className="muted">, {money(draft.items.reduce((s, i) => s + i.qty * i.price, 0), 2)}{draft.items.some(i => i.price < product(i.productId).price) ? ' ' + t('at the promo price') : ''}. {t('With {0} it arrives by {1}', draft.carrier, dayLabel(etaOf(draft.carrier)))}{beforeNewYear(draft.carrier) ? t(', before New Year') : ''}.</span></span>
-              <button className="btn primary sm" onClick={() => newOrder(cu.id, { items: draft.items, chatId: chat.id, address: draft.address ?? draft.place, carrier: draft.carrier })}>{t('Create order')}</button>
+              <button className="btn primary sm" onClick={() => newOrder(cu.id, { chatId: chat.id })}>{t('Create order')}</button>
               <button className="btn ghost icon sm" onClick={() => setDismissed(d => [...d, chat.id])} aria-label={t('Dismiss order draft')}><X size={14} /></button>
             </div>}
             {sugg && may && !showTpl && !(draft && sugg.why.startsWith('No order')) && <div className="sugg" data-testid="suggested-reply">

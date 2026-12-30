@@ -108,7 +108,7 @@ export default function Pipeline() {
           </div>
           <div className="sec row gap6 wrap">
             {d.chatId && <button className="btn" onClick={() => { setOpenId(null); openChat(d.chatId!) }}><MessageCircle size={15} />{t('Open chat')}</button>}
-            {!locked(d) && <button className="btn primary" onClick={() => { setOpenId(null); newOrder(d.customerId) }}><Plus size={15} />{t('Create order')}</button>}
+            {!locked(d) && <button className="btn primary" onClick={() => { setOpenId(null); newOrder(d.customerId, d.chatId ? { chatId: d.chatId } : undefined) }}><Plus size={15} />{t('Create order')}</button>}
             {locked(d) && <span className="small muted" data-testid="deal-locked">{t('{0} works on this deal. Only they or the owner can change it or create an order from it.', m?.name ?? '')}</span>}
           </div>
           {!d.chatId && <p className="sec small muted">{t('This deal was added by hand: it has no chat.')}</p>}

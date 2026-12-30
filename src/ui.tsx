@@ -12,7 +12,8 @@ export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'pr
   | 'c-home' | 'c-chats' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients' | 'c-analytics' | 'c-settings'   // clinic workspace
 
 /** Pre-filled order, e.g. one drafted from a chat. */
-export interface OrderPreset { items: OrderItem[]; chatId?: string; note?: string; address?: string; carrier?: string }
+/** With `chatId` and no `items` the form is filled from the conversation, when an order can be read in it. */
+export interface OrderPreset { items?: OrderItem[]; chatId?: string; note?: string; address?: string; carrier?: string }
 
 export interface Store {
   /** `deals` also holds sales chats as pipeline cards (see chatDeal). */
