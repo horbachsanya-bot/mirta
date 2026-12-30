@@ -104,7 +104,7 @@ export interface Chat { id: string; customerId: string; channel: ChannelId; unre
 /** `after` is how many messages the chat had when the note was written, so it stays in its place in the thread. */
 export interface Note { id: string; at: number; by: string; text: string; after: number }
 export interface Template { id: string; text: string; group?: string }
-export interface Txn { /** The transfer (src/stock.ts) this supplier payment is for: undoing the purchase takes the line away. */ transfer?: string; id: string; at: number; /** a loss is goods spoiled, not money paid: it is listed but stays out of the totals */ kind: 'income' | 'expense' | 'loss'; category: string; amount: number; method: string; ref: string }
+export interface Txn { /** Which source an ad was paid for (a key of AD_SOURCES), on lines of the category Ads. */ source?: string; /** The transfer (src/stock.ts) this supplier payment is for: undoing the purchase takes the line away. */ transfer?: string; id: string; at: number; /** a loss is goods spoiled, not money paid: it is listed but stays out of the totals */ kind: 'income' | 'expense' | 'loss'; category: string; amount: number; method: string; ref: string }
 
 // --- seeded random so the demo looks the same on every load
 let seed = 20261225
@@ -685,12 +685,17 @@ export function chatStats(chats: Chat[], orders: Order[], days: number, past: Ch
   return { rows, lost, lostTotal: lostAll.length, sales: recs.filter(r => r.sale).length }
 }
 
-export interface SourceStat { id: string; label: string; chats: number; orders: number; lost: number; revenue: number }
-/** Sales chats by where the buyer came from, chats nobody owns yet included. */
-export function sourceStats(chats: Chat[], orders: Order[], days: number, past: ChatRecord[] = PAST_CHATS): SourceStat[] {
+export interface SourceStat { id: string; label: string; chats: number; orders: number; lost: number; revenue: number; /** paid for ads in the period, dollars */ spent: number }
+/** Sources one can pay for: a recommendation and a returning buyer cost no ads. */
+export const AD_SOURCES = Object.keys(LEAD_SOURCES).filter(k => k !== 'friend' && k !== 'again')
+// the generated ad expenses get a source, newest first
+TXNS.filter(x => x.category === 'Ads').forEach((x, i) => { x.source = ['story', 'ad', 'blogger'][i % 3] })
+/** Sales chats by where the buyer came from, chats nobody owns yet included, next to what was spent on ads there. */
+export function sourceStats(chats: Chat[], orders: Order[], days: number, past: ChatRecord[] = PAST_CHATS, txns: Txn[] = []): SourceStat[] {
+  const ads = ledger(txns, { kind: 'expense', category: 'Ads', days }).rows
   const leads = [...past, ...chats.flatMap(c => chatRecord(c, orders, false) ?? [])].filter(r => r.sale && NOW - r.at < days * D)
   return Object.entries({ ...LEAD_SOURCES, '': 'Not set' }).map(([id, label]) => { const l = leads.filter(r => (r.source ?? '') === id), won = l.filter(r => r.revenue !== undefined)
-    return { id, label, chats: l.length, orders: won.length, lost: l.filter(r => r.lost).length, revenue: won.reduce((s, r) => s + r.revenue!, 0) } }).filter(r => r.chats).sort((a, b) => b.chats - a.chats)
+    return { id, label, chats: l.length, orders: won.length, lost: l.filter(r => r.lost).length, revenue: won.reduce((s, r) => s + r.revenue!, 0), spent: ads.filter(x => (x.source ?? '') === id).reduce((s, x) => s + x.amount, 0) } }).filter(r => r.chats || r.spent).sort((a, b) => b.chats - a.chats)
 }
 
 // --- Money and documents: pay link, invoice number, refunds. Demo only: no payment provider is called.

@@ -58,6 +58,10 @@ ok(PAST_CHATS.every(r => r.at < NOW && !(r.lost && r.revenue !== undefined)), 'a
   const l = [chat('q1', [m('them', 9)], { source: 'ad' }), chat('q2', [m('them', 9)], { managerId: 'm2', source: 'ad', saleOrderId: ORDERS[0].id }), chat('q3', [m('them', 9)], { stage: 'none', source: 'ad' }), chat('q4', [m('them', 9)], {})]
   const s = sourceStats(l, ORDERS.map((o, i) => i ? o : { ...o, status: 'delivered' as const }), 30, []), ad = s.find(x => x.id === 'ad')!
   ok(ad.chats === 2 && ad.orders === 1 && ad.revenue === ORDERS[0].total, 'a source counts sales chats, also those nobody owns yet')
+  { const tx = (id: string, source: string | undefined, amount: number, daysAgo: number, category = 'Ads') => ({ id, at: NOW - daysAgo * 864e5, kind: 'expense' as const, category, amount, method: 'Card', ref: 'Invoice', source })
+    const a = sourceStats(l, ORDERS, 30, [], [tx('a', 'ad', 40, 2), tx('b', 'ad', 10, 5), tx('c', 'ad', 99, 40), tx('d', 'blogger', 70, 3), tx('e', undefined, 5, 3), tx('f', undefined, 8, 3, 'Packaging')]), of = (id: string) => a.find(x => x.id === id)
+    ok(of('ad')?.spent === 50 && of('')?.spent === 5, 'ad spend is added up by source inside the period, other expenses stay out')
+    ok(of('blogger')?.spent === 70 && of('blogger')?.chats === 0, 'a source with spend and no chats is still shown') }
   ok(s.find(x => x.id === '')?.chats === 1, 'a chat without a source is shown as not set')
   ok(sourceOf({ ...l[3], channel: 'olx' }) === 'market' && sourceOf({ ...l[3], channel: 'olx', source: '' }) === '' && sourceOf({ ...l[3], channel: 'olx', source: 'ad' }) === 'ad', 'a marketplace chat names its source until a manager changes it')
   const d = sourceStats(CHATS, ORDERS, 30), sum = (k: 'orders' | 'revenue') => d.reduce((n, x) => n + x[k], 0)

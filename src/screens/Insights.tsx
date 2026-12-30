@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Plus } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
-import { useStore, useQuick, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
+import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
+import { useStore, useQuick, QUICK, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
 /** A whole phrase in the right form for a count: {0} is the count, extra arguments fill {1}, {2}… */
@@ -15,14 +15,16 @@ export const kfmt = (usd: number) => { const n = toShown(usd), k = n / 1000
 export function Finance() {
   const { txns, orders, openOrder, addTxn, go, toast } = useStore()
   const [kind, setKind] = useState<'all' | Txn['kind']>('all'), [days, setDays] = useState<'7' | '30' | 'all'>('30'), [cat, setCat] = useState(''), [q, setQ] = useState('')
-  const [form, setForm] = useState<null | { kind: 'income' | 'expense'; category: string; amount: string; ref: string; method: string }>(null)
-  useQuick('expense', () => setForm({ kind: 'expense', category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer' }))
-  const led = ledger(txns, { kind, days: days === 'all' ? 0 : Number(days), category: cat, match: x => has(t(x.category) + t(x.ref) + x.ref + t(x.method), q) })
+  const [form, setForm] = useState<null | { kind: 'income' | 'expense'; category: string; amount: string; ref: string; method: string; source: string }>(null)
+  const blank = { kind: 'expense' as const, category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer', source: 'ad' }, ad = form?.kind === 'expense' && form.category === 'Ads'
+  useQuick('expense', () => setForm(blank))
+  useQuick('ad', () => setForm({ ...blank, category: 'Ads' }))
+  const led = ledger(txns, { kind, days: days === 'all' ? 0 : Number(days), category: cat, match: x => has(t(x.category) + (x.source ? t(LEAD_SOURCES[x.source]) : '') + t(x.ref) + x.ref + t(x.method), q) })
   const cats = [...new Set(txns.filter(x => kind === 'all' || x.kind === kind).map(x => x.category))]
   const orderOf = (x: Txn) => orders.find(o => '#' + o.num === x.ref)
   const save = () => { if (!form) return; const a = fromShown(Number(form.amount.replace(',', '.')))
     if (!(a > 0)) return toast(t('Enter an amount above zero'))
-    addTxn({ kind: form.kind, category: form.category, amount: a, method: form.method, ref: form.ref.trim() || 'Added by hand' })
+    addTxn({ kind: form.kind, category: form.category, amount: a, method: form.method, ref: form.ref.trim() || 'Added by hand', ...(ad && { source: form.source }) })
     toast(t(form.kind === 'income' ? 'Money in is written down' : 'The expense is written down')); setForm(null) }
   const sign = (x: Txn) => x.kind === 'income' ? '+' : '−'
   return (
@@ -32,10 +34,11 @@ export function Finance() {
         <select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select></Filters>
         <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }, { value: 'all', label: t('All time') }]} />
         <span className="grow" /><button className="btn m-icon" onClick={() => go('analytics')} aria-label={t('Charts are in Analytics')}><ChartColumn size={15} className="only-m" /><span>{t('Charts are in Analytics')}</span></button>
-        <button className="btn primary m-icon" aria-label={t('Add a line')} onClick={() => setForm(form ? null : { kind: 'expense', category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer' })} aria-expanded={!!form}><Plus size={15} /><span>{t('Add a line')}</span></button></div>
+        <button className="btn primary m-icon" aria-label={t('Add a line')} onClick={() => setForm(form ? null : blank)} aria-expanded={!!form}><Plus size={15} /><span>{t('Add a line')}</span></button></div>
       {form && <div className="toolbar" data-testid="txn-form">
         <Seg value={form.kind} onChange={k => setForm({ ...form, kind: k, category: (k === 'income' ? INCOME_CATS : EXPENSE_CATS)[0] })} options={[{ value: 'expense', label: t('Expense') }, { value: 'income', label: t('Money in') }]} />
         <select className="btn" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} aria-label={t('Category')}>{(form.kind === 'income' ? INCOME_CATS : EXPENSE_CATS).map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
+        {ad && <select className="btn" value={form.source} onChange={e => setForm({ ...form, source: e.target.value })} aria-label={t('Which source it was for')} title={t('Which source it was for')}>{AD_SOURCES.map(k => <option key={k} value={k}>{t('Source')}: {t(LEAD_SOURCES[k])}</option>)}</select>}
         <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} onKeyDown={e => e.key === 'Enter' && save()} placeholder={t('Amount, {0}', cur())} aria-label={t('Amount, {0}', cur())} /></label>
         <select className="btn" value={form.method} onChange={e => setForm({ ...form, method: e.target.value })} aria-label={t('Method')}>{['Bank transfer', 'Card', 'Cash'].map(m => <option key={m} value={m}>{t(m)}</option>)}</select>
         <label className="field grow" style={{ maxWidth: 320, minWidth: 160 }}><input value={form.ref} onChange={e => setForm({ ...form, ref: e.target.value })} onKeyDown={e => e.key === 'Enter' && save()} placeholder={t('For what: invoice, receipt, note')} aria-label={t('For what: invoice, receipt, note')} /></label>
@@ -49,7 +52,7 @@ export function Finance() {
         {led.loss > 0 && <p className="small muted" style={{ padding: '4px 20px 8px' }} data-testid="losses">{t('Losses on goods: {0}. They are not in the difference: these goods were paid for when they were bought.', money(led.loss, 2))}</p>}
         <Rows<Txn> rows={led.rows} id={x => x.id} onOpen={x => { const o = orderOf(x); if (o) openOrder(o.id) }} none="No lines match" cols={[
           { h: 'What', c: x => <span className={'row t-' + (x.kind === 'income' ? 'green' : x.kind === 'loss' ? 'red' : 'gray')}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : x.kind === 'loss' ? <PackageX size={15} /> : <ArrowUpRight size={15} />}</span>{t(x.category)}</span>, s: x => t(x.category) },
-          { h: 'Reference', c: x => orderOf(x) ? <span className="num" style={{ color: 'var(--accent)' }}>{t('Order {0}', x.ref)}</span> : <span className="muted">{t(x.ref)}</span>, s: x => x.ref },
+          { h: 'Reference', c: x => orderOf(x) ? <span className="num" style={{ color: 'var(--accent)' }}>{t('Order {0}', x.ref)}</span> : <span className="muted">{x.source && t(LEAD_SOURCES[x.source]) + ', '}{t(x.ref)}</span>, s: x => x.ref },
           { h: 'Method', c: x => <span className="row gap6 muted">{x.kind !== 'loss' && <Mark name={x.method} />}{t(x.method)}</span>, s: x => t(x.method) },
           { h: 'Date', c: x => <span className="muted num">{dayLabel(x.at)}, {clock(x.at)}</span>, s: x => x.at },
           { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550, color: x.kind === 'income' ? 'var(--tone-green)' : x.kind === 'loss' ? 'var(--tone-red)' : undefined }}>{sign(x)}{money(x.amount, 2)}</b>, s: x => x.kind === 'income' ? x.amount : -x.amount },
@@ -77,10 +80,10 @@ import Dashboard from './Dashboard'
 import { Rows, Page, Body, Find, has } from './Work'
 
 export function Analytics() {
-  const { orders, deals, chats, go } = useStore()
+  const { orders, deals, chats, txns, go } = useStore()
   const [days, setDays] = useState<'7' | '30'>('30'), [tab, setTab] = useState<'sales' | 'sources' | 'products' | 'chats' | 'money'>('sales'), [chan, setChan] = useState<ChannelId | null>(null)
   const cs = chatStats(chats, orders, Number(days)), waiting = chats.filter(c => waitingSince(c) !== null)
-  const srcs = sourceStats(chats, orders, Number(days)), named = srcs.filter(x => x.id), best = named.filter(x => x.chats >= 5 && x.orders).sort((a, b) => b.orders / b.chats - a.orders / a.chats)[0]
+  const srcs = sourceStats(chats, orders, Number(days), undefined, txns), paid = srcs.filter(x => x.spent), spent = paid.reduce((s, x) => s + x.spent, 0), bought = paid.reduce((s, x) => s + x.orders, 0), named = srcs.filter(x => x.id), best = named.filter(x => x.chats >= 5 && x.orders).sort((a, b) => b.orders / b.chats - a.orders / a.chats)[0]
   const pct = (a: number, b: number) => b ? Math.round((a / b) * 100) + '%' : '—'
   const inDays = orders.filter(o => NOW - o.createdAt < Number(days) * DAY), ok = (o: typeof orders[0]) => o.status !== 'cancelled' && o.status !== 'returned'
   const period = inDays.filter(o => !chan || o.channel === chan)   // the channel filter narrows the figures, the managers and the products; the channel list itself stays whole
@@ -152,16 +155,18 @@ export function Analytics() {
           {cs.lost.length ? <p className="small muted" style={{ marginTop: 10 }}>{t('{0} of {1} sales chats were lost.', cs.lostTotal, cs.sales)} {t('The most common reason: {0}.', t(cs.lost[0].label))}</p> : <p className="small muted">{t('No lost chats in this period.')}</p>}
         </div></section>
       </div>
-      <section className="card" data-testid="lead-sources"><div className="card-h"><h2>{t('Where requests come from')}</h2></div>
+      <section className="card" data-testid="lead-sources"><div className="card-h between"><h2>{t('Where requests come from')}</h2><button className="btn sm" onClick={() => { QUICK.open = 'ad'; go('finance') }}><Plus size={14} />{t('Add ad spend')}</button></div>
         <Rows<typeof srcs[0]> rows={srcs} id={x => x.id} none="No requests in this period." cols={[
           { h: 'Source', c: x => <span className={x.id ? '' : 'muted'}>{t(x.label)}</span>, s: x => t(x.label) },
           { h: 'Sales chats', right: true, lab: true, c: x => x.chats, s: x => x.chats },
-          { h: 'To order', right: true, lab: true, c: x => pct(x.orders, x.chats), s: x => x.orders / x.chats },
-          { h: 'Lost', right: true, lab: true, c: x => pct(x.lost, x.chats), s: x => x.lost / x.chats },
+          { h: 'To order', right: true, lab: true, c: x => pct(x.orders, x.chats), s: x => x.chats ? x.orders / x.chats : 0 },
+          { h: 'Lost', right: true, lab: true, c: x => pct(x.lost, x.chats), s: x => x.chats ? x.lost / x.chats : 0 },
           { h: 'Average order', right: true, lab: true, c: x => x.orders ? money(x.revenue / x.orders) : '—', s: x => x.orders ? x.revenue / x.orders : 0 },
           { h: 'Revenue', right: true, c: x => <b style={{ fontWeight: 550 }}>{money(x.revenue)}</b>, s: x => x.revenue },
+          { h: 'Ad spend', right: true, lab: true, c: x => x.spent ? money(x.spent) : '—', s: x => x.spent },
+          { h: 'Cost per order', right: true, lab: true, c: x => !x.spent ? '—' : !x.orders ? t('no orders') : <span style={{ color: x.spent > x.revenue ? 'var(--tone-red)' : undefined }}>{money(x.spent / x.orders)}</span>, s: x => !x.spent ? 0 : x.orders ? x.spent / x.orders : 1e9 },
         ]} />
-        <p className="small muted" style={{ padding: '10px 16px 14px' }}>{best && <>{t('Most requests: {0}. Most often ends in an order: {1}, {2}%.', t(named[0].label), t(best.label), Math.round(best.orders / best.chats * 100))} </>}{t('A manager picks the source in the chat, next to the buyer’s contacts. Marketplace and store chats get it by themselves.')}</p></section></>}
+        <p className="small muted" style={{ padding: '10px 16px 14px' }}>{spent > 0 && <>{bought ? t('Ads: {0}, that is {1} per order.', money(spent), money(spent / bought)) : t('Ads: {0}, no orders from them yet.', money(spent))} {t('Red means the ads cost more than the orders brought in. The spend is typed by hand, ad accounts are not connected.')} </>}{best && <>{t('Most requests: {0}. Most often ends in an order: {1}, {2}%.', t(named[0].label), t(best.label), Math.round(best.orders / best.chats * 100))} </>}{t('A manager picks the source in the chat, next to the buyer’s contacts. Marketplace and store chats get it by themselves.')}</p></section></>}
     </div>
   )
 }
