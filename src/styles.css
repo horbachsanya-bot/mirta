@@ -679,3 +679,4 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
 @media (max-width: 1364px) { .app:not(.collapsed) .orders-t select.badge { max-width: 108px; } .app:not(.collapsed) .orders-t td:nth-child(6) .badge { max-width: 88px; height: auto; padding: 3px 8px; line-height: 1.2; white-space: normal; } .app:not(.collapsed) .orders-t td:nth-child(5) .o-cell { max-width: 90px !important; } }
 
 .pay-bar { height: 6px; border-radius: 999px; background: var(--raised); margin-top: 6px; overflow: hidden; } .pay-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tone-green); }
+.field:has(input:disabled) { opacity: .55; } .field input:disabled { cursor: not-allowed; }

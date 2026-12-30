@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -126,7 +126,7 @@ export default function App() {
     const book = (t: Omit<Txn, 'id' | 'at'>) => { const id = 'x' + ++booked; setTxns(l => [{ ...t, id, at: NOW }, ...l]) }
     const usd = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })   // history keeps dollars, t() shows them in the currency of the interface
     const store: Store = {
-    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns: [...lossTxns(orders), ...shortTxns(stockCounts), ...txns], addTxn: book, listings,
+    orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns: [...lossTxns(orders), ...shortTxns(stockCounts), ...txns], addTxn: x => book({ ...x, hand: true }), editTxn: (id, patch) => setTxns(l => editLine(l, id, patch)), listings,
     setListing: (pid, ch, l) => setListings(all => { const row = { ...all[pid] }; if (l) row[ch] = l; else delete row[ch]; return { ...all, [pid]: row } }),
     addProducts: (list, channels) => {
       const made = list.map((x, i) => makeProduct(x, PRODUCTS.length + i + 1))
@@ -229,7 +229,7 @@ export default function App() {
       if (patch.pay === 'paid') setChats(cs => cs.map(c => c.saleOrderId === id ? { ...c, stage: 'won' } : c))   // the sale from that chat is closed
     },
     // the id is either a deal or a chat shown as a card
-    moveDeal: (id, stage) => { if (!canPassChat(chats.find(c => c.id === id)?.managerId)) { setToast(t('This chat has its own manager')); return }
+    moveDeal: (id, stage) => { const d = [...chats, ...deals].find(x => x.id === id); if (!canPassChat(d?.managerId)) { setToast(t('This deal has its own manager')); return }
       if (isLive(id)) { setLive(id, c => ({ ...c, stage, lostReason: undefined })); patchLiveChat(id, { stage }); return }
       setDeals(ds => ds.map(d => d.id === id ? { ...d, stage, lostReason: undefined } : d)); setChats(cs => cs.map(c => c.id === id ? { ...c, stage, lostReason: undefined } : c)) },
     // a reply makes an unowned chat mine, starts the conversation stage and settles the reminder to write again
@@ -247,7 +247,7 @@ export default function App() {
     viewAs: id => { setMe([...TEAM, ...clinicTeam(clinic.cfg)].find(m => m.id === id) ?? OWNER); setMeId(ME.id); clinic.setBooking(null); clinic.setOpenVisit(null); setMeOpen(false); setOpenId(null); setCreating(null); setSeen([]); if (!canOpen(initialRoute())) go(canOpen('home') ? 'home' : 'c-home') },
     tasks, toggleTask: id => setTasks(l => l.map(x => x.id === id ? { ...x, done: x.done ? undefined : NOW } : x)),
     addTask: title => setTasks(l => [{ id: 'tn' + l.length, title, kind: 'todo', due: NOW + 20 * 60e3, managerId: ME.id }, ...l]),
-    patchDeal: (id, patch) => setDeals(ds => ds.map(d => d.id === id ? { ...d, ...patch } : d)),
+    patchDeal: (id, patch) => !canPassChat(deals.find(d => d.id === id)?.managerId) ? setToast(t('This deal has its own manager')) : setDeals(ds => ds.map(d => d.id === id ? { ...d, ...patch } : d)),
     addDeal: d => setDeals(ds => [{ ...d, id: 'h' + ds.length, createdAt: NOW }, ...ds]),
     patchChat: (id, patch) => { if (Object.keys(patch).some(k => k !== 'notes') && !canPassChat(chats.find(c => c.id === id)?.managerId)) { setToast(t('This chat has its own manager')); return }
       if (isLive(id)) { setLive(id, c => ({ ...c, ...patch })); if ('stage' in patch || 'managerId' in patch) patchLiveChat(id, { ...('stage' in patch ? { stage: patch.stage } : {}), ...('managerId' in patch ? { manager_id: patch.managerId ?? null } : {}) }); return }

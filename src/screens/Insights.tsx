@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Plus } from 'lucide-react'
+import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Pencil, Plus, Trash2 } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
 import { useStore, useQuick, QUICK, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
@@ -13,18 +13,21 @@ export const kfmt = (usd: number) => { const n = toShown(usd), k = n / 1000
 
 /** Money is the ledger: every payment received and every expense, line by line. Charts and trends over the same lines are on Analytics. */
 export function Finance() {
-  const { txns, orders, openOrder, addTxn, go, toast } = useStore()
+  const { txns, orders, openOrder, addTxn, editTxn, go, toast } = useStore()
   const [kind, setKind] = useState<'all' | Txn['kind']>('all'), [days, setDays] = useState<'7' | '30' | 'all'>('30'), [cat, setCat] = useState(''), [q, setQ] = useState('')
-  const [form, setForm] = useState<null | { kind: 'income' | 'expense'; category: string; amount: string; ref: string; method: string; source: string }>(null)
+  const [form, setForm] = useState<null | { kind: 'income' | 'expense'; category: string; amount: string; ref: string; method: string; source: string; /** the line being changed; none is a new one */ line?: Txn }>(null), [sure, setSure] = useState(false)
   const blank = { kind: 'expense' as const, category: EXPENSE_CATS[0], amount: '', ref: '', method: 'Bank transfer', source: 'ad' }, ad = form?.kind === 'expense' && form.category === 'Ads'
   useQuick('expense', () => setForm(blank))
   useQuick('ad', () => setForm({ ...blank, category: 'Ads' }))
   const led = ledger(txns, { kind, days: days === 'all' ? 0 : Number(days), category: cat, match: x => has(t(x.category) + (x.source ? t(LEAD_SOURCES[x.source]) : '') + t(x.ref) + x.ref + t(x.method), q) })
   const cats = [...new Set(txns.filter(x => kind === 'all' || x.kind === kind).map(x => x.category))]
   const orderOf = (x: Txn) => orders.find(o => '#' + o.num === x.ref)
+  const change = (x: Txn) => { setSure(false); setForm({ kind: x.kind as 'income' | 'expense', category: x.category, amount: toShown(x.amount).toFixed(2), ref: x.ref === 'Added by hand' ? '' : x.ref, method: x.method, source: x.source ?? 'ad', line: x }) }
   const save = () => { if (!form) return; const a = fromShown(Number(form.amount.replace(',', '.')))
     if (!(a > 0)) return toast(t('Enter an amount above zero'))
-    addTxn({ kind: form.kind, category: form.category, amount: a, method: form.method, ref: form.ref.trim() || 'Added by hand', ...(ad && { source: form.source }) })
+    const x = { kind: form.kind, category: form.category, amount: a, method: form.method, ref: form.ref.trim() || 'Added by hand', source: ad ? form.source : undefined }
+    if (form.line) { editTxn(form.line.id, x); toast(t('The line is changed')); return setForm(null) }
+    addTxn(x)
     toast(t(form.kind === 'income' ? 'Money in is written down' : 'The expense is written down')); setForm(null) }
   const sign = (x: Txn) => x.kind === 'income' ? '+' : '−'
   return (
@@ -34,7 +37,7 @@ export function Finance() {
         <select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select></Filters>
         <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }, { value: 'all', label: t('All time') }]} />
         <span className="grow" /><button className="btn m-icon" onClick={() => go('analytics')} aria-label={t('Charts are in Analytics')}><ChartColumn size={15} className="only-m" /><span>{t('Charts are in Analytics')}</span></button>
-        <button className="btn primary m-icon" aria-label={t('Add a line')} onClick={() => setForm(form ? null : blank)} aria-expanded={!!form}><Plus size={15} /><span>{t('Add a line')}</span></button></div>
+        <button className="btn primary m-icon" aria-label={t('Add a line')} onClick={() => setForm(form && !form.line ? null : blank)} aria-expanded={!!form && !form.line}><Plus size={15} /><span>{t('Add a line')}</span></button></div>
       {form && <div className="toolbar" data-testid="txn-form">
         <Seg value={form.kind} onChange={k => setForm({ ...form, kind: k, category: (k === 'income' ? INCOME_CATS : EXPENSE_CATS)[0] })} options={[{ value: 'expense', label: t('Expense') }, { value: 'income', label: t('Money in') }]} />
         <select className="btn" value={form.category} onChange={e => setForm({ ...form, category: e.target.value })} aria-label={t('Category')}>{(form.kind === 'income' ? INCOME_CATS : EXPENSE_CATS).map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
@@ -42,7 +45,8 @@ export function Finance() {
         <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={form.amount} onChange={e => setForm({ ...form, amount: e.target.value })} onKeyDown={e => e.key === 'Enter' && save()} placeholder={t('Amount, {0}', cur())} aria-label={t('Amount, {0}', cur())} /></label>
         <select className="btn" value={form.method} onChange={e => setForm({ ...form, method: e.target.value })} aria-label={t('Method')}>{['Bank transfer', 'Card', 'Cash'].map(m => <option key={m} value={m}>{t(m)}</option>)}</select>
         <label className="field grow" style={{ maxWidth: 320, minWidth: 160 }}><input value={form.ref} onChange={e => setForm({ ...form, ref: e.target.value })} onKeyDown={e => e.key === 'Enter' && save()} placeholder={t('For what: invoice, receipt, note')} aria-label={t('For what: invoice, receipt, note')} /></label>
-        <button className="btn primary" onClick={save}>{t('Write down')}</button><button className="btn" onClick={() => setForm(null)}>{t('Cancel')}</button></div>}
+        <button className="btn primary" onClick={save}>{t(form.line ? 'Save' : 'Write down')}</button><button className="btn" onClick={() => setForm(null)}>{t('Cancel')}</button>
+        {form.line && <button className="btn" style={{ color: 'var(--tone-red)' }} onClick={() => { if (!sure) return setSure(true); editTxn(form.line!.id, null); toast(t('The line is deleted')); setForm(null) }}><Trash2 size={15} />{t(sure ? 'Yes, delete it' : 'Delete')}</button>}</div>}
       <Body>
         <div className="pad kpis k3" style={{ paddingBottom: 6 }}>
           <div className="kpi"><div className="small muted">{t('Money in')}</div><div className="big num" style={{ margin: '6px 0 2px', color: 'var(--tone-green)' }}>{money(led.inc)}</div><span className="small faint">{tp(led.rows.filter(x => x.kind === 'income').length, '{0} payment', '{0} payments')}</span></div>
@@ -50,8 +54,8 @@ export function Finance() {
           <div className="kpi"><div className="small muted">{t('Difference')}</div><div className="big num" style={{ margin: '6px 0 2px', color: led.inc - led.exp < 0 ? 'var(--tone-red)' : undefined }}>{money(led.inc - led.exp)}</div><span className="small faint">{t('Over the lines below, before taxes')}</span></div>
         </div>
         {led.loss > 0 && <p className="small muted" style={{ padding: '4px 20px 8px' }} data-testid="losses">{t('Losses on goods: {0}. They are not in the difference: these goods were paid for when they were bought.', money(led.loss, 2))}</p>}
-        <Rows<Txn> rows={led.rows} id={x => x.id} onOpen={x => { const o = orderOf(x); if (o) openOrder(o.id) }} none="No lines match" cols={[
-          { h: 'What', c: x => <span className={'row t-' + (x.kind === 'income' ? 'green' : x.kind === 'loss' ? 'red' : 'gray')}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : x.kind === 'loss' ? <PackageX size={15} /> : <ArrowUpRight size={15} />}</span>{t(x.category)}</span>, s: x => t(x.category) },
+        <Rows<Txn> rows={led.rows} id={x => x.id} onOpen={x => { if (x.hand) return change(x); const o = orderOf(x); if (o) openOrder(o.id) }} none="No lines match" cols={[
+          { h: 'What', c: x => <span className={'row t-' + (x.kind === 'income' ? 'green' : x.kind === 'loss' ? 'red' : 'gray')}><span className="attn-ic">{x.kind === 'income' ? <ArrowDownLeft size={15} /> : x.kind === 'loss' ? <PackageX size={15} /> : <ArrowUpRight size={15} />}</span>{t(x.category)}{x.hand && <Pencil size={13} className="faint" aria-label={t('Typed by hand, a click changes it')} />}</span>, s: x => t(x.category) },
           { h: 'Reference', c: x => orderOf(x) ? <span className="num" style={{ color: 'var(--accent)' }}>{t('Order {0}', x.ref)}</span> : <span className="muted">{x.source && t(LEAD_SOURCES[x.source]) + ', '}{t(x.ref)}</span>, s: x => x.ref },
           { h: 'Method', c: x => <span className="row gap6 muted">{x.kind !== 'loss' && <Mark name={x.method} />}{t(x.method)}</span>, s: x => t(x.method) },
           { h: 'Date', c: x => <span className="muted num">{dayLabel(x.at)}, {clock(x.at)}</span>, s: x => x.at },

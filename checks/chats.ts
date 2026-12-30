@@ -481,6 +481,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     const all = d.ledger(tx, {}), week = d.ledger(tx, { days: 7 }), ads = d.ledger(tx, { kind: 'expense', category: 'Ads' })
     ok(all.rows.map((x: { id: string }) => x.id).join() === 'b,a,c' && all.inc === 100 && all.exp === 40, 'the ledger lists every line newest first and adds up in and out')
     ok(week.rows.length === 2 && week.exp === 30 && ads.rows.length === 1 && ads.inc === 0 && ads.exp === 30, 'the ledger narrows to a period, a kind and a category')
+    const mix = [{ id: 'h', hand: true, amount: 5 }, { id: 'o', amount: 7 }] as never
+    ok(d.editLine(mix, 'h', { amount: 6 })[0].amount === 6 && d.editLine(mix, 'h', null).length === 1 && d.editLine(mix, 'o', { amount: 1 })[1].amount === 7 && d.editLine(mix, 'o', null).length === 2, 'only a line typed by hand is changed or deleted')
     ok([...d.EXPENSE_CATS, ...d.INCOME_CATS, 'Cash', 'Added by hand'].every((x: string) => L.t(x) !== x), 'ledger categories are translated')
   }
   { // Promotions (src/stock.ts)

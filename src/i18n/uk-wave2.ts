@@ -643,6 +643,10 @@ export const W: Record<string, string> = {
   'Remove the status {0}': 'Прибрати статус «{0}»', 'Some orders have this status. Change it in them first.': 'Є замовлення з цим статусом. Спершу змініть його в них.',
   'Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.': 'Сім груп, зверху вниз, а всередині точні статуси. Склад і гроші залежать від групи; у кожну можна додати свої статуси.',
   'Demo: your own statuses are kept while the app is open.': 'Демо: власні статуси зберігаються, доки відкрито застосунок.',
+  // somebody else's deal, lines typed by hand on Money
+  'This deal has its own manager': 'Цю угоду веде інший менеджер', 'Only the manager of this deal or the owner can hand it over': 'Передати угоду може лише її менеджер або власник',
+  '{0} works on this deal. Only they or the owner can change it or create an order from it.': 'Угоду веде {0}. Змінити її чи створити з неї замовлення може лише менеджер угоди або власник.',
+  'The line is changed': 'Рядок змінено', 'The line is deleted': 'Рядок видалено', 'Yes, delete it': 'Так, видалити', 'Typed by hand, a click changes it': 'Додано вручну, натисніть, щоб змінити',
   // prepayment and what is left to pay
   'Prepaid': 'Передоплата', 'Prepaid {0}': 'Передоплата {0}', 'Prepayment': 'Передоплата', 'Prepayment, {0}': 'Передоплата, {0}', 'Left to pay': 'Лишилося сплатити',
   '{0} left to pay': 'лишилося {0}', 'After that {0} is left to pay': 'Після цього лишиться {0}', '{0} on delivery': '{0} при отриманні', '{0} prepaid': 'сплачено {0}', '{0}% paid': 'Сплачено {0}%', 'Not returned to the buyer yet': 'Ще не повернуто покупцеві',

@@ -38,7 +38,7 @@ export default function Pipeline() {
   const lose = (reason?: string) => { const d = deals.find(x => x.id === losing); setLosing(null); if (!d) return
     if (d.chatId) patchChat(d.chatId, { stage: 'lost', lostReason: reason }); else { moveDeal(d.id, 'lost'); if (reason) patchDeal(d.id, { lostReason: reason }) }
     toast(t('Moved to {0}', t(reason ? 'Lost: ' + LOST_REASONS[reason] : 'Lost'))) }
-  const locked = (d: Deal) => !!d.chatId && !canPassChat(d.managerId)   // a chat's deal moves only in the hands of its manager or the owner
+  const locked = (d: Deal) => !canPassChat(d.managerId)   // a deal moves, changes and becomes an order only in the hands of its manager or the owner
   const drop = (stage: string) => { if (drag) { const d = deals.find(x => x.id === drag); if (d && d.stage !== stage) move(drag, stage, true) } setDrag(null); setOver(null) }
 
   return (
@@ -88,13 +88,13 @@ export default function Pipeline() {
           </div>
           <div className="sec kv" data-testid="deal-card" style={{ gridTemplateColumns: '130px 1fr', alignItems: 'center' }}>
             <span>{t('Value')}</span>{d.chatId ? <span><b className="num" style={{ fontWeight: 600 }}>{d.value ? money(d.value) : t('No amount yet')}</b> <span className="small muted">{t('counted from the chat')}</span></span>
-              : <label className="field" style={{ maxWidth: 200 }}><input key={d.id + d.value} inputMode="decimal" defaultValue={d.value ? String(Math.round(toShown(d.value) * 100) / 100) : ''} placeholder={t('Amount, {0}', cur())} aria-label={t('Amount, {0}', cur())}
+              : <label className="field" style={{ maxWidth: 200 }}><input key={d.id + d.value} disabled={locked(d)} inputMode="decimal" defaultValue={d.value ? String(Math.round(toShown(d.value) * 100) / 100) : ''} placeholder={t('Amount, {0}', cur())} aria-label={t('Amount, {0}', cur())}
                   onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim() ? amount(e.target.value) : 0; if (Number.isNaN(v)) { toast(t('Enter the amount as a number')); e.target.value = d.value ? String(toShown(d.value)) : '' } else if (Math.abs(v - d.value) > 1e-6) patchDeal(d.id, { value: v }) }} /></label>}
             <span>{t('Next step')}</span>{d.chatId || d.stage === 'lost' ? <span>{t(d.next)}</span>
-              : <label className="field"><input key={d.id} defaultValue={t(d.next)} aria-label={t('Next step')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim(); if (v && v !== t(d.next)) patchDeal(d.id, { next: v }) }} /></label>}
+              : <label className="field"><input key={d.id} disabled={locked(d)} defaultValue={t(d.next)} aria-label={t('Next step')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim(); if (v && v !== t(d.next)) patchDeal(d.id, { next: v }) }} /></label>}
             {d.stage === 'lost' && <><span>{t('Why it was lost')}</span><select className="btn" style={{ justifySelf: 'start' }} disabled={locked(d)} aria-label={t('Why it was lost')} value={(d.chatId ? chats.find(c => c.id === d.chatId)?.lostReason : d.lostReason) ?? ''}
               onChange={e => d.chatId ? patchChat(d.chatId, { lostReason: e.target.value || undefined }) : patchDeal(d.id, { lostReason: e.target.value || undefined })}><option value="">{t('Not stated')}</option>{Object.entries(LOST_REASONS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select></>}
-            <span>{t('Manager')}</span><select className="btn" style={{ justifySelf: 'start' }} aria-label={t('Manager')} value={d.managerId} disabled={locked(d)} title={locked(d) ? t('Only the manager of this chat or the owner can hand it over') : undefined} onChange={e => d.chatId ? patchChat(d.chatId, { managerId: e.target.value || undefined }) : patchDeal(d.id, { managerId: e.target.value })}>
+            <span>{t('Manager')}</span><select className="btn" style={{ justifySelf: 'start' }} aria-label={t('Manager')} value={d.managerId} disabled={locked(d)} title={locked(d) ? t('Only the manager of this deal or the owner can hand it over') : undefined} onChange={e => d.chatId ? patchChat(d.chatId, { managerId: e.target.value || undefined }) : patchDeal(d.id, { managerId: e.target.value })}>
               {(d.chatId || !m) && <option value="">{t('Unassigned')}</option>}{MANAGERS.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
             <span>{t('Customer')}</span><span><span className="row gap6"><Avatar name={c.name} hue={c.hue} size="sm" />{c.name}</span></span>
             <span>{t('City')}</span><span>{place(c) || '—'}</span>
@@ -103,7 +103,8 @@ export default function Pipeline() {
           </div>
           <div className="sec row gap6 wrap">
             {d.chatId && <button className="btn" onClick={() => { setOpenId(null); openChat(d.chatId!) }}><MessageCircle size={15} />{t('Open chat')}</button>}
-            <button className="btn primary" onClick={() => { setOpenId(null); newOrder(d.customerId) }}><Plus size={15} />{t('Create order')}</button>
+            {!locked(d) && <button className="btn primary" onClick={() => { setOpenId(null); newOrder(d.customerId) }}><Plus size={15} />{t('Create order')}</button>}
+            {locked(d) && <span className="small muted" data-testid="deal-locked">{t('{0} works on this deal. Only they or the owner can change it or create an order from it.', m?.name ?? '')}</span>}
           </div>
           {!d.chatId && <p className="sec small muted">{t('This deal was added by hand: it has no chat.')}</p>}
         </Drawer>) })()}

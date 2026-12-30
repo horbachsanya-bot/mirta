@@ -40,6 +40,7 @@ export interface Store {
   addProducts: (list: ProductInput[], channels: ChannelId[]) => void
   /** Money in and out: the seeded history plus what happens in the demo. */
   txns: Txn[]; /** Writes a line into the ledger by hand. */ addTxn: (x: Omit<Txn, 'id' | 'at'>) => void
+  /** Changes such a line, or deletes it when there is no patch. */ editTxn: (id: string, patch: Partial<Txn> | null) => void
   /** Sends the pay link to the buyer's chat, in the buyer's language. */
   sendPayLink: (orderId: string) => void
   /** The buyer opened the pay page. */

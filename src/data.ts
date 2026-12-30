@@ -135,7 +135,7 @@ export interface Chat { id: string; customerId: string; channel: ChannelId; unre
 /** `after` is how many messages the chat had when the note was written, so it stays in its place in the thread. */
 export interface Note { id: string; at: number; by: string; text: string; after: number }
 export interface Template { id: string; text: string; group?: string }
-export interface Txn { /** Which source an ad was paid for (a key of AD_SOURCES), on lines of the category Ads. */ source?: string; /** The transfer (src/stock.ts) this supplier payment is for: undoing the purchase takes the line away. */ transfer?: string; id: string; at: number; /** a loss is goods spoiled, not money paid: it is listed but stays out of the totals */ kind: 'income' | 'expense' | 'loss'; category: string; amount: number; method: string; ref: string }
+export interface Txn { /** Typed on the Money screen: only such a line can be changed or deleted. */ hand?: true; /** Which source an ad was paid for (a key of AD_SOURCES), on lines of the category Ads. */ source?: string; /** The transfer (src/stock.ts) this supplier payment is for: undoing the purchase takes the line away. */ transfer?: string; id: string; at: number; /** a loss is goods spoiled, not money paid: it is listed but stays out of the totals */ kind: 'income' | 'expense' | 'loss'; category: string; amount: number; method: string; ref: string }
 
 // --- seeded random so the demo looks the same on every load
 let seed = 20261225
@@ -1039,7 +1039,9 @@ export function ledger(txns: Txn[], f: { kind?: 'all' | Txn['kind']; days?: numb
 }
 /** Damaged units of returned orders at cost, a line per order. Read from the orders, so a return that is taken back takes its loss away. */
 export const lossTxns = (orders: Order[]): Txn[] => orders.filter(o => o.status === 'returned' && o.received).map((o): Txn => ({ id: 'loss' + o.id, at: o.received!.at ?? NOW, kind: 'loss', category: 'Damaged goods', amount: orderProfit(o).goods, method: 'Write-off', ref: '#' + o.num })).filter(x => x.amount > 0.005)
-export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Prepayment', 'Other income']
+export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Other income']
+/** The ledger after a line typed by hand is changed, or deleted when `patch` is null. Lines written by orders, purchases and refunds stay as they are. */
+export const editLine = (txns: Txn[], id: string, patch: Partial<Txn> | null) => patch ? txns.map(x => x.id === id && x.hand ? { ...x, ...patch } : x) : txns.filter(x => x.id !== id || !x.hand)
 
 /** A buyer card made by hand, or the reason as text. Ids are `i…`, like imported buyers, so the card shows in the list without orders. */
 export function newCustomer(existing: Customer[], x: { name: string; phone: string; email: string; city: string; channel: ChannelId }): Customer | string {
