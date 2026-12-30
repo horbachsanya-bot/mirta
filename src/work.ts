@@ -1,7 +1,7 @@
 // Sections added from the reference menu: tasks, calendar, companies, message sequences, proposals, contracts, invoices, payments, services, forecast, activity.
 // Demo data is fixed (no rnd()), so the seeded generators in data.ts do not shift. No React.
 import { comingIn, isOverdue, type Incoming, onRoad, type Transfer } from './stock.ts'
-import { CUSTOMERS, DEALS, NOW, DAY, TEAM, STAGES, PRODUCTS, customer, etaOf, invoiceNo, waitingSince, followUpDue, isLate, restockList, type Chat, type Deal, type Order, type Txn } from './data.ts'
+import { CUSTOMERS, DEALS, NOW, DAY, TEAM, stageById, PRODUCTS, customer, etaOf, invoiceNo, waitingSince, followUpDue, isLate, restockList, type Chat, type Deal, type Order, type Txn } from './data.ts'
 
 const at = (days: number, hour = 12) => { const d = new Date(NOW + days * DAY); d.setHours(hour, 0, 0, 0); return d.getTime() }
 
@@ -58,7 +58,8 @@ export const COMPANIES: Company[] = [
   { id: 'co9', name: 'Lin & Loom textile mill', kind: 'supplier', segment: 'Regular', managerId: 'm1', city: 'Zhytomyr, UA', contacts: [], hue: 180 },
   { id: 'co10', name: 'Packwell boxes', kind: 'supplier', segment: 'Regular', managerId: 'm4', city: 'Kraków, PL', contacts: [], hue: 230 },
 ]
-const OPEN = (d: Deal) => d.stage !== 'won' && d.stage !== 'lost' && d.stage !== 'none'
+const chance = (d: Deal) => stageById(d.stage)?.prob ?? .1
+export const OPEN = (d: Deal) => d.stage !== 'won' && d.stage !== 'lost' && d.stage !== 'none'
 /** What a company bought and what is in work with it, through its people. */
 export function companyStats(co: Company, orders: Order[], deals: Deal[]) {
   const mine = orders.filter(o => co.contacts.includes(o.customerId) && o.status !== 'cancelled' && o.status !== 'returned'), open = deals.filter(d => co.contacts.includes(d.customerId) && OPEN(d))
@@ -85,7 +86,7 @@ export type ProposalStatus = 'draft' | 'sent' | 'accepted' | 'declined'
 export const PROPOSAL_STATUS: Record<ProposalStatus, [label: string, tone: string]> = { draft: ['Draft', 'gray'], sent: ['Sent', 'amber'], accepted: ['Accepted', 'green'], declined: ['Declined', 'red'] }
 export interface Proposal { id: string; num: string; title: string; customerId: string; dealId: string; amount: number; status: ProposalStatus; at: number; validTo: number; managerId: string }
 export const PROPOSALS: Proposal[] = DEALS.slice(0, 12).map((d, i): Proposal => ({ id: 'pr' + (i + 1), num: 'P-' + (1041 + i), title: d.title, customerId: d.customerId, dealId: d.id, amount: d.value,
-  status: d.stage === 'won' || d.stage === 'invoice' ? 'accepted' : d.stage === 'offer' ? 'sent' : i % 5 === 4 ? 'declined' : 'draft', at: d.createdAt + DAY, validTo: d.createdAt + 15 * DAY, managerId: d.managerId }))
+  status: chance(d) >= .85 ? 'accepted' : chance(d) >= .6 ? 'sent' : i % 5 === 4 ? 'declined' : 'draft', at: d.createdAt + DAY, validTo: d.createdAt + 15 * DAY, managerId: d.managerId }))
 
 // --- Contracts with companies
 export type ContractStatus = 'draft' | 'sent' | 'signed' | 'ended'
@@ -121,18 +122,17 @@ export const invoices = (orders: Order[], now = NOW) => orders.filter(o => o.sta
 export const payments = (txns: Txn[]) => txns.filter(x => x.kind === 'income' || x.category === 'Refund').sort((a, b) => b.at - a.at)
 
 // --- Forecast: what the open deals should bring
-export const STAGE_PROB: Record<string, number> = { new: .1, talk: .3, offer: .6, invoice: .85 }
-const CYCLE: Record<string, number> = { new: 24, talk: 18, offer: 12, invoice: 6 }   // days from the first contact to the money, by where the deal stands now
+const cycle = (prob: number) => Math.round(26 - 24 * prob)   // days from the first contact to the money: 24 on the first stage, 6 on the last
 export interface ForecastRow { d: Deal; prob: number; weighted: number; close: number; pastDue: boolean; risk: boolean }
 /** Open deals that have an amount (a chat without one brings nothing yet), with the chance of their stage, the weighted amount and the expected day of payment. At risk: a low chance or a day already passed. */
 export function forecast(deals: Deal[], now = NOW) {
-  const rows: ForecastRow[] = deals.filter(d => OPEN(d) && d.value > 0).map(d => { const prob = STAGE_PROB[d.stage] ?? .1, close = d.createdAt + (CYCLE[d.stage] ?? 20) * DAY, pastDue = close < now
+  const rows: ForecastRow[] = deals.filter(d => OPEN(d) && d.value > 0).map(d => { const prob = chance(d), close = d.createdAt + cycle(prob) * DAY, pastDue = close < now
     return { d, prob, weighted: d.value * prob, close, pastDue, risk: pastDue || prob < .3 } }).sort((a, b) => a.close - b.close)
   const sum = (l: ForecastRow[], f: (r: ForecastRow) => number) => l.reduce((s, r) => s + f(r), 0)
   const weeks = [0, 1, 2, 3].map(i => { const l = rows.filter(r => { const w = Math.floor((Math.max(r.close, now) - now) / (7 * DAY)); return Math.min(w, 3) === i }); return { i, count: l.length, pipeline: sum(l, r => r.d.value), weighted: sum(l, r => r.weighted) } })
   return { rows, weeks, weighted: sum(rows, r => r.weighted), pipeline: sum(rows, r => r.d.value), atRisk: rows.filter(r => r.risk), pastDue: rows.filter(r => r.pastDue) }
 }
-export const stageLabel = (id: string) => STAGES.find(s => s.id === id)?.label ?? id
+export const stageLabel = (id: string) => stageById(id)?.label ?? id
 
 // --- Activity: who did what, newest first
 export interface Act { at: number; who: string; text: string; ref: string; kind: 'order' | 'chat' | 'auto' | 'task' }

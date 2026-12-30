@@ -2,7 +2,7 @@ import { atWork, canPassChat } from '../team'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow } from '../stock'
 import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap } from 'lucide-react'
-import { canSendPayLink, TAG_PRESETS, TEMPLATE_GROUPS, CHANNELS, LANGS, FOLLOW_UPS, LEAD_SOURCES, sourceOf, LOST_REASONS, MANAGERS, ME, NOW, STAGES, customer, product, money, ago, agoText, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
+import { canSendPayLink, TAG_PRESETS, TEMPLATE_GROUPS, CHANNELS, LANGS, FOLLOW_UPS, LEAD_SOURCES, sourceOf, LOST_REASONS, MANAGERS, ME, NOW, STAGES, stageById, pipeOf, customer, product, money, ago, agoText, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
   chatQueue, fillTemplate, followUpDue, followUpReply, followUpSet, igWindowEnd, isLate, span, stageOf, waitingSince, place } from '../data'
 import { useStore, Avatar, Badge, Channel, Seg, StatusBadge, Tag, TemplatePanel } from '../ui'
 import { t, getLocale, forBuyer } from '../i18n'
@@ -31,7 +31,7 @@ export default function Chats() {
   const notesAfter = (n: number) => chat?.notes?.filter(x => x.after === n).map(x => <div key={x.id} className="msg note"><div className="msg-t"><StickyNote size={11} /> {t('Note for the team')}, {MANAGERS.find(m => m.id === x.by)?.name.split(' ')[0]}, {x.at === NOW ? t('now') : clock(x.at)}</div>{x.text}</div>)
   const cu = chat && customer(chat.customerId)
   const theirDeals = cu ? deals.filter(d => d.customerId === cu.id) : [], otherChats = cu ? chats.filter(c => c.customerId === cu.id && c.id !== chat!.id) : []
-  const stageName = (st: string) => STAGES.find(x => x.id === st)?.label ?? (st === 'lost' ? 'Lost' : st), stageTone = (st: string) => STAGES.find(x => x.id === st)?.tone ?? (st === 'lost' ? 'red' : 'gray')
+  const stageName = (st: string) => stageById(st)?.label ?? (st === 'lost' ? 'Lost' : st), stageTone = (st: string) => stageById(st)?.tone ?? (st === 'lost' ? 'red' : 'gray')
   const theirOrders = cu ? orders.filter(o => o.customerId === cu.id).slice(0, 3) : []
 
   // Killer features 1 and 6: an order drafted from the conversation, and a reply in the buyer's language
@@ -148,7 +148,7 @@ export default function Chats() {
               : <p className="small muted">{t('No orders yet. Create one right from this chat.')}</p>}
             {may && theirOrders.filter(o => canSendPayLink(o) && !o.payLink).slice(0, 1).map(o => <button key={o.id} className="btn sm" style={{ marginTop: 10, width: '100%' }} onClick={() => sendPayLink(o.id)}><Send size={14} />{t('Send pay link for #{0}', o.num)}</button>)}</div>
           <div className="sec" data-testid="c-deals"><h3 style={{ marginBottom: 10 }}>{t('In the pipeline')}</h3>
-            {theirDeals.length ? <div className="col" style={{ gap: 8 }}>{theirDeals.map(d => <button key={d.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => go('pipeline')}><span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ fontWeight: 550, display: 'block' }}>{t(d.title)}</b><span className="small muted num">{d.value ? money(d.value) : t('No amount yet')}, {agoText(d.createdAt)}</span></span><Badge tone={stageTone(d.stage)} dot={false}>{t(stageName(d.stage))}</Badge></button>)}</div>
+            {theirDeals.length ? <div className="col" style={{ gap: 8 }}>{theirDeals.map(d => <button key={d.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => { localStorage.setItem('mirta-pipe', pipeOf(d).id); go('pipeline') }}><span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ fontWeight: 550, display: 'block' }}>{t(d.title)}</b><span className="small muted num">{d.value ? money(d.value) : t('No amount yet')}, {agoText(d.createdAt)}</span></span><Badge tone={stageTone(d.stage)} dot={false}>{t(stageName(d.stage))}</Badge></button>)}</div>
               : <p className="small muted">{t('This buyer has no deals.')}</p>}</div>
           <div className="sec" data-testid="c-history"><h3 style={{ marginBottom: 10 }}>{t('Earlier requests')}</h3>
             {otherChats.length ? <div className="col" style={{ gap: 8 }}>{otherChats.map(c => { const m = c.messages[c.messages.length - 1]; return <button key={c.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => setId(c.id)}><Channel id={c.channel} label={false} /><span className="grow" style={{ minWidth: 0 }}><span className="small muted" style={{ display: 'block' }}>{m ? agoText(m.at) : ''}, {t(stageOf(c).label)}</span><span className="ellipsis" style={{ display: 'block' }}>{m?.text ?? ''}</span></span></button> })}</div>

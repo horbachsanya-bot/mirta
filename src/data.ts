@@ -112,7 +112,7 @@ export interface Order {
   /** Money taken in advance while the order still waits for the rest (`pay` stays unpaid or cod); cleared once it is paid in full. */
   prepaid?: number
 }
-export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string; chatId?: string; /** Why a hand-made deal was lost; a chat keeps its own reason. */ lostReason?: string }
+export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string; chatId?: string; /** Its pipeline (an id of PIPELINES), the main one when missing. */ pipe?: string; /** Why a hand-made deal was lost; a chat keeps its own reason. */ lostReason?: string }
 export interface Message { id: string; from: 'them' | 'us'; text: string; at: number; tr?: string }
 export type Lang = 'en' | 'de' | 'es' | 'fr' | 'pt' | 'uk'
 export const LANGS: Record<Lang, string> = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', pt: 'Português', uk: 'Українська' }
@@ -257,12 +257,14 @@ for (const o of ORDERS) {
 // Seasonal product for the demo journey: Instagram chat -> order -> shipment
 PRODUCTS.push({ id: 'p19', name: 'Glass reindeer ornament, hand-blown', sku: 'SE-2026', category: 'Seasonal', price: 14, cost: 5, stock: 40, reserved: 2, sold30: 164, hue: 350 })
 
-export const STAGES = [
-  { id: 'new', label: 'New request', tone: 'blue' },
-  { id: 'talk', label: 'In conversation', tone: 'violet' },
-  { id: 'offer', label: 'Offer sent', tone: 'amber' },
-  { id: 'invoice', label: 'Waiting for payment', tone: 'teal' },
-  { id: 'won', label: 'Won', tone: 'green' },
+/** `prob` is the chance that a deal on this stage ends in money: the forecast is counted from it. */
+export interface Stage { id: string; label: string; tone: string; prob: number }
+export const STAGES: Stage[] = [
+  { id: 'new', label: 'New request', tone: 'blue', prob: .1 },
+  { id: 'talk', label: 'In conversation', tone: 'violet', prob: .3 },
+  { id: 'offer', label: 'Offer sent', tone: 'amber', prob: .6 },
+  { id: 'invoice', label: 'Waiting for payment', tone: 'teal', prob: .85 },
+  { id: 'won', label: 'Won', tone: 'green', prob: 1 },
 ]
 const dealTitles = ['Wholesale candles, 120 pcs', 'Corporate gift boxes', 'Custom engraving on boards', 'Café opening order', 'Wedding favours', 'Restock for a boutique', 'Team welcome kits', 'Holiday bundle, 40 sets', 'Aprons with logo', 'Studio mugs, 60 pcs', 'Pop-up shop supply', 'Hotel room sets', 'Planters for an office', 'Subscription box trial', 'Notebook print run', 'Market stall pack', 'Showroom samples', 'Bulk tote order']
 const nexts = ['Send price list', 'Call back tomorrow', 'Waiting for logo files', 'Follow up on invoice', 'Confirm delivery date', 'Send samples', 'Reply in direct']
@@ -1076,3 +1078,55 @@ for (const o of ORDERS) if ((o.pay === 'unpaid' || o.pay === 'cod') && o.sub !==
   o.prepaid = Math.round(o.total * 30) / 100; const at = Math.min(NOW, o.createdAt + 0.5 * H)
   o.events.push({ at, text: `Prepayment received: $${o.prepaid.toFixed(2)}, monobank` }); TXNS.push({ id: 'pp' + o.num, at, kind: 'income', category: 'Prepayment', amount: o.prepaid, method: 'monobank', ref: '#' + o.num }) }
 TXNS.sort((a, b) => b.at - a.at)
+
+// --- Pipelines: each has its own stages. Every one ends with the shared Won, Lost is outside of the list. Chats sell through the main one,
+// since replies, orders and payments move them along its stages. Stage ids do not repeat between pipelines. Kept while the app is open.
+export interface Pipe { id: string; name: string; stages: Stage[] }
+const WON = STAGES[STAGES.length - 1], TONES = ['blue', 'violet', 'amber', 'teal']
+const stagesOf = (l: [id: string, label: string, prob: number][]): Stage[] => [...l.map(([id, label, prob], i) => ({ id, label, prob, tone: TONES[i % 4] })), WON]
+export const MAIN_PIPE = 'main'
+export const PIPELINES: Pipe[] = [
+  { id: MAIN_PIPE, name: 'Retail', stages: STAGES },
+  { id: 'wholesale', name: 'Wholesale', stages: stagesOf([['w-ask', 'Price list requested', .1], ['w-sample', 'Samples sent', .3], ['w-terms', 'Terms agreed', .6], ['w-contract', 'Contract and prepayment', .85]]) },
+  { id: 'repeat', name: 'Repeat sales', stages: stagesOf([['r-due', 'Time to write', .1], ['r-wrote', 'Offer written', .3], ['r-want', 'Interested', .6], ['r-pay', 'Invoice sent', .85]]) },
+]
+export const pipeOf = (d: Pick<Deal, 'pipe'>) => PIPELINES.find(p => p.id === d.pipe) ?? PIPELINES[0]
+export const stageById = (id: string): Stage | undefined => PIPELINES.flatMap(p => p.stages).find(s => s.id === id)
+let pipeN = 0
+const nameTaken = (l: { name: string }[], name: string) => l.some(x => [x.name, t_(x.name)].some(n => n.toLowerCase() === name.toLowerCase()))
+const tidy = (s: string) => s.trim().replace(/\s+/g, ' ')
+/** The rules below change PIPELINES in place and give the reason as text when they cannot. */
+export function addPipe(name: string): string {
+  name = tidy(name)
+  if (name.length < 2) return 'Enter the name'
+  if (nameTaken(PIPELINES, name)) return 'There is already such a pipeline'
+  const n = ++pipeN
+  PIPELINES.push({ id: 'pipe' + n, name, stages: stagesOf([[`p${n}-1`, 'New request', .1], [`p${n}-2`, 'In conversation', .3], [`p${n}-3`, 'Offer sent', .6]]) }); return ''
+}
+export function addStage(p: Pipe, name: string): string {
+  name = tidy(name)
+  if (name.length < 2) return 'Enter the name'
+  if (nameTaken([...p.stages.map(s => ({ name: s.label })), { name: 'Lost' }], name)) return 'This pipeline already has such a stage'
+  const open = p.stages.length - 1, prev = p.stages[open - 1]
+  p.stages.splice(open, 0, { id: 'st' + ++pipeN, label: name, tone: TONES[open % 4], prob: prev?.prob ?? .1 }); return ''
+}
+export function renameStage(p: Pipe, s: Stage, name: string): string {
+  name = tidy(name)
+  if (name.length < 2) return 'Enter the name'
+  if (nameTaken([...p.stages.filter(x => x !== s).map(x => ({ name: x.label })), { name: 'Lost' }], name)) return 'This pipeline already has such a stage'
+  s.label = name; return ''
+}
+/** One place up or down; Won stays last. */
+export function shiftStage(p: Pipe, s: Stage, by: 1 | -1) { const i = p.stages.indexOf(s), j = i + by; if (j >= 0 && j < p.stages.length - 1) [p.stages[i], p.stages[j]] = [p.stages[j], p.stages[i]] }
+export function dropStage(p: Pipe, s: Stage, deals: Deal[]): string {
+  if (p.stages.length < 3) return 'A pipeline needs at least one stage before Won'
+  if (deals.some(d => d.stage === s.id)) return 'There are deals on this stage. Move them first.'
+  p.stages.splice(p.stages.indexOf(s), 1); return ''
+}
+export function dropPipe(p: Pipe, deals: Deal[]): string {
+  if (p.id === MAIN_PIPE) return 'The main pipeline stays'
+  if (deals.some(d => d.pipe === p.id)) return 'There are deals in this pipeline. Move them first.'
+  PIPELINES.splice(PIPELINES.indexOf(p), 1); return ''
+}
+// Part of the generated deals sells through the other two pipelines, on the stage in the same place.
+for (const [pipe, ids] of [['wholesale', [1, 4, 6, 10, 12, 13, 18]], ['repeat', [8, 14, 16]]] as const) for (const n of ids) { const d = DEALS[n - 1], i = STAGES.findIndex(s => s.id === d.stage); d.pipe = pipe; d.stage = pipeOf(d).stages[i].id }

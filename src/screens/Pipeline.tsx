@@ -2,7 +2,7 @@ import { canPassChat } from '../team'
 import { useState } from 'react'
 import { priceNow } from '../stock'
 import { Kanban, List, Search, CalendarClock, MessageCircle, X, Plus } from 'lucide-react'
-import { STAGES, TEAM, MANAGERS, CUSTOMERS, CHANNELS, CHANNEL_IDS, ME, LOST_REASONS, customer, place, money, agoText, dayLabel, chatDeal, type Deal, type ChannelId } from '../data'
+import { PIPELINES, MAIN_PIPE, pipeOf, TEAM, MANAGERS, CUSTOMERS, CHANNELS, CHANNEL_IDS, ME, LOST_REASONS, customer, place, money, agoText, dayLabel, chatDeal, type Deal, type ChannelId } from '../data'
 import { useStore, useSort, useQuick, Seg, Channel, Avatar, Badge, Drawer, Modal } from '../ui'
 import { t, cur, toShown, fromShown } from '../i18n'
 
@@ -15,13 +15,15 @@ export default function Pipeline() {
   const lostChats = chats.filter(c => c.stage === 'lost').flatMap(c => { const d = chatDeal({ ...c, stage: 'new' }, orders, p => priceNow(store.promos, p)); return d ? [{ ...d, stage: 'lost', next: c.lostReason ? 'Lost: ' + LOST_REASONS[c.lostReason] : 'Lost' }] : [] })
   const deals: Deal[] = [...store.deals.map(d => d.stage === 'lost' && !d.chatId && d.lostReason ? { ...d, next: 'Lost: ' + LOST_REASONS[d.lostReason] } : d), ...lostChats]
   const amount = (v: string) => { const n = fromShown(Number(v.replace(/\s/g, '').replace(',', '.'))); return n >= 0 ? n : NaN }   // typed in the shown currency, kept in dollars
-  const blank = { title: '', customerId: CUSTOMERS.find(c => !c.mergedInto)!.id, channel: 'instagram' as ChannelId, value: '', managerId: ME.id, next: '' }
+  const [pipeId, choose] = useState(() => localStorage.getItem('mirta-pipe') ?? MAIN_PIPE), pipe = pipeOf({ pipe: pipeId })
+  const setPipe = (id: string) => { choose(id); localStorage.setItem('mirta-pipe', id) }
+  const blank = { pipe: pipe.id, title: '', customerId: CUSTOMERS.find(c => !c.mergedInto)!.id, channel: 'instagram' as ChannelId, value: '', managerId: ME.id, next: '' }
   const [form, setForm] = useState<typeof blank | null>(null)
   useQuick('deal', () => setForm(blank))
   const saveNew = () => { if (!form) return; const v = form.value.trim() ? amount(form.value) : 0
     if (!form.title.trim()) return toast(t('Give the deal a name')); if (Number.isNaN(v)) return toast(t('Enter the amount as a number'))
-    addDeal({ title: form.title.trim(), customerId: form.customerId, channel: form.channel, value: v, stage: 'new', managerId: form.managerId, next: form.next.trim() || 'Agree on the next step' }); setForm(null); toast(t('The deal is added to New request')) }
-  const COLS = [...STAGES, { id: 'lost', label: 'Lost', tone: 'red' }], col = (id: string) => COLS.find(x => x.id === id) ?? COLS[0]
+    addDeal({ title: form.title.trim(), customerId: form.customerId, channel: form.channel, value: v, pipe: form.pipe, stage: pipeOf(form).stages[0].id, managerId: form.managerId, next: form.next.trim() || 'Agree on the next step' }); setForm(null); setPipe(form.pipe); toast(t('The deal is added to “{0}”', t(pipeOf(form).stages[0].label))) }
+  const colsOf = (d: Pick<Deal, 'pipe'>) => [...pipeOf(d).stages, { id: 'lost', label: 'Lost', tone: 'red' }], COLS = colsOf({ pipe: pipe.id }), col = (id: string) => COLS.find(x => x.id === id) ?? COLS[0]
   const [openId, setOpenId] = useState<string | null>(null), shown = deals.find(d => d.id === openId)
   const member = (id: string) => TEAM.find(m => m.id === id)   // a chat card may have no owner yet
   const [view, setView] = useState<'board' | 'list'>('board')
@@ -30,7 +32,7 @@ export default function Pipeline() {
   const [drag, setDrag] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const sort = useSort<typeof deals[0]>({ title: dealTitle, buyer: d => customer(d.customerId).name, channel: d => d.channel, stage: d => COLS.findIndex(s => s.id === d.stage), value: d => d.value, mgr: d => member(d.managerId)?.name ?? '' })
-  const list = sort.sorted(deals.filter(d => (!mgr || d.managerId === mgr) && (!q || (d.title + dealTitle(d) + customer(d.customerId).name).toLowerCase().includes(q.toLowerCase()))))
+  const found = deals.filter(d => (!mgr || d.managerId === mgr) && (!q || (d.title + dealTitle(d) + customer(d.customerId).name).toLowerCase().includes(q.toLowerCase()))), list = sort.sorted(found.filter(d => pipeOf(d) === pipe))
   const open = list.filter(d => d.stage !== 'won' && d.stage !== 'lost')
   // Losing a deal asks why first; nothing moves until a reason is picked, so closing the question leaves the deal where it was.
   const [losing, setLosing] = useState<string | null>(null)
@@ -43,6 +45,7 @@ export default function Pipeline() {
 
   return (
     <div className="col" style={{ height: '100%' }}>
+      <div className="tabs" role="tablist" aria-label={t('Pipelines')} data-testid="pipes">{PIPELINES.map(p => <button key={p.id} role="tab" aria-selected={p === pipe} className={'tab' + (p === pipe ? ' on' : '')} onClick={() => setPipe(p.id)}>{t(p.name)}<span className="count">{found.filter(d => pipeOf(d) === p && d.stage !== 'won' && d.stage !== 'lost').length}</span></button>)}</div>
       <div className="toolbar">
         <label className="field grow" style={{ maxWidth: 300, minWidth: 160 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search requests')} aria-label={t('Search requests')} /></label>
         <select className="btn" value={mgr} onChange={e => setMgr(e.target.value)} aria-label={t('Manager')}><option value="">{t('All managers')}</option>{TEAM.slice(0, 3).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
@@ -90,6 +93,8 @@ export default function Pipeline() {
             <span>{t('Value')}</span>{d.chatId ? <span><b className="num" style={{ fontWeight: 600 }}>{d.value ? money(d.value) : t('No amount yet')}</b> <span className="small muted">{t('counted from the chat')}</span></span>
               : <label className="field" style={{ maxWidth: 200 }}><input key={d.id + d.value} disabled={locked(d)} inputMode="decimal" defaultValue={d.value ? String(Math.round(toShown(d.value) * 100) / 100) : ''} placeholder={t('Amount, {0}', cur())} aria-label={t('Amount, {0}', cur())}
                   onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim() ? amount(e.target.value) : 0; if (Number.isNaN(v)) { toast(t('Enter the amount as a number')); e.target.value = d.value ? String(toShown(d.value)) : '' } else if (Math.abs(v - d.value) > 1e-6) patchDeal(d.id, { value: v }) }} /></label>}
+            <span>{t('Pipeline')}</span>{d.chatId ? <span>{t(pipeOf(d).name)} <span className="small muted">{t('chats sell through the main one')}</span></span>
+              : <select className="btn" style={{ justifySelf: 'start' }} disabled={locked(d)} aria-label={t('Pipeline')} value={pipeOf(d).id} onChange={e => { const p = pipeOf({ pipe: e.target.value }); patchDeal(d.id, { pipe: p.id, ...(d.stage === 'won' || d.stage === 'lost' ? {} : { stage: p.stages[0].id }) }); setPipe(p.id); toast(t('Moved to {0}', t(p.name))) }}>{PIPELINES.map(p => <option key={p.id} value={p.id}>{t(p.name)}</option>)}</select>}
             <span>{t('Next step')}</span>{d.chatId || d.stage === 'lost' ? <span>{t(d.next)}</span>
               : <label className="field"><input key={d.id} disabled={locked(d)} defaultValue={t(d.next)} aria-label={t('Next step')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim(); if (v && v !== t(d.next)) patchDeal(d.id, { next: v }) }} /></label>}
             {d.stage === 'lost' && <><span>{t('Why it was lost')}</span><select className="btn" style={{ justifySelf: 'start' }} disabled={locked(d)} aria-label={t('Why it was lost')} value={(d.chatId ? chats.find(c => c.id === d.chatId)?.lostReason : d.lostReason) ?? ''}
@@ -114,6 +119,7 @@ export default function Pipeline() {
       </Modal>}
       {form && <Modal onClose={() => setForm(null)} title={t('New deal')}>
         <div className="sec col" style={{ gap: 10 }} data-testid="deal-form">
+          <label><span className="label">{t('Pipeline')}</span><select className="btn" style={{ width: '100%' }} value={form.pipe} onChange={e => setForm({ ...form, pipe: e.target.value })}>{PIPELINES.map(p => <option key={p.id} value={p.id}>{t(p.name)}</option>)}</select></label>
           <label className="field"><input autoFocus value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder={t('Name, for example: 40 mugs')} aria-label={t('Name')} /></label>
           <div className="row gap6 wrap"><select className="btn grow" value={form.customerId} onChange={e => setForm({ ...form, customerId: e.target.value })} aria-label={t('Customer')}>{CUSTOMERS.filter(c => !c.mergedInto).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
             <select className="btn" value={form.channel} onChange={e => setForm({ ...form, channel: e.target.value as ChannelId })} aria-label={t('Channel')}>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select></div>

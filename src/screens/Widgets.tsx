@@ -2,12 +2,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { X, GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { t, tn } from '../i18n'
-import { dueOf, NOW, DAY, CUSTOMERS, PRODUCTS, STAGES, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
+import { dueOf, NOW, DAY, CUSTOMERS, PRODUCTS, PIPELINES, pipeOf, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
 import { useStore, useQuick, Badge, freeText, Drawer, type Route } from '../ui'
 import { GAP, arrange, lay, type Plan } from '../board'
 import { AUTO_LOG } from '../automations'
 import { onRoad, SOURCES, WAREHOUSES, openWh, qtyAt, promoState, countDiff, isOverdue } from '../stock'
-import { taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSAL_STATUS, PROPOSALS, CONTRACTS, CONTRACT_STATUS, endsSoon, invoices, payments, SERVICES, forecast, activity } from '../work'
+import { OPEN, taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSAL_STATUS, PROPOSALS, CONTRACTS, CONTRACT_STATUS, endsSoon, invoices, payments, SERVICES, forecast, activity } from '../work'
 
 /** `a` and `b` change places. */
 export const swapped = <T,>(list: T[], a: T, b: T) => list.map(x => x === a ? b : x === b ? a : x)
@@ -110,7 +110,7 @@ export function SectionWidget({ id, title }: { id: Section; title: string }) {
       return [t('Open: {0}, overdue: {1}', l.length, late), l.map(x => ({ id: x.id, title: t(x.title), sub: who(x.managerId), right: taskBucket(x) === 'overdue' ? <Badge tone="red">{dayLabel(x.due)}</Badge> : dayLabel(x.due) }))] },
     calendar: () => { const l = calendarItems(s.tasks, s.chats, s.orders, NOW, s.incoming, s.transfers).filter(x => !x.done && x.at >= new Date(NOW).setHours(0, 0, 0, 0))
       return [t('What is planned from today'), l.map((x, i) => ({ id: String(i), title: x.kind === 'follow' ? t('Write to {0}', x.text) : x.kind === 'delivery' ? t('Delivery') + ' ' + x.text : x.kind === 'supply' ? t('Goods from the supplier: {0} units', x.text) : x.kind === 'move' ? t('Transfer No. {0}', x.text) : t(x.text), right: dayLabel(x.at), open: x.kind === 'follow' ? () => s.openChat(x.ref!) : x.kind === 'delivery' ? () => s.openOrder(x.ref!) : undefined }))] },
-    pipeline: () => [t('Open deals: {0}', s.deals.filter(d => STAGES.some(x => x.id === d.stage && x.id !== 'won')).length), STAGES.map(x => { const l = s.deals.filter(d => d.stage === x.id); return { id: x.id, title: t(x.label), sub: l.length + ' ' + tn(l.length, 'deal', 'deals'), right: money(l.reduce((n, d) => n + d.value, 0)) } })],
+    pipeline: () => [t('Open deals: {0}', s.deals.filter(OPEN).length), PIPELINES.map(p => { const l = s.deals.filter(d => OPEN(d) && pipeOf(d) === p); return { id: p.id, title: t(p.name), sub: l.length + ' ' + tn(l.length, 'deal', 'deals'), right: money(l.reduce((n, d) => n + d.value, 0)) } })],
     companies: () => [t('Who bought the most'), COMPANIES.filter(c => c.kind === 'buyer').map(c => ({ c, x: companyStats(c, s.orders, s.deals) })).sort((a, b) => b.x.revenue - a.x.revenue).map(({ c, x }) => ({ id: c.id, title: c.name, sub: c.city, right: money(x.revenue) }))],
     customers: () => { const by = new Map<string, [n: number, sum: number]>(); s.orders.filter(o => o.status !== 'cancelled' && o.status !== 'returned').forEach(o => { const [n, sum] = by.get(o.customerId) ?? [0, 0]; by.set(o.customerId, [n + 1, sum + o.total]) })
       return [t('Who bought the most'), CUSTOMERS.filter(c => !c.mergedInto && by.has(c.id)).sort((a, b) => by.get(b.id)![1] - by.get(a.id)![1]).slice(0, 5).map(c => ({ id: c.id, title: c.name, sub: by.get(c.id)![0] + ' ' + tn(by.get(c.id)![0], 'order', 'orders'), right: money(by.get(c.id)![1]) }))] },

@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Search, Star, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { t, tn, dateLocale } from '../i18n'
-import { payKey, dueOf, NOW, DAY, TEAM, MANAGERS, customer, money, dayLabel, clock, ago } from '../data'
+import { payKey, dueOf, PIPELINES, pipeOf, NOW, DAY, TEAM, MANAGERS, customer, money, dayLabel, clock, ago } from '../data'
 import { Filters, useSort, Avatar, Badge, Seg, Mark, useStore, useQuick } from '../ui'
 import { AUTO_LOG } from '../automations'
 import { TASK_KINDS, taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSALS, PROPOSAL_STATUS, CONTRACTS, CONTRACT_STATUS, endsSoon, SERVICES, INVOICE_STATUS, invoices, payments, forecast, stageLabel, activity,
@@ -190,11 +190,11 @@ export function Services() {
 
 const WEEKS = ['This week', 'Next week', 'In two weeks', 'Later']
 export function Forecast() {
-  const { deals } = useStore(), [who, setWho] = useState(''), [tab, setTab] = useState<'all' | 'risk' | 'past'>('all')
-  const f = forecast(deals.filter(d => !who || d.managerId === who)), max = Math.max(1, ...f.weeks.map(w => w.pipeline))
+  const { deals } = useStore(), [who, setWho] = useState(''), [pipe, setPipe] = useState(''), [tab, setTab] = useState<'all' | 'risk' | 'past'>('all')
+  const f = forecast(deals.filter(d => (!who || d.managerId === who) && (!pipe || pipeOf(d).id === pipe))), max = Math.max(1, ...f.weeks.map(w => w.pipeline))
   const sum = (l: ForecastRow[]) => l.reduce((s, r) => s + r.d.value, 0), list = tab === 'all' ? f.rows : tab === 'risk' ? f.atRisk : f.pastDue
   return <Body><div className="pad col" style={{ gap: 14 }}>
-    <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}><Owners v={who} set={setWho} /><span className="grow" /><Demo>The chance comes from the stage of the deal: 10, 30, 60 and 85%.</Demo></div>
+    <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}><Owners v={who} set={setWho} /><select className="btn" value={pipe} onChange={e => setPipe(e.target.value)} aria-label={t('Pipeline')}><option value="">{t('All pipelines')}</option>{PIPELINES.map(p => <option key={p.id} value={p.id}>{t(p.name)}</option>)}</select><span className="grow" /><Demo>The chance comes from the stage of the deal. It is set in Settings, Pipelines.</Demo></div>
     <div className="kpi-cards" data-testid="forecast-kpi">
       <Kpi label="Weighted forecast" value={money(f.weighted)} sub={t('amount times the chance')} tone="var(--accent)" />
       <Kpi label="Open deals" value={money(f.pipeline)} sub={<>{f.rows.length} {tn(f.rows.length, 'deal', 'deals')}</>} />

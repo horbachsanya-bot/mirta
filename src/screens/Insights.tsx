@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Pencil, Plus, Trash2 } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
+import { CHANNELS, CHANNEL_IDS, TEAM, PIPELINES, MAIN_PIPE, pipeOf, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
 import { useStore, useQuick, QUICK, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
@@ -97,7 +97,8 @@ export function Analytics() {
   const chans = CHANNEL_IDS.map(id => { const l = inDays.filter(o => ok(o) && o.channel === id); const rev = l.reduce((s, o) => s + o.total, 0); const profit = l.reduce((s, o) => s + orderProfit(o).profit, 0); return { id, n: l.length, rev, profit, margin: rev ? profit / rev : 0 } }).filter(c => c.n).sort((a, b) => b.rev - a.rev)
   const maxRev = Math.max(...chans.map(c => c.rev), 1)
   const mgrs = TEAM.slice(0, 3).map(m => { const l = good.filter(o => o.managerId === m.id); return { m, n: l.length, rev: l.reduce((s, o) => s + o.total, 0), spark: Array.from({ length: 8 }, (_, i) => l.filter(o => Math.floor((NOW - o.createdAt) / (Number(days) * DAY / 8)) === 7 - i).length) } }).sort((a, b) => b.rev - a.rev)
-  const funnel = STAGES.map((s, i) => ({ ...s, n: deals.filter(d => STAGES.findIndex(x => x.id === d.stage) >= i).length }))
+  const [pipeId, setPipeId] = useState(MAIN_PIPE), pipe = pipeOf({ pipe: pipeId }), inPipe = deals.filter(d => pipeOf(d) === pipe)
+  const funnel = pipe.stages.map((s, i) => ({ ...s, n: inPipe.filter(d => pipe.stages.findIndex(x => x.id === d.stage) >= i).length })), first = funnel[0].n || 1
   const returned = period.filter(o => o.status === 'returned').length, cancelled = period.filter(o => o.status === 'cancelled').length
   // each item gets its share of the order's profit, in proportion to its price
   const sold = new Map<string, { rev: number; profit: number }>()
@@ -127,9 +128,9 @@ export function Analytics() {
           {(() => { const loud = chans[0], lean = [...chans].sort((x, y) => x.margin - y.margin)[0], rich = [...chans].sort((x, y) => y.margin - x.margin)[0]
             return <p className="small muted" style={{ marginTop: 10 }}>{t('{0} brings the most revenue, but {1} keeps the largest share ({2}%).', t(CHANNELS[loud.id].name), t(CHANNELS[rich.id].name), Math.round(rich.margin * 100))} {t('{0} keeps the least: {1}% after fees, delivery and ads.', t(CHANNELS[lean.id].name), Math.round(lean.margin * 100))}</p> })()}
         </div></section>}
-        {tab === 'sources' && <section className="card"><div className="card-h"><h2>{t('From request to paid order')}</h2></div><div className="card-b">
-          {funnel.map((s, i) => <div key={s.id} className={'funnel-step t-' + s.tone}><span className="ellipsis">{t(s.label)}</span><span className="bar"><i style={{ width: (s.n / funnel[0].n) * 100 + '%', background: 'var(--c)', opacity: .75 }} /></span><span className="right num">{i ? Math.round((s.n / funnel[0].n) * 100) + '%' : s.n}</span></div>)}
-          <p className="small muted" style={{ marginTop: 10 }}>{t('{0} of {1} requests ended in a paid order.', funnel[4].n, funnel[0].n)}</p></div></section>}
+        {tab === 'sources' && <section className="card"><div className="card-h between"><h2>{t('From request to paid order')}</h2><select className="btn sm" value={pipe.id} onChange={e => setPipeId(e.target.value)} aria-label={t('Pipeline')}>{PIPELINES.map(p => <option key={p.id} value={p.id}>{t(p.name)}</option>)}</select></div><div className="card-b">
+          {funnel.map((s, i) => <div key={s.id} className={'funnel-step t-' + s.tone}><span className="ellipsis">{t(s.label)}</span><span className="bar"><i style={{ width: (s.n / first) * 100 + '%', background: 'var(--c)', opacity: .75 }} /></span><span className="right num">{i ? Math.round((s.n / first) * 100) + '%' : s.n}</span></div>)}
+          <p className="small muted" style={{ marginTop: 10 }}>{t('{0} of {1} requests ended in a paid order.', funnel[funnel.length - 1].n, funnel[0].n)}</p></div></section>}
         {tab === 'sales' && <section className="card"><div className="card-h"><h2>{t('Managers')}</h2></div><div className="card-b col" style={{ gap: 14 }}>
           {mgrs.map(({ m, n, rev, spark }) => <div key={m.id} className="row"><Avatar name={m.name} hue={m.hue} size="lg" /><div className="grow"><div style={{ fontWeight: 550 }}>{m.name}</div><div className="small muted num">{tp(n, '{0} order, {1} average', '{0} orders, {1} average', money(rev / Math.max(n, 1)))}</div></div><span className="only-d"><Spark data={spark} /></span><b className="num" style={{ width: 70, textAlign: 'right' }}>{money(rev)}</b></div>)}</div></section>}
         {tab === 'products' && <section className="card"><div className="card-h"><h2>{t('Products that earn the most')}</h2></div><div className="card-b col" style={{ gap: 12 }}>

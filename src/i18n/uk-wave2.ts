@@ -643,6 +643,17 @@ export const W: Record<string, string> = {
   'Remove the status {0}': 'Прибрати статус «{0}»', 'Some orders have this status. Change it in them first.': 'Є замовлення з цим статусом. Спершу змініть його в них.',
   'Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.': 'Сім груп, зверху вниз, а всередині точні статуси. Склад і гроші залежать від групи; у кожну можна додати свої статуси.',
   'Demo: your own statuses are kept while the app is open.': 'Демо: власні статуси зберігаються, доки відкрито застосунок.',
+  // pipelines
+  'Pipelines': 'Воронки', 'All pipelines': 'Усі воронки', 'Retail': 'Роздріб', 'Repeat sales': 'Повторні продажі',
+  'Price list requested': 'Запит прайсу', 'Samples sent': 'Зразки надіслано', 'Terms agreed': 'Умови погоджено', 'Contract and prepayment': 'Договір і передоплата',
+  'Time to write': 'Час написати', 'Offer written': 'Пропозицію написано', 'Interested': 'Зацікавлені', 'Invoice sent': 'Рахунок надіслано',
+  'There is already such a pipeline': 'Така воронка вже є', 'This pipeline already has such a stage': 'У цій воронці вже є такий етап', 'A pipeline needs at least one stage before Won': 'У воронці має лишитися хоча б один етап перед «Продано»',
+  'There are deals on this stage. Move them first.': 'На цьому етапі є угоди. Спершу перемістіть їх.', 'The main pipeline stays': 'Основну воронку прибрати не можна', 'There are deals in this pipeline. Move them first.': 'У цій воронці є угоди. Спершу перемістіть їх.',
+  'The deal is added to “{0}”': 'Угоду додано в «{0}»', 'chats sell through the main one': 'чати йдуть через основну', 'The chance comes from the stage of the deal. It is set in Settings, Pipelines.': 'Шанс береться з етапу угоди. Його задано в налаштуваннях, «Воронки».',
+  'Each kind of sale goes through its own stages. The chance of a stage is what the forecast is counted from.': 'Кожен вид продажу йде своїми етапами. За шансом етапу рахується прогноз.',
+  'Name of the stage': 'Назва етапу', 'Chance, %': 'Шанс, %', 'The chance is from 0 to 100%': 'Шанс може бути від 0 до 100%', 'Move up': 'Вище', 'Move down': 'Нижче', 'Remove the stage {0}': 'Прибрати етап «{0}»',
+  'Then Won or Lost. The stages here are fixed: replies, orders and payments move chats along them.': 'Далі «Продано» або «Втрачено». Етапи тут сталі: відповіді, замовлення й оплати самі рухають ними чати.', 'Then Won or Lost, the same in every pipeline.': 'Далі «Продано» або «Втрачено», однаково в кожній воронці.',
+  'New stage': 'Новий етап', 'New pipeline, for example: marketplaces': 'Нова воронка, наприклад: маркетплейси', 'Name of the pipeline': 'Назва воронки', 'Demo: your pipelines are kept while the app is open.': 'Демо: зміни у воронках зберігаються, доки відкрито застосунок.',
   // somebody else's deal, lines typed by hand on Money
   'This deal has its own manager': 'Цю угоду веде інший менеджер', 'Only the manager of this deal or the owner can hand it over': 'Передати угоду може лише її менеджер або власник',
   '{0} works on this deal. Only they or the owner can change it or create an order from it.': 'Угоду веде {0}. Змінити її чи створити з неї замовлення може лише менеджер угоди або власник.',

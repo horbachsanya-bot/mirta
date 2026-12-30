@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { X, Plus, Zap, Sparkles, FlaskConical } from 'lucide-react'
-import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, SUB_STATUSES, subsOf, addSub, type OrderStatus, TEAM, ME, MANAGERS, CUSTOMERS, type Member, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
+import { X, Plus, ArrowUp, ArrowDown, Trash2, Zap, Sparkles, FlaskConical } from 'lucide-react'
+import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, SUB_STATUSES, subsOf, addSub, PIPELINES, MAIN_PIPE, pipeOf, addPipe, dropPipe, addStage, renameStage, shiftStage, dropStage, type OrderStatus, TEAM, ME, MANAGERS, CUSTOMERS, type Member, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
 import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg, Look } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale, dateLocale } from '../i18n'
 import { tp } from './Insights'
@@ -22,7 +22,7 @@ const EXAMPLES = {
   en: ['When an Etsy order is paid, move it to Packing and message the customer', 'When an Instagram order over $150 is paid, tag the buyer as VIP and notify the owner', 'When an order is not paid, remind the customer'],
   uk: ['Коли замовлення з Etsy оплачено, перевести в «Пакування» і написати покупцеві', 'Коли замовлення з Instagram понад 6000 ₴ оплачено, додати мітку VIP і сповістити власника', 'Коли замовлення не оплачено, нагадати покупцеві'],
 }
-type Tab = 'channels' | 'statuses' | 'team' | 'rules' | 'look'
+type Tab = 'channels' | 'statuses' | 'pipes' | 'team' | 'rules' | 'look'
 let lastTab: Tab = 'channels'   // the screen is rebuilt on a language switch: come back to the same tab
 // What is connected is kept while the app is open, so it survives leaving the screen. Demo: nothing is really linked.
 let LINKED: Record<string, boolean> = { instagram: true, amazon: true, etsy: true, shopify: true, ebay: true, site: true, facebook: true, telegram: true, viber: true, whatsapp: true, tiktok: true, olx: true, epicentr: true, kasta: true, allo: true, horoshop: true, DHL: true, Stripe: true, 'Nova Poshta': true, Ukrposhta: true, monobank: true, LiqPay: true }
@@ -36,6 +36,27 @@ function StatusGroup({ s }: { s: OrderStatus }) {
     <div className="row wrap grow gap6">{subsOf(s).map(x => <span key={x.id} className="st-sub">{t(x.label)}{x.own && <button onClick={() => drop(x.id)} aria-label={t('Remove the status {0}', x.label)}><X size={12} /></button>}</span>)}
       {name === null ? <button className="btn sm ghost" onClick={() => setName('')}><Plus size={13} />{t('Add')}</button>
         : <form className="row gap6 wrap" onSubmit={e => { e.preventDefault(); save() }}><label className="field" style={{ height: 30 }}><input autoFocus value={name} maxLength={30} onChange={e => { setName(e.target.value); setErr('') }} placeholder={t('Name of the status')} aria-label={t('Name of the status')} /></label><button className="btn sm primary">{t('Add')}</button><button type="button" className="btn sm ghost" onClick={() => { setName(null); setErr('') }}>{t('Cancel')}</button>{err && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(err)}</span>}</form>}</div></div>
+}
+
+/** Deal pipelines and their stages. The main one is shown as it is: chats, orders and payments move deals along it. */
+function Pipes() {
+  const { deals, toast } = useStore(), [, redraw] = useState(0), [name, setName] = useState(''), [stage, setStage] = useState<Record<string, string>>({})
+  const act = (why: string | void, ok?: () => void) => { if (why) toast(t(why)); else ok?.(); redraw(n => n + 1) }
+  return <div style={{ maxWidth: 760 }} data-testid="pipes-set"><h2>{t('Pipelines')}</h2><p className="muted" style={{ margin: '4px 0 14px' }}>{t('Each kind of sale goes through its own stages. The chance of a stage is what the forecast is counted from.')}</p>
+    {PIPELINES.map(p => { const main = p.id === MAIN_PIPE, n = deals.filter(d => pipeOf(d) === p).length; return <section key={p.id} className="card" style={{ marginBottom: 14 }}>
+      <div className="card-h between"><span className="row gap6"><h3>{t(p.name)}</h3><span className="small muted">{n} {tn(n, 'deal', 'deals')}</span></span>{!main && <button className="btn sm ghost" onClick={() => act(dropPipe(p, deals))}><Trash2 size={13} />{t('Remove')}</button>}</div>
+      <div className="card-b">{p.stages.slice(0, -1).map((s, i) => <div key={s.id} className="row pipe-row"><i className={'t-' + s.tone} />
+        {main ? <span className="grow">{t(s.label)}</span> : <label className="field grow"><input key={s.label} defaultValue={t(s.label)} maxLength={30} aria-label={t('Name of the stage')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+          onBlur={e => { if (e.target.value.trim() === t(s.label)) return; const why = renameStage(p, s, e.target.value); if (why) e.target.value = t(s.label); act(why) }} /></label>}
+        {main ? <span className="num muted">{Math.round(s.prob * 100)}%</span> : <label className="field pipe-pct"><input inputMode="numeric" key={s.prob} defaultValue={Math.round(s.prob * 100)} aria-label={t('Chance, %')} title={t('Chance, %')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
+          onBlur={e => { const v = Number(e.target.value.replace('%', '')); if (v >= 0 && v <= 100 && e.target.value.trim()) { s.prob = Math.round(v) / 100; act() } else { e.target.value = String(Math.round(s.prob * 100)); toast(t('The chance is from 0 to 100%')) } }} /><span className="muted">%</span></label>}
+        {!main && <><button className="btn sm ghost icon" disabled={i === 0} aria-label={t('Move up')} title={t('Move up')} onClick={() => act(shiftStage(p, s, -1))}><ArrowUp size={14} /></button>
+          <button className="btn sm ghost icon" disabled={i === p.stages.length - 2} aria-label={t('Move down')} title={t('Move down')} onClick={() => act(shiftStage(p, s, 1))}><ArrowDown size={14} /></button>
+          <button className="btn sm ghost icon" aria-label={t('Remove the stage {0}', t(s.label))} title={t('Remove')} onClick={() => act(dropStage(p, s, deals))}><X size={14} /></button></>}</div>)}
+        <p className="small muted" style={{ marginTop: 8 }}>{t(main ? 'Then Won or Lost. The stages here are fixed: replies, orders and payments move chats along them.' : 'Then Won or Lost, the same in every pipeline.')}</p>
+        {!main && <form className="row gap6" style={{ marginTop: 8 }} onSubmit={e => { e.preventDefault(); act(addStage(p, stage[p.id] ?? ''), () => setStage(x => ({ ...x, [p.id]: '' }))) }}><label className="field grow"><input value={stage[p.id] ?? ''} maxLength={30} onChange={e => setStage(x => ({ ...x, [p.id]: e.target.value }))} placeholder={t('New stage')} aria-label={t('New stage')} /></label><button className="btn"><Plus size={14} />{t('Add')}</button></form>}</div></section> })}
+    <form className="row gap6" onSubmit={e => { e.preventDefault(); act(addPipe(name), () => setName('')) }}><label className="field grow"><input value={name} maxLength={30} onChange={e => setName(e.target.value)} placeholder={t('New pipeline, for example: marketplaces')} aria-label={t('Name of the pipeline')} /></label><button className="btn primary"><Plus size={14} />{t('Add')}</button></form>
+    <p className="small muted" style={{ marginTop: 10 }}>{t('Demo: your pipelines are kept while the app is open.')}</p></div>
 }
 
 /** How a service is linked: what it gives, what it needs, and either a sign-in on its side or keys from its cabinet. */
@@ -125,7 +146,7 @@ export default function Settings() {
   const examples = EXAMPLES[getLocale()]
   return (
     <div className="col" style={{ height: '100%' }}>
-      <div className="tabs" role="tablist">{([['channels', 'Sales channels'], ['statuses', 'Order statuses'], ['team', 'Team'], ['rules', 'Automations'], ['look', 'Language and theme']] as [Tab, string][]).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
+      <div className="tabs" role="tablist">{([['channels', 'Sales channels'], ['statuses', 'Order statuses'], ['pipes', 'Pipelines'], ['team', 'Team'], ['rules', 'Automations'], ['look', 'Language and theme']] as [Tab, string][]).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
       <div className="grow pad" style={{ overflow: 'auto' }}>
         {tab === 'channels' && <div className="grid" style={{ gap: 24 }}>
           <div><h2>{t('Where you sell')}</h2><p className="muted" style={{ margin: '4px 0 14px' }}>{t('Orders and messages from connected channels land in one list.')}</p>
@@ -138,6 +159,7 @@ export default function Settings() {
         </div>}
         {tab === 'statuses' && <div style={{ maxWidth: 760 }}><h2>{t('Order statuses')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.')}</p>
           {STATUS_IDS.map(s => <StatusGroup key={s} s={s} />)}<p className="small muted" style={{ marginTop: 10 }}>{t('Demo: your own statuses are kept while the app is open.')}</p></div>}
+        {tab === 'pipes' && <Pipes />}
         {tab === 'team' && <div style={{ maxWidth: 560 }}><div className="row between"><div><h2>{t('Team')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('One price for the whole team, no per-seat fee.')}</p></div><button className="btn" onClick={() => toast(t('Invite link copied'))}>{t('Invite a teammate')}</button></div>
           {TEAM.map(m => <Person key={m.id} m={m} changed={() => { redraw(n => n + 1); routeNow() }} />)}
           <p className="small muted" style={{ marginTop: 8 }}>{t('Demo: who is at work is counted from these hours, and the clock here stands at {0}, {1}.', dayName(NOW, 'long'), clock(NOW))}</p>

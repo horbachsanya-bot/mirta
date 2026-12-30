@@ -453,6 +453,15 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(k.withStatus({ id: 'o', status: 'new', sub: 'noanswer', items: [] } as never, 'packing').sub === undefined && k.withStatus({ id: 'o', status: 'new', sub: 'noanswer', items: [] } as never, 'new').sub === 'noanswer', 'a new group clears the exact status')
     ok(d.statusLabel('new', 'noanswer') === 'No answer' && d.statusLabel('packing', 'noanswer') === 'Packing', 'a foreign exact status is not shown')
     ok(d.addSub('new', ' ') !== '' && d.addSub('new', 'no ANSWER') !== '' && d.addSub('new', 'VIP') === '' && d.statusLabel('new', 'own1') === 'VIP' && d.SUB_STATUSES.pop().own, 'own status: a name is needed and does not repeat in the group') }
+  { // Pipelines
+    const P = d.PIPELINES, ids = P.flatMap((p: { stages: { id: string }[] }) => p.stages.map(s => s.id)).filter((x: string) => x !== 'won'), wh = P[1]
+    ok(new Set(ids).size === ids.length && P.every((p: { stages: { id: string }[] }) => p.stages[p.stages.length - 1].id === 'won'), 'stage ids do not repeat, every pipeline ends with Won')
+    ok(d.DEALS.every((x: { stage: string; pipe?: string }) => d.pipeOf(x).stages.some((s: { id: string }) => s.id === x.stage)) && P.every((p: object) => d.DEALS.some((x: object) => d.pipeOf(x) === p)), 'every demo deal stands on a stage of its own pipeline')
+    ok(d.addPipe(' ') !== '' && d.addPipe('wholesale') !== '' && d.addPipe('Markets') === '' && P.length === 4 && d.addStage(P[3], 'won') !== '' && d.addStage(P[3], 'Paid') === '' && P[3].stages.map((s: { label: string }) => s.label).join() === 'New request,In conversation,Offer sent,Paid,Won', 'a new pipeline and a new stage before Won, names do not repeat')
+    const last = P[3].stages[3]; d.shiftStage(P[3], last, 1); ok(P[3].stages[3] === last, 'a stage does not go past Won'); d.shiftStage(P[3], last, -1); ok(P[3].stages[2] === last && d.renameStage(P[3], last, 'Offer sent') !== '' && d.renameStage(P[3], last, 'Money came') === '', 'a stage moves and gets a new name')
+    ok(d.dropPipe(P[0], []) !== '' && d.dropPipe(wh, d.DEALS) !== '' && d.dropStage(wh, wh.stages[0], [{ stage: wh.stages[0].id }]) !== '' && d.dropPipe(P[3], d.DEALS) === '' && P.length === 3, 'a pipeline or a stage with deals stays, an empty one goes')
+    ok([...P.map((p: { name: string }) => p.name), ...P.flatMap((p: { stages: { label: string }[] }) => p.stages.map(s => s.label))].every(x => L.t(x) !== x), 'pipelines and stages are translated')
+    ok(w.forecast([{ id: 'z', title: '', customerId: 'c1', channel: 'instagram', value: 100, stage: 'w-terms', pipe: 'wholesale', managerId: 'm1', createdAt: NOW, next: '' }] as never).weighted === 60, 'the forecast takes the chance from the stage of any pipeline') }
   { // Prepayment and what is left
     const k = await import('../src/stock.ts'), o = { ...d.ORDERS[0], pay: 'unpaid', status: 'confirmed', total: 100, prepaid: undefined, refunded: undefined }
     ok(d.dueOf(o) === 100 && d.payKey(o) === 'unpaid' && [0, -5, 100, 101, NaN].every(n => d.prepayPatch(o, n) === null), 'a prepayment is above zero and below the total')

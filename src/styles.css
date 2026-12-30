@@ -680,3 +680,6 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
 
 .pay-bar { height: 6px; border-radius: 999px; background: var(--raised); margin-top: 6px; overflow: hidden; } .pay-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tone-green); }
 .field:has(input:disabled) { opacity: .55; } .field input:disabled { cursor: not-allowed; }
+/* pipelines in Settings */
+.pipe-row { gap: 8px; padding: 5px 0; min-height: 40px; } .pipe-row > i { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; } .pipe-row .field { min-width: 0; } .pipe-pct { width: 76px; flex: none; } .pipe-pct input { min-width: 0; text-align: right; }
+@media (max-width: 860px) { .pipe-row { flex-wrap: wrap; } .pipe-row > .field.grow { flex: 1 1 calc(100% - 24px); } .pipe-row > .pipe-pct { margin-left: 16px; } }   /* phone: the whole name, the rest under it */
