@@ -1,10 +1,13 @@
 import { useState } from 'react'
 import { AlarmClock, Plus } from 'lucide-react'
-import { misfits, type Doctor, type Service } from '../clinic'
+import { C_NOW, clinicTeam, doctorHours, misfits, type Doctor, type Service } from '../clinic'
 import { useClinic } from '../clinicStore'
 import { Avatar, Look } from '../ui'
+import { clock } from '../data'
+import { C_RIGHTS, C_ROLE_RIGHTS } from '../team'
+import { Access, Person, dayName } from './Settings'
 
-type Tab = 'doctors' | 'services' | 'reminders' | 'look'
+type Tab = 'doctors' | 'team' | 'services' | 'reminders' | 'look'
 let lastTab: Tab = 'doctors'   // the screen is rebuilt on a language switch: come back to the same tab
 import { t } from '../i18n'
 
@@ -25,7 +28,7 @@ const Hour = ({ label, value, options, onChange }: { label: string; value: numbe
 
 export default function ClinicSettings() {
   const { cfg, setCfg, visits, setOpenVisit } = useClinic()
-  const [tab, setTabState] = useState<Tab>(lastTab), setTab = (x: Tab) => { lastTab = x; setTabState(x) }
+  const [tab, setTabState] = useState<Tab>(lastTab), [, redraw] = useState(0), setTab = (x: Tab) => { lastTab = x; setTabState(x) }
   const bad = misfits(cfg, visits)
   const setDoctor = (id: string, patch: Partial<Doctor>) => setCfg(c => ({ ...c, doctors: c.doctors.map(d => {
     if (d.id !== id) return d
@@ -35,7 +38,7 @@ export default function ClinicSettings() {
   const setService = (id: string, patch: Partial<Service>) => setCfg(c => ({ ...c, services: c.services.map(s => s.id === id ? { ...s, ...patch } : s) }))
   return (
     <div className="col" style={{ height: '100%' }}>
-      <div className="tabs" role="tablist">{([['doctors', 'Doctors and hours'], ['services', 'Services'], ['reminders', 'Reminders'], ['look', 'Language and theme']] as const).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
+      <div className="tabs" role="tablist">{([['doctors', 'Doctors and hours'], ['team', 'Team'], ['services', 'Services'], ['reminders', 'Reminders'], ['look', 'Language and theme']] as const).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
       <div className="grow pad" style={{ overflow: 'auto' }}><div className="grid" style={{ maxWidth: 760 }}>
         {bad.length > 0 && <div className="hint t-amber" role="status"><AlarmClock size={15} /><span className="grow">{t(bad.length === 1 ? '{0} upcoming visit no longer fits the schedule. Nothing was cancelled: move them or change the hours back.' : '{0} upcoming visits no longer fit the schedule. Nothing was cancelled: move them or change the hours back.', bad.length)}</span><button className="btn sm" onClick={() => setOpenVisit(bad[0].id)}>{t('Open the first')}</button></div>}
         {tab === 'doctors' && <>
@@ -51,6 +54,10 @@ export default function ClinicSettings() {
             {(d.days.length === 0 || d.services.length === 0) && <p className="small muted">{t(d.days.length === 0 ? 'No working days, so nobody can be booked here.' : 'No services, so nobody can be booked here.')}</p>}
           </section>)}
           <div><button className="btn" onClick={() => setCfg(c => ({ ...c, doctors: [...c.doctors, { id: 'd' + Date.now(), name: t('New doctor'), role: 'Dentist', hue: (c.doctors.length * 97 + 40) % 360, services: [], days: [1, 2, 3, 4, 5], from: 9, to: 17, breakAt: 13 }] }))}><Plus size={15} />{t('Add a doctor')}</button></div></>}
+        {tab === 'team' && <div style={{ maxWidth: 560 }}><h2>{t('Team')}</h2>
+          {clinicTeam(cfg).map(m => { const d = cfg.doctors.find(x => x.id === m.id); return <Person key={m.id} m={m} now={C_NOW} mail="brightside" hours={d && doctorHours(d)} editHours={d && (() => setTab('doctors'))} changed={() => redraw(n => n + 1)} /> })}
+          <p className="small muted" style={{ marginTop: 8 }}>{t('Demo: who is at work is counted from these hours, and the clock here stands at {0}, {1}.', dayName(C_NOW, 'long'), clock(C_NOW))} {t('Only the hours of doctors change the free times for booking.')}</p>
+          <Access rights={C_RIGHTS} roles={C_ROLE_RIGHTS} note="Today and the calendar are open to everyone, and so is marking who came. The owner sees everything and is the only one who works in both the shop and the clinic." /></div>}
         {tab === 'services' && <>
           <p className="muted">{t('A new length applies to new visits. Booked visits keep theirs.')}</p>
           <section className="queue">{cfg.services.map(s => { const who = cfg.doctors.filter(d => d.services.includes(s.id)); return <div key={s.id} className="q-row"><NameField label={t('Service name')} value={t(s.name)} onSave={name => setService(s.id, { name })} />

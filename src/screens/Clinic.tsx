@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, Phone, Search, Send, UserCheck, UserPlus, X } from 'lucide-react'
 import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, cChatQueue, clinicStats, chatLate, CHAT_VIA, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
 import { ME, clock } from '../data'
+import { can, canOpen, OWNER } from '../team'
 import { useClinic } from '../clinicStore'
 import { useQuick, useSort, useStore, Filters, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
 import { ConsentField, IfBookable, VisitBadge } from './ClinicCalendar'
@@ -17,7 +18,7 @@ const GROUPS: { label: string; items: [Widget, string][] }[] = [{ label: 'Today'
 
 export function ClinicToday() {
   const { cfg, visits, requests, waiting, chats, patient, doctor, service, setOpenVisit, setRequestsTab, setChatFocus, mark, remind } = useClinic()
-  const { go } = useStore(), set = useWidgets<Widget>('mirta-c-widgets', GROUPS, ['kpi', 'load', 'queue', 'c-calendar', 'c-chats'], ['kpi', 'load', 'c-calendar'])
+  const { go } = useStore(), set = useWidgets<Widget>(ME === OWNER ? 'mirta-c-widgets' : 'mirta-c-widgets-' + ME.id, GROUPS.map(g => ({ ...g, items: g.items.filter(x => canOpen(x[0])) })), (['kpi', 'load', 'queue', 'c-calendar', 'c-chats'] as Widget[]).filter(x => canOpen(x)), ['kpi', 'load', 'c-calendar'])
   const today = visits.filter(v => dayStart(v.start) === dayStart(C_NOW) && v.status !== 'cancelled').sort(byStart)
   const fresh = requests.filter(r => r.status === 'new')
   const ended = visits.filter(v => isLive(v) && endOf(v) <= C_NOW)
@@ -27,20 +28,20 @@ export function ClinicToday() {
   const asking = chats.filter(c => waitsSince(c) !== null), toBook = asking.filter(c => wishFromChat(cfg, c)).length
   const bad = misfits(cfg, visits), lucky = waiting.filter(w => offerFor(cfg, visits, w))
   const queue = [
-    bad.length > 0 && { icon: CalendarX, tone: 'red', text: t(bad.length === 1 ? 'Move {0} visit that no longer fits the schedule' : 'Move {0} visits that no longer fit the schedule', bad.length), sub: t('Doctor hours or services have changed'), btn: 'Open the visit', run: () => setOpenVisit(bad[0].id) },
-    lucky.length > 0 && { icon: Hourglass, tone: 'teal', text: t(lucky.length === 1 ? 'Offer a free time to {0} waiting patient' : 'Offer a free time to {0} waiting patients', lucky.length), sub: lucky.slice(0, 3).map(w => patient(w.patientId).name).join(', '), btn: 'Open waiting list', run: () => { setRequestsTab('waiting'); go('c-requests') } },
-    asking.length > 0 && { icon: MessageCircle, tone: 'violet', text: t(asking.length === 1 ? 'Reply to {0} patient in messages' : 'Reply to {0} patients in messages', asking.length), sub: toBook ? t(toBook === 1 ? '{0} of them wants to book a visit' : '{0} of them want to book a visit', toBook) : t('From Instagram and Telegram'), btn: 'Open messages', run: () => go('c-chats') },
-    fresh.length > 0 && { icon: Inbox, tone: 'violet', text: t(fresh.length === 1 ? 'Book {0} new request' : 'Book {0} new requests', fresh.length), sub: t('Latest from {0}', fresh[0].name), btn: 'Open requests', run: () => go('c-requests') },
+    can('booking') && bad.length > 0 && { icon: CalendarX, tone: 'red', text: t(bad.length === 1 ? 'Move {0} visit that no longer fits the schedule' : 'Move {0} visits that no longer fit the schedule', bad.length), sub: t('Doctor hours or services have changed'), btn: 'Open the visit', run: () => setOpenVisit(bad[0].id) },
+    can('booking') && lucky.length > 0 && { icon: Hourglass, tone: 'teal', text: t(lucky.length === 1 ? 'Offer a free time to {0} waiting patient' : 'Offer a free time to {0} waiting patients', lucky.length), sub: lucky.slice(0, 3).map(w => patient(w.patientId).name).join(', '), btn: 'Open waiting list', run: () => { setRequestsTab('waiting'); go('c-requests') } },
+    can('messages') && asking.length > 0 && { icon: MessageCircle, tone: 'violet', text: t(asking.length === 1 ? 'Reply to {0} patient in messages' : 'Reply to {0} patients in messages', asking.length), sub: toBook ? t(toBook === 1 ? '{0} of them wants to book a visit' : '{0} of them want to book a visit', toBook) : t('From Instagram and Telegram'), btn: 'Open messages', run: () => go('c-chats') },
+    can('booking') && fresh.length > 0 && { icon: Inbox, tone: 'violet', text: t(fresh.length === 1 ? 'Book {0} new request' : 'Book {0} new requests', fresh.length), sub: t('Latest from {0}', fresh[0].name), btn: 'Open requests', run: () => go('c-requests') },
     ended.length > 0 && { icon: UserCheck, tone: 'green', text: t(ended.length === 1 ? 'Mark {0} finished visit' : 'Mark {0} finished visits', ended.length), sub: t('If someone did not come, open the visit and mark a no-show first'), btn: 'All came', run: () => mark(ended.map(v => v.id), 'came') },
-    canWrite.length > 0 && { icon: AlarmClock, tone: 'amber', text: t(canWrite.length === 1 ? '{0} visit in the next 48 hours not confirmed' : '{0} visits in the next 48 hours not confirmed', canWrite.length), sub: t('Sends one more reminder to each patient'), btn: 'Remind all', run: () => remind(canWrite) },
-    toCall.length > 0 && { icon: Phone, tone: 'blue', text: t(toCall.length === 1 ? 'Call {0} patient who did not agree to messages' : 'Call {0} patients who did not agree to messages', toCall.length), sub: toCall.slice(0, 3).map(v => patient(v.patientId).name).join(', '), btn: 'Open the first', run: () => setOpenVisit(toCall[0].id) },
+    can('booking') && canWrite.length > 0 && { icon: AlarmClock, tone: 'amber', text: t(canWrite.length === 1 ? '{0} visit in the next 48 hours not confirmed' : '{0} visits in the next 48 hours not confirmed', canWrite.length), sub: t('Sends one more reminder to each patient'), btn: 'Remind all', run: () => remind(canWrite) },
+    can('booking') && toCall.length > 0 && { icon: Phone, tone: 'blue', text: t(toCall.length === 1 ? 'Call {0} patient who did not agree to messages' : 'Call {0} patients who did not agree to messages', toCall.length), sub: toCall.slice(0, 3).map(v => patient(v.patientId).name).join(', '), btn: 'Open the first', run: () => setOpenVisit(toCall[0].id) },
   ].filter(Boolean) as { icon: typeof Inbox; tone: string; text: string; sub: string; btn: string; run: () => void }[]
   const ahead = today.filter(v => v.start > C_NOW), next = ahead[0]
   const kpis = [['Visits today', today.length, t('{0} still ahead', ahead.length)], ['Confirmed today', today.filter(v => v.status !== 'booked' && v.status !== 'noshow').length, `${t('of')} ${today.length}`], ['New requests', fresh.length, t('From the website')], ['No-show rate', Math.round(missed.length / (past.length || 1) * 100) + '%', t('{0} of {1} visits', missed.length, past.length)]] as const
   // patients who missed a visit and have no new time
   const lost = [...missed].sort((a, b) => b.start - a.start).filter((v, i, l) => l.findIndex(x => x.patientId === v.patientId) === i && !visits.some(x => x.patientId === v.patientId && isUpcoming(x)))
   const coming = visits.flatMap(v => scheduled(cfg, v, patient(v.patientId)).map(r => ({ v, ...r }))).sort((a, b) => a.at - b.at)
-  const list = (id: Widget, sub: string, rows: Line[], open = () => go(id as 'c-chats')) => <ListWidget id={id} title={t(set.names[id])} sub={sub} rows={rows} go={open} />
+  const list = (id: Widget, sub: string, rows: Line[], open = () => go(id as 'c-chats')) => <ListWidget id={id} title={t(set.names[id] ?? '')} sub={sub} rows={rows} go={open} />
   const cards: Record<Widget, ReactNode> = {
         load: <section className="card hero">
           <div className="card-h between wrap"><div style={{ flex: '1 1 200px', minWidth: 0 }}><div className="small muted">{t('Today at the clinic, {0} now', clock(C_NOW))}</div>
@@ -56,7 +57,7 @@ export function ClinicToday() {
         </section>,
 
         kpi: <div className="kpi-cards">
-          {kpis.map(([l, v, s], i) => <button key={l} className="card kpi-card" onClick={() => go((['c-calendar', 'c-calendar', 'c-requests', 'c-patients'] as const)[i])}><div className="small muted">{t(l)}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{v}</div><span className="small faint">{s}</span></button>)}
+          {kpis.map(([l, v, s], i) => { const to = (['c-calendar', 'c-calendar', 'c-requests', 'c-patients'] as const)[i]; return <button key={l} className="card kpi-card" disabled={!canOpen(to)} onClick={() => go(to)}><div className="small muted">{t(l)}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{v}</div><span className="small faint">{s}</span></button> })}
         </div>,
 
         'c-calendar': <section className="card"><div className="card-h between"><h2>{t('Today’s visits')}</h2><span className="pill">{t('{0} ahead', ahead.length)}</span></div>
@@ -223,8 +224,8 @@ export function ClinicPatients() {
       <div className="mlist">{list.map(p => { const i = info(p); return <button key={p.id} className="mrow" onClick={() => setOpen(p)}><Avatar name={p.name} hue={p.hue} size="lg" /><span className="grow"><b style={{ fontWeight: 550 }}>{p.name}</b><span className="small muted" style={{ display: 'block' }}>{i.next ? t('Next: {0}', when(i.next.start)) : t('No upcoming visits')}</span></span>{missed(i.missed)}</button> })}</div>
       {list.length === 0 && <div className="empty">{t('No patient matches “{0}”.', q)}</div>}
       {open && sel && <Drawer onClose={() => setOpen(null)}>
-        <div className="sec row"><Avatar name={open.name} hue={open.hue} size="lg" /><div className="grow"><h2>{open.name}</h2><div className="small muted">{open.phone}</div></div>{chat && <button className="btn sm" onClick={() => { setOpen(null); setChatFocus(chat.id); go('c-chats') }}><MessageCircle size={14} />{t('Open chat')}</button>}<button className="btn ghost icon sm" onClick={() => setOpen(null)} aria-label={t('Close')}><X size={16} /></button></div>
-        <div className="sec row wrap"><Badge tone="green" dot={false}>{n(sel.came, 'visit')}</Badge>{missed(sel.missed)}<Badge tone={open.consent ? 'violet' : 'gray'} dot={false}>{open.consent ? t('Reminders by {0}', VIA[open.via]) : t('No consent for messages')}</Badge><span className="grow" /><button className="btn primary sm" onClick={() => { setOpen(null); setBooking({ patientId: open.id }) }}>{t('Book a visit')}</button></div>
+        <div className="sec row"><Avatar name={open.name} hue={open.hue} size="lg" /><div className="grow"><h2>{open.name}</h2><div className="small muted">{open.phone}</div></div>{chat && can('messages') && <button className="btn sm" onClick={() => { setOpen(null); setChatFocus(chat.id); go('c-chats') }}><MessageCircle size={14} />{t('Open chat')}</button>}<button className="btn ghost icon sm" onClick={() => setOpen(null)} aria-label={t('Close')}><X size={16} /></button></div>
+        <div className="sec row wrap"><Badge tone="green" dot={false}>{n(sel.came, 'visit')}</Badge>{missed(sel.missed)}<Badge tone={open.consent ? 'violet' : 'gray'} dot={false}>{open.consent ? t('Reminders by {0}', VIA[open.via]) : t('No consent for messages')}</Badge><span className="grow" />{can('booking') && <button className="btn primary sm" onClick={() => { setOpen(null); setBooking({ patientId: open.id }) }}>{t('Book a visit')}</button>}</div>
         <div className="grow" style={{ overflowY: 'auto' }}>
           <div className="sec col" style={{ gap: 12 }} key={open.id}>
             {sel.next && <button className="card row" style={{ padding: '10px 12px', textAlign: 'left' }} onClick={() => { setOpen(null); setOpenVisit(sel.next!.id) }}><AlarmClock size={15} className="faint" /><span className="grow"><b style={{ fontWeight: 550 }}>{t('Next visit: {0}', when(sel.next.start))}</b><span className="small muted" style={{ display: 'block' }}>{t(service(sel.next.serviceId).name)}, {doctor(sel.next.doctorId).name}</span></span><VisitBadge s={sel.next.status} /></button>}

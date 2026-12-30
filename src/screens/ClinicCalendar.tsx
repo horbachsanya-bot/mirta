@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Sparkles, Hourglass, AlarmClock, X, Send } from 'lucide-react'
 import { C_NOW, HOUR, PART, SLOT, VIA, VISIT, addDays, atHour, bookingError, dayName, dayStart, endOf, fitsPart, freeSlots, isLive, isOpenDay, isUpcoming, nextDays, scheduleError, validPhone, weekStart, when, worksOn, type Part, type Via, type Visit, type VisitStatus } from '../clinic'
-import { clock } from '../data'
+import { ME, clock } from '../data'
+import { can } from '../team'
 import { useClinic } from '../clinicStore'
 import { Avatar, Badge, Drawer, Modal, Seg, useIsMobile } from '../ui'
 import { t } from '../i18n'
@@ -14,7 +15,7 @@ export default function ClinicCalendar() {
   const mobile = useIsMobile()
   const [view, setView] = useState<'day' | 'week'>('day')
   const [day, setDay] = useState(dayStart(C_NOW))
-  const [doc, setDoc] = useState('all')
+  const [doc, setDoc] = useState(() => cfg.doctors.some(d => d.id === ME.id) ? ME.id : 'all')   // a doctor starts with their own visits
   const docs = cfg.doctors.filter(d => doc === 'all' || d.id === doc)
   const shown = visits.filter(v => v.status !== 'cancelled' && docs.some(d => d.id === v.doctorId))
   const on = (d: number) => shown.filter(v => dayStart(v.start) === d).sort((a, b) => a.start - b.start)
@@ -52,7 +53,7 @@ export default function ClinicCalendar() {
           <div className="cal-h" />{cols.map(d => <div key={d.id} className="cal-h row"><Avatar name={d.name.replace('Dr. ', '')} hue={d.hue} /><div className="grow"><div className="ellipsis" style={{ fontWeight: 600 }}>{d.name}</div><div className="small muted">{t(d.role)}</div></div></div>)}
           <div>{slots.map((t, i) => <div key={t} className="cal-cell cal-time">{i % 2 ? '' : clock(t)}</div>)}</div>
           {cols.map(d => <div key={d.id} className="cal-col">
-            {slots.map(s => bookingError(cfg, visits, { doctorId: d.id, start: s, mins: 30 })
+            {slots.map(s => !can('booking') || bookingError(cfg, visits, { doctorId: d.id, start: s, mins: 30 })
               ? <div key={s} className={'cal-cell' + (scheduleError(cfg, { doctorId: d.id, start: s, mins: 30 }) ? ' off' : '')}>{d.breakAt !== null && worksOn(d, day) && s === atHour(day, d.breakAt) ? t('Break') : ''}</div>
               : <button key={s} className="cal-cell free" onClick={() => setBooking({ doctorId: d.id, start: s })} aria-label={t('Book {0}, {1}', d.name, when(s))}><Plus size={14} />{clock(s)}</button>)}
             {on(day).filter(v => v.doctorId === d.id).map(v => { const mins = v.mins; return (
@@ -149,11 +150,11 @@ export function VisitDrawer({ visit: v }: { visit: Visit }) {
   const misfit = up && scheduleError(cfg, v)
   return (
     <Drawer onClose={close}>
-      <div className="sec row"><Avatar name={p.name} hue={p.hue} size="lg" /><div className="grow"><h2>{p.name}</h2><div className="small muted">{p.phone}</div></div><VisitBadge s={v.status} /><button className="btn ghost icon sm" onClick={close} aria-label={t('Close')}><X size={16} /></button></div>
+      <div className="sec row"><Avatar name={p.name} hue={p.hue} size="lg" /><div className="grow"><h2>{p.name}</h2>{can('patients') && <div className="small muted">{p.phone}</div>}</div><VisitBadge s={v.status} /><button className="btn ghost icon sm" onClick={close} aria-label={t('Close')}><X size={16} /></button></div>
       <div className="grow" style={{ overflowY: 'auto' }}>
         <div className="sec kv"><span>{t('When')}</span><span>{when(v.start)}–{clock(endOf(v))}</span><span>{t('Service')}</span><span>{t(service(v.serviceId).name)}, {v.mins} {t('min')}</span><span>{t('Doctor')}</span><span>{doctor(v.doctorId).name}</span><span>{t('Reminders')}</span><span>{p.consent ? VIA[p.via] : t('No consent, call instead')}</span></div>
         {misfit && <div className="sec"><div className="hint t-amber"><AlarmClock size={15} /><span>{t(misfit)} {t('Move the visit or change Settings.')}</span></div></div>}
-        {up && <div className="sec row wrap">
+        {up && can('booking') && <div className="sec row wrap">
           {v.status === 'booked' && <button className="btn primary" onClick={() => confirm(v, 'clinic')}>{t('Confirm')}</button>}
           <button className="btn" onClick={() => { close(); setBooking({ visitId: v.id }) }}>{t('Move')}</button>
           {p.consent && <button className="btn" onClick={() => remind([v])}><Send size={14} />{t('Remind now')}</button>}

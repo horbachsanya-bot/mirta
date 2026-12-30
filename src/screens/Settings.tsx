@@ -49,19 +49,19 @@ function ConnectDialog({ id, name, icon, linked, onDone, onClose }: { id: string
   )
 }
 
-const dayName = (at: number, weekday: 'short' | 'long') => new Date(at).toLocaleDateString(dateLocale(), { weekday })
+export const dayName = (at: number, weekday: 'short' | 'long') => new Date(at).toLocaleDateString(dateLocale(), { weekday })
 const WEEK = [1, 2, 3, 4, 5, 6, 0].map(d => ({ d, at: new Date(2026, 11, 20 + d).getTime() }))   // 20 Dec 2026 is a Sunday
 /** One employee: at work or not, the hours behind the "Hours" button, and a look at the app with their rights. */
-function Person({ m, changed }: { m: Member; changed: () => void }) {
-  const { viewAs } = useStore(), [open, setOpen] = useState(false), h = HOURS[m.id], p = presence(m.id), next = p === 'off' ? nextShift(m.id) : null
+export function Person({ m, changed, now = NOW, mail = 'hearthloom', hours, editHours }: { m: Member; changed: () => void; now?: number; mail?: string; /** A doctor's hours come from the clinic settings and are changed there. */ hours?: Hours; editHours?: () => void }) {
+  const { viewAs } = useStore(), [open, setOpen] = useState(false), h = hours ?? HOURS[m.id], p = presence(m.id, now, h), next = p === 'off' ? nextShift(m.id, now, h) : null
   const [time, setTime] = useState({ from: toTime(h.from), to: toTime(h.to) }), bad = !(fromTime(time.to) > fromTime(time.from))
   const set = (x: Partial<Hours>) => { HOURS[m.id] = { ...h, ...x }; changed() }
   const setT = (x: Partial<typeof time>) => { const n = { ...time, ...x }, from = fromTime(n.from), to = fromTime(n.to); setTime(n); if (to > from) set({ from, to }) }
   return <div className="set-row wrap" data-testid={'person-' + m.id}><Avatar name={m.name} hue={m.hue} size="lg" />
-    <div className="grow" style={{ minWidth: 210 }}><div style={{ fontWeight: 550 }}>{m.name}</div><div className="small muted">{t(m.role)}, {m.name.split(' ')[0].toLowerCase()}@hearthloom.example</div>
+    <div className="grow" style={{ minWidth: 210 }}><div style={{ fontWeight: 550 }}>{m.name}</div><div className="small muted">{t(m.role)}, {m.name.split(' ')[0].toLowerCase()}@{mail}.example</div>
       <div className="row wrap gap6 small muted" style={{ marginTop: 4 }}><Badge tone={p === 'on' ? 'green' : p === 'away' ? 'amber' : 'gray'}>{t(p === 'on' ? 'At work' : p === 'away' ? 'Away' : 'Not at work')}</Badge>
         {p !== 'off' ? t('until {0}', toTime(h.to)) : next ? t('from {0}, {1}', dayName(next, 'long'), clock(next)) : t('no working days')}</div></div>
-    <span className="row gap6"><button className="btn sm" aria-expanded={open} onClick={() => setOpen(v => !v)}>{t('Hours')}</button>
+    <span className="row gap6"><button className="btn sm" aria-expanded={editHours ? undefined : open} onClick={editHours ?? (() => setOpen(v => !v))}>{t('Hours')}</button>
       {ME === OWNER && m !== OWNER && <button className="btn sm" onClick={() => viewAs(m.id)} title={t('See the app with the access of this role')}>{t('View as')}</button>}</span>
     {open && <div className="col" style={{ flexBasis: '100%', gap: 10 }}>
       <div className="row wrap gap6" role="group" aria-label={t('Working days')}>{WEEK.map(({ d, at }) => <button key={d} className={'btn sm' + (h.days.includes(d) ? ' primary' : '')} aria-pressed={h.days.includes(d)} aria-label={dayName(at, 'long')} onClick={() => set({ days: h.days.includes(d) ? h.days.filter(x => x !== d) : [...h.days, d] })}>{dayName(at, 'short')}</button>)}</div>
@@ -71,12 +71,12 @@ function Person({ m, changed }: { m: Member; changed: () => void }) {
   </div>
 }
 /** What a role may open. Only the owner changes it: otherwise a role with Settings could give itself the rest. */
-function Access() {
-  const [role, setRole] = useState(Object.keys(ROLE_RIGHTS)[0]), [, redraw] = useState(0), mine = ME === OWNER
-  const flip = (r: Right) => { const l = ROLE_RIGHTS[role]; ROLE_RIGHTS[role] = l.includes(r) ? l.filter(x => x !== r) : [...l, r]; redraw(n => n + 1) }
-  return <div style={{ marginTop: 26 }} data-testid="access"><h3>{t('Access')}</h3><p className="small muted" style={{ margin: '4px 0 10px' }}>{t('Orders, products, tasks and the calendar are open to everyone. The owner sees everything.')}{!mine && ' ' + t('Only the owner changes access.')}</p>
-    <Seg value={role} onChange={setRole} options={Object.keys(ROLE_RIGHTS).map(r => ({ value: r, label: t(r) }))} />
-    <div style={{ marginTop: 6 }}>{(Object.keys(RIGHTS) as Right[]).map(r => { const on = ROLE_RIGHTS[role].includes(r); return <div key={r} className="set-row"><span className="grow">{t(RIGHTS[r])}</span><button className={'switch' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label={t(RIGHTS[r])} disabled={!mine} style={{ opacity: mine ? 1 : .5 }} onClick={() => flip(r)} /></div> })}</div>
+export function Access({ rights = RIGHTS, roles = ROLE_RIGHTS, note = 'Orders, products, tasks and the calendar are open to everyone. The owner sees everything.' }: { rights?: Partial<Record<Right, string>>; roles?: Record<string, Right[]>; note?: string }) {
+  const [role, setRole] = useState(Object.keys(roles)[0]), [, redraw] = useState(0), mine = ME === OWNER
+  const flip = (r: Right) => { const l = roles[role]; roles[role] = l.includes(r) ? l.filter(x => x !== r) : [...l, r]; redraw(n => n + 1) }
+  return <div style={{ marginTop: 26 }} data-testid="access"><h3>{t('Access')}</h3><p className="small muted" style={{ margin: '4px 0 10px' }}>{t(note)}{!mine && ' ' + t('Only the owner changes access.')}</p>
+    <Seg value={role} onChange={setRole} options={Object.keys(roles).map(r => ({ value: r, label: t(r) }))} />
+    <div style={{ marginTop: 6 }}>{(Object.keys(rights) as Right[]).map(r => { const on = roles[role].includes(r); return <div key={r} className="set-row"><span className="grow">{t(rights[r]!)}</span><button className={'switch' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label={t(rights[r]!)} disabled={!mine} style={{ opacity: mine ? 1 : .5 }} onClick={() => flip(r)} /></div> })}</div>
     <p className="small muted" style={{ marginTop: 8 }}>{t('Demo: access only hides screens and buttons here. Real protection needs a server and a sign-in for each person.')}</p></div>
 }
 

@@ -1,4 +1,4 @@
-import { atWork } from '../team'
+import { atWork, canPassChat } from '../team'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow } from '../stock'
 import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap } from 'lucide-react'
@@ -78,7 +78,7 @@ export default function Chats() {
               {Object.entries(LOST_REASONS).map(([k, l]) => <option key={k} value={'lost:' + k}>{t('Lost: {0}', t(l))}</option>)}
               <option value="none">{t('Not a sale')}</option>
             </select>
-            <select className="btn sm" style={{ paddingRight: 28 }} aria-label={t('Owner of the chat')} value={chat.managerId ?? ''}
+            <select className="btn sm" style={{ paddingRight: 28 }} aria-label={t('Owner of the chat')} value={chat.managerId ?? ''} disabled={!canPassChat(chat.managerId)} title={canPassChat(chat.managerId) ? undefined : t('Only the manager of this chat or the owner can hand it over')}
               onChange={e => { const to = MANAGERS.find(x => x.id === e.target.value); patchChat(chat.id, { managerId: to?.id }); toast(!to ? t('Chat has no owner now') : to.id === ME.id ? t('Chat passed to you') : t('Chat passed to {0}', to.name) + (atWork(to.id) ? '' : '. ' + t('Not at work now'))) }}>
               <option value="">{t('Unassigned')}</option>{MANAGERS.map(x => <option key={x.id} value={x.id}>{x.name}{x.id === ME.id ? t(' (me)') : atWork(x.id) ? '' : ', ' + t('not at work')}</option>)}
             </select>
@@ -100,8 +100,8 @@ export default function Chats() {
           <div className="composer">
             {chat.managerId !== ME.id && <div className={'hint' + (holder ? ' t-amber' : '')} data-testid="owner-hint">
               <UserRound size={16} />
-              <span className="grow">{holder ? t('{0} is handling this chat. Check with them before you reply.', holder.name) : t('Nobody owns this chat yet. It becomes yours when you reply.')}</span>
-              <button className="btn sm" onClick={() => { patchChat(chat.id, { managerId: ME.id }); toast(t('The chat is yours')) }}>{holder ? t('Take over') : t('Take')}</button>
+              <span className="grow">{holder ? t(canPassChat(holder.id) ? '{0} is handling this chat. You can hand it over in the field at the top.' : '{0} is handling this chat. Only they or the owner can hand it over.', holder.name) : t('Nobody owns this chat yet. It becomes yours when you reply.')}</span>
+              {!holder && <button className="btn sm" onClick={() => { patchChat(chat.id, { managerId: ME.id }); toast(t('The chat is yours')) }}>{t('Take')}</button>}
             </div>}
             {draft && !showTpl && <div className="hint" data-testid="order-draft">
               <Sparkles size={16} />

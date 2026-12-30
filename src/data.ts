@@ -129,7 +129,7 @@ export const TEAM: Member[] = [
 ]
 /** Who is using the app. The owner can look at it as someone else (`viewAs` in the store); importers see the change at once. */
 export let ME: Member = TEAM[0]
-export const setMe = (id: string) => { ME = TEAM.find(m => m.id === id) ?? TEAM[0] }
+export const setMe = (m: Member) => { ME = m }
 
 const productSeed: [string, string, number][] = [
   ['Linen apron, sand', 'Kitchen', 38], ['Stoneware mug, 350 ml', 'Kitchen', 24], ['Oak cutting board', 'Kitchen', 56],

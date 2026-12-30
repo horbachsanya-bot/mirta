@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, CalendarPlus, Hourglass, Search, Send, Sparkles, UserPlus, UserRound, X, Zap } from 'lucide-react'
 import { C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, CHAT_VIA, PART, VIA, bookedText, cChatQueue, chatLate, dayName, isUpcoming, validPhone, waitText, waitsSince, when, wishFromChat, wishSlots, type Via } from '../clinic'
 import { clock, span } from '../data'
+import { can } from '../team'
 import { useClinic } from '../clinicStore'
 import { useStore, Avatar, Badge, Channel, Tag, TemplatePanel } from '../ui'
 import { ConsentField } from './ClinicCalendar'
@@ -52,9 +53,9 @@ export default function ClinicChats() {
         {chat ? <>
           <div className="row" style={{ padding: '12px 16px', borderBottom: '1px solid var(--line)' }}>
             <button className="btn ghost icon only-m" onClick={() => setId(null)} aria-label={t('Back to messages')}><ArrowLeft size={18} /></button>
-            <Avatar name={chat.name} hue={p?.hue ?? 210} /><div className="grow"><div style={{ fontWeight: 600 }}>{chat.name}</div><div className="small muted">{t('via {0}', CHAT_VIA[chat.via])}, {p ? p.phone : t('not a patient yet')}</div></div>
+            <Avatar name={chat.name} hue={p?.hue ?? 210} /><div className="grow"><div style={{ fontWeight: 600 }}>{chat.name}</div><div className="small muted">{t('via {0}', CHAT_VIA[chat.via])}, {!p ? t('not a patient yet') : can('patients') ? p.phone : t('patient')}</div></div>
             <button className="btn icon only-narrow" onClick={() => setInfo(v => !v)} aria-pressed={info} aria-label={t('About the patient')} title={t('About the patient')}><UserRound size={16} /></button>
-            {p && <button className="btn" onClick={() => setBooking({ patientId: p.id })}><CalendarPlus size={15} /><span className="only-d">{t('Book a visit')}</span></button>}
+            {p && can('booking') && <button className="btn" onClick={() => setBooking({ patientId: p.id })}><CalendarPlus size={15} /><span className="only-d">{t('Book a visit')}</span></button>}
           </div>
           <div className="thread">
             {chat.msgs.map((m, i) => <div key={i} className={'msg' + (m.from === 'us' ? ' us' : '')}>{m.text}<div className="msg-t">{m.at === C_NOW ? t('now') : clock(m.at)}</div></div>)}
@@ -70,7 +71,7 @@ export default function ClinicChats() {
                 <ConsentField consent={consent} setConsent={setConsent} via={via} setVia={setVia} label={t('Agreed to visit reminders')} />
               </div>
             </div>}
-            {p && wish && found && <div className="hint" data-testid="booking-wish">
+            {p && wish && found && can('booking') && <div className="hint" data-testid="booking-wish">
               {found.slots.length ? <Sparkles size={16} /> : <Hourglass size={16} />}
               <span className="grow"><b style={{ fontWeight: 600 }}>{t('Looks like a booking request:')}</b> {wishLine}.
                 <span className="muted"> {found.slots.length ? (wish.day === undefined ? t('The nearest free day is {0}.', dayName(found.day)) + ' ' : '') + t('Pick a time to book it and confirm in the chat.') : wish.day === undefined ? t('Nothing is free in the next two weeks.') : queued ? t('Nothing is free on {0}. Already on the waiting list.', dayName(found.day)) : t('Nothing is free on {0}.', dayName(found.day))}</span></span>
@@ -93,7 +94,7 @@ export default function ClinicChats() {
       <div className="c-info">
         {chat && <div className="grow" style={{ overflowY: 'auto' }}>
           <div className="row between only-narrow" style={{ padding: '10px 12px 0 16px' }}><b>{t('About the patient')}</b><button className="btn ghost icon sm" onClick={() => setInfo(false)} aria-label={t('Close')}><X size={16} /></button></div>
-          <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={chat.name} hue={p?.hue ?? 210} size="lg" /><div><div style={{ fontWeight: 600 }}>{chat.name}</div><div className="small muted">{p ? p.phone : t('Not a patient yet')}</div></div>
+          <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={chat.name} hue={p?.hue ?? 210} size="lg" /><div><div style={{ fontWeight: 600 }}>{chat.name}</div><div className="small muted">{!p ? t('Not a patient yet') : can('patients') ? p.phone : t('Patient')}</div></div>
             {p && <div className="row wrap gap6" style={{ justifyContent: 'center' }}><Badge tone="green" dot={false}>{mine.filter(v => v.status === 'came').length} {tn(mine.filter(v => v.status === 'came').length, 'visit', 'visits')}</Badge>{mine.some(v => v.status === 'noshow') && <Badge tone="red" dot={false}>{mine.filter(v => v.status === 'noshow').length} {tn(mine.filter(v => v.status === 'noshow').length, 'no-show', 'no-shows')}</Badge>}
               <Badge tone={p.consent ? 'violet' : 'gray'} dot={false}>{p.consent ? t('Reminders by {0}', VIA[p.via]) : t('No consent for reminders')}</Badge>{p.tags?.map(x => <Tag key={x} t={x} presets={P_TAG_PRESETS} />)}</div>}</div>
           {p && <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('Next visit')}</h3>

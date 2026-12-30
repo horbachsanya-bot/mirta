@@ -1,5 +1,5 @@
 // Run with `npm run check` (Node 22.18+ runs TypeScript directly).
-import { CLINIC, C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, DEFAULTS, HOUR, MIN, PATIENTS, SERVICES, VISITS, WAITING, addDays, atHour, bookingError, dayStart, endOf, freeSlots, misfits, nextDays, nextFree, offerFor, offerText, reminderText, scheduleError, scheduled, C_CHATS, bookedText, cChatQueue, chatLate, waitText, waitsSince, wishFromChat, wishSlots, ADMINS, C_PAST, REQUESTS, clinicStats, type CChat, type Config, type Visit } from '../src/clinic.ts'
+import { CLINIC, C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, DEFAULTS, HOUR, MIN, PATIENTS, SERVICES, VISITS, WAITING, addDays, atHour, bookingError, dayStart, endOf, freeSlots, misfits, nextDays, nextFree, offerFor, offerText, reminderText, scheduleError, scheduled, C_CHATS, bookedText, cChatQueue, chatLate, waitText, waitsSince, wishFromChat, wishSlots, ADMINS, clinicTeam, doctorHours, C_PAST, REQUESTS, clinicStats, type CChat, type Config, type Visit } from '../src/clinic.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const day = (n: number) => addDays(dayStart(C_NOW), n)   // 0 is Friday, 1 Saturday, 2 Sunday, 4 Tuesday
@@ -95,5 +95,13 @@ ok(new Set(PATIENTS.map(p => p.name)).size === PATIENTS.length && new Set(PATIEN
   const d = clinicStats(C, C_CHATS, REQUESTS, VISITS, 30), w = clinicStats(C, C_CHATS, REQUESTS, VISITS, 7)
   ok(d.rows.length === ADMINS.length && d.all.over === VISITS.filter(x => x.status === 'came' || x.status === 'noshow').length && w.all.n < d.all.n, 'the demo has figures for every administrator, and every visit has its author')
   ok(d.sources.reduce((n, x) => n + x.n, 0) === d.all.n && d.all.n === C_PAST.length + C_CHATS.length + REQUESTS.length, 'sources add up to all requests')
+}
+// clinic team: hours and access
+{
+  const { presence, nextShift, can, canOpen } = await import('../src/team.ts'), team = clinicTeam(DEFAULTS), a = team.find(m => m.id === 'a1')!, d = team.find(m => m.id === 'd1')!, h = doctorHours(DEFAULTS.doctors[0])
+  ok(presence('a1', C_NOW) === 'on' && presence('a2', C_NOW) === 'off' && nextShift('a2', C_NOW) === day(0) + 12 * HOUR, 'one administrator is at work, the other starts at noon')
+  ok(presence('d1', C_NOW, h) === 'on' && presence('d1', day(0) + 13 * HOUR, h) === 'away' && presence('d1', day(1) + 10 * HOUR, h) === 'off', 'a doctor is at work by the hours of the clinic, a break is a break')
+  ok(canOpen('c-requests', a) && !canOpen('c-settings', a) && !canOpen('c-analytics', a) && !canOpen('home', a), 'an administrator books, but has no settings, reports or shop')
+  ok(canOpen('c-calendar', d) && canOpen('c-patients', d) && !canOpen('c-chats', d) && !can('booking', d), 'a doctor sees the calendar and the patients only')
 }
 console.log(`Clinic checks passed. ${VISITS.length} demo visits.`)

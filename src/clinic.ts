@@ -268,6 +268,9 @@ export function fillCTemplate(text: string, name: string, next?: number) {
 // Administrator figures: how fast requests are answered, how many end in a visit, how many patients then come.
 /** The owner is in the list because what is done in the demo is signed by whoever uses the app. */
 export const ADMINS: Member[] = [TEAM[0], { id: 'a1', name: 'Olena Marsh', role: 'Administrator', hue: 145 }, { id: 'a2', name: 'Kate Ruiz', role: 'Administrator', hue: 35 }]
+/** Everyone who works in the clinic. A doctor's role here is about access, their speciality stays in the settings. */
+export const clinicTeam = (c: Config): Member[] => [...ADMINS, ...c.doctors.map(d => ({ id: d.id, name: d.name.replace(/^Dr\. /, ''), role: 'Doctor', hue: d.hue }))]
+export const doctorHours = (d: Doctor) => ({ days: d.days, from: d.from * 60, to: d.to * 60, rest: d.breakAt === null ? undefined : d.breakAt * 60 })
 export type LeadVia = ChatVia | 'site'
 /** One request, reduced to what the figures need. A `question` is not about booking, so it counts for speed only. */
 export interface CRecord { by?: string; at: number; via: LeadVia; replyMin?: number; late: boolean; end: 'booked' | 'waiting' | 'lost' | 'open' | 'question' }
@@ -297,10 +300,9 @@ export function clinicStats(c: Config, chats: CChat[], requests: Request[], visi
   const recs = [...past, ...cRecords(c, chats, requests)].filter(r => C_NOW - r.at < days * DAY)
   const over = visits.filter(v => (v.status === 'came' || v.status === 'noshow') && C_NOW - v.start < days * DAY)
   const sum = (l: CRecord[], vs: Visit[]) => ({ ...share(l), replyMin: median(l.flatMap(r => r.replyMin ?? [])), late: l.filter(r => r.late).length, over: vs.length, missed: vs.filter(v => v.status === 'noshow').length })
-  const people = [...ADMINS, ...TEAM.filter(m => !ADMINS.includes(m))]
   return {
     all: sum(recs, over),
-    rows: people.map(m => ({ m, ...sum(recs.filter(r => r.by === m.id), over.filter(v => v.by === m.id)) })).filter(r => r.n || r.over).sort((a, b) => b.booked - a.booked),
+    rows: clinicTeam(c).map(m => ({ m, ...sum(recs.filter(r => r.by === m.id), over.filter(v => v.by === m.id)) })).filter(r => r.n || r.over).sort((a, b) => b.booked - a.booked),
     sources: (['site', ...Object.keys(CHAT_VIA)] as LeadVia[]).map(via => ({ via, ...share(recs.filter(r => r.via === via)) })).filter(r => r.n).sort((a, b) => b.n - a.n),
   }
 }

@@ -1,3 +1,4 @@
+import { canPassChat } from '../team'
 import { useState } from 'react'
 import { priceNow } from '../stock'
 import { Kanban, List, Search, CalendarClock, MessageCircle, X, Plus } from 'lucide-react'
@@ -92,7 +93,7 @@ export default function Pipeline() {
               : <label className="field"><input key={d.id} defaultValue={t(d.next)} aria-label={t('Next step')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim(); if (v && v !== t(d.next)) patchDeal(d.id, { next: v }) }} /></label>}
             {d.stage === 'lost' && <><span>{t('Why it was lost')}</span><select className="btn" style={{ justifySelf: 'start' }} aria-label={t('Why it was lost')} value={(d.chatId ? chats.find(c => c.id === d.chatId)?.lostReason : d.lostReason) ?? ''}
               onChange={e => d.chatId ? patchChat(d.chatId, { lostReason: e.target.value || undefined }) : patchDeal(d.id, { lostReason: e.target.value || undefined })}><option value="">{t('Not stated')}</option>{Object.entries(LOST_REASONS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select></>}
-            <span>{t('Manager')}</span><select className="btn" style={{ justifySelf: 'start' }} aria-label={t('Manager')} value={d.managerId} onChange={e => d.chatId ? patchChat(d.chatId, { managerId: e.target.value || undefined }) : patchDeal(d.id, { managerId: e.target.value })}>
+            <span>{t('Manager')}</span><select className="btn" style={{ justifySelf: 'start' }} aria-label={t('Manager')} value={d.managerId} disabled={!!d.chatId && !canPassChat(d.managerId)} title={d.chatId && !canPassChat(d.managerId) ? t('Only the manager of this chat or the owner can hand it over') : undefined} onChange={e => d.chatId ? patchChat(d.chatId, { managerId: e.target.value || undefined }) : patchDeal(d.id, { managerId: e.target.value })}>
               {(d.chatId || !m) && <option value="">{t('Unassigned')}</option>}{MANAGERS.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
             <span>{t('Customer')}</span><span><span className="row gap6"><Avatar name={c.name} hue={c.hue} size="sm" />{c.name}</span></span>
             <span>{t('City')}</span><span>{place(c) || '—'}</span>
