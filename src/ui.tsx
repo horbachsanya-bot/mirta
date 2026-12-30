@@ -31,6 +31,7 @@ export interface Store {
   addOrder: (o: Order, chatId?: string) => void
   /** Change fields of one order and optionally add a line to its history. */
   patchOrder: (id: string, patch: Partial<Order>, event?: string) => void
+  /** Other goods in an order that has not shipped: false when it cannot be done (the reason is shown). */ setItems: (id: string, items: OrderItem[]) => boolean
   /** Status of every product on every channel. */
   listings: Listings
   /** Sets or removes (null) a product's listing on one channel. */

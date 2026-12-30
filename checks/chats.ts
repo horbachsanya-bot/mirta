@@ -446,6 +446,16 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     const tx = [...k.WAREHOUSES.flatMap((x: { name: string; city: string; note: string }) => [x.name, x.city, x.note]), 'Stock levels', 'Warehouses', 'Stock-taking', 'Transfers', 'Not enough units in that warehouse', ...Object.values(k.SOURCES as Record<string, string>)]
     ok(tx.every(x => L.t(x) !== x), 'catalog texts are translated: ' + tx.filter(x => L.t(x) === x).join('; '))
   }
+  { // Changing the goods of an order
+    const k = await import('../src/stock.ts')
+    const o = { ...d.ORDERS[0], id: 'o1', status: 'new', pay: 'unpaid', items: [{ productId: 'a', qty: 2, price: 50 }], shipping: 5, discount: 10, total: 95, promoCode: 'TEN' }, codes = [{ code: 'TEN', pct: 10, min: 80 }]
+    const it = (productId: string, qty: number, price: number) => ({ productId, qty, price }), up = k.withItems(o as never, [it('a', 3, 50)], codes) as { total: number; discount: number; promoCode?: string }, low = k.withItems(o as never, [it('a', 1, 50)], codes) as typeof up
+    ok(up.total === 140 && up.discount === 15 && up.promoCode === 'TEN', 'the promo code is counted again over the new goods')
+    ok(low.total === 55 && low.discount === 0 && low.promoCode === undefined, 'a promo code falls off below its least total')
+    ok((k.withItems({ ...o, promoCode: undefined } as never, [it('b', 1, 8)], []) as typeof up).total === 5, 'a plain discount never goes below zero')
+    ok([{ pay: 'paid' }, { status: 'shipped' }].every(x => typeof k.withItems({ ...o, ...x } as never, o.items, codes) === 'string') && typeof k.withItems(o as never, [], codes) === 'string' && typeof k.withItems(o as never, [it('a', 0, 5)], codes) === 'string', 'goods of a paid or shipped order stay, an order is never empty')
+    ok(JSON.stringify(k.reserveShift(o as never, [it('a', 1, 50), it('b', 4, 8)])) === '[{"productId":"a","qty":-1},{"productId":"b","qty":4}]' && k.reserveShift({ ...o, id: 'imp1' } as never, []).length === 0, 'the reserve follows the goods, imported orders touch no stock')
+    ok(L.t('Goods changed, total $95.00 → $140.00') !== 'Goods changed, total $95.00 → $140.00', 'the change is translated in the history') }
   { // Money: the ledger
     const tx = [{ id: 'a', at: NOW - 2 * d.DAY, kind: 'income', category: 'Order payment', amount: 100, method: 'Card', ref: '#1' }, { id: 'b', at: NOW - d.DAY, kind: 'expense', category: 'Ads', amount: 30, method: 'Card', ref: 'Invoice' }, { id: 'c', at: NOW - 20 * d.DAY, kind: 'expense', category: 'Packaging', amount: 10, method: 'Card', ref: 'Receipt' }] as never
     const all = d.ledger(tx, {}), week = d.ledger(tx, { days: 7 }), ads = d.ledger(tx, { kind: 'expense', category: 'Ads' })

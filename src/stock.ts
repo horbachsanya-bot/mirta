@@ -296,3 +296,20 @@ export const CODES: PromoCode[] = [
   { code: 'BLOG5', pct: 5, used: 20, limit: 20 },
   { code: 'AUTUMN20', pct: 20, to: day0(NOW - 25 * DAY) + DAY - 1, used: 57 },
 ]
+
+// --- Changing the goods of an order that has not left yet
+/** Why the goods of an order cannot be changed, or '' when they can. */
+export const itemsLocked = (o: Pick<Order, 'id' | 'status' | 'pay'>) => !notShipped(o) ? 'The goods can be changed only until the order ships.'
+  : o.pay === 'paid' || o.pay === 'refunded' ? 'The order is already paid. To change the goods, refund it and create a new one.' : ''
+/** The order with other goods: what to patch, or the reason it cannot be done. A promo code is counted again and falls off below its least total; any other discount stays as it was. */
+export function withItems(o: Order, items: OrderItem[], codes: Pick<PromoCode, 'code' | 'pct' | 'min'>[]): Pick<Order, 'items' | 'discount' | 'total' | 'promoCode'> | string {
+  const why = itemsLocked(o); if (why) return why
+  if (!items.length || items.some(i => !Number.isInteger(i.qty) || i.qty < 1)) return 'Leave at least one item'
+  const sum = (l: OrderItem[]) => l.reduce((s, i) => s + i.qty * i.price, 0), sub = sum(items), was = sum(o.items), code = codes.find(c => c.code === o.promoCode)
+  const keeps = !code || !code.min || sub >= code.min
+  const discount = !o.promoCode ? Math.min(o.discount, sub) : !keeps ? 0 : codeOff(sub, code?.pct ?? (was ? Math.round(o.discount / was * 100) : 0))
+  return { items, discount, promoCode: keeps ? o.promoCode : undefined, total: Math.round((sub + o.shipping - discount) * 100) / 100 }
+}
+/** Units each product gains or loses in the reserve when the goods change; nothing for an imported order. */
+export const reserveShift = (o: Pick<Order, 'id' | 'items'>, items: OrderItem[]): Line[] => imported(o) ? []
+  : [...new Set([...o.items, ...items].map(i => i.productId))].map(id => { const n = (l: OrderItem[]) => l.reduce((s, i) => i.productId === id ? s + i.qty : s, 0); return { productId: id, qty: n(items) - n(o.items) } }).filter(l => l.qty)

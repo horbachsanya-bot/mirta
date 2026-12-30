@@ -631,6 +631,12 @@ export const W: Record<string, string> = {
   'Booking, requests and reminders': 'Запис, заявки й нагадування', 'Messages with patients': 'Листування з пацієнтами', 'Patient cards and phone numbers': 'Картки пацієнтів і номери телефонів', 'patient': 'пацієнт',
   'Today and the calendar are open to everyone, and so is marking who came. The owner sees everything and is the only one who works in both the shop and the clinic.': '«Сьогодні» й календар відкриті всім, як і позначка, хто прийшов. Власник бачить усе й один працює і в магазині, і в клініці.',
   'Only the hours of doctors change the free times for booking.': 'На вільний час для запису впливають лише години лікарів.', 'The team sees it in Settings, Team': 'Команда бачить це в налаштуваннях, вкладка «Команда»',
+  // the order card with tabs, comments and changing the goods
+  'Overview': 'Основне', 'Comment': 'Коментар', 'Change': 'Змінити', 'Any delivery': 'Уся доставка', 'Open the buyer card': 'Картка покупця', 'updated {0}': 'оновлено {0}', 'Save the goods': 'Зберегти товари',
+  'Comment for your team': 'Коментар для команди', 'Save the comment': 'Зберегти коментар', 'Comment saved. The buyer does not see it': 'Коментар збережено. Покупець його не бачить', 'This buyer has no chat yet.': 'Чату з цим покупцем ще немає.',
+  'Not enough free units: {0}': 'Бракує вільних одиниць: {0}', 'The promo code {0} no longer fits this total and is taken off.': 'Промокод {0} не діє для цієї суми, знижку знято.',
+  'The goods are changed': 'Товари змінено', 'Goods changed, total {0} → {1}': 'Товари змінено, сума {0} → {1}', 'Leave at least one item': 'Залиште хоча б один товар',
+  'The goods can be changed only until the order ships.': 'Товари можна змінити лише до відправлення.', 'The order is already paid. To change the goods, refund it and create a new one.': 'Замовлення вже оплачено. Щоб змінити товари, поверніть кошти й створіть нове.',
   'Ad spend': 'Витрати на рекламу', 'Cost per order': 'Ціна замовлення', 'Add ad spend': 'Додати витрати', 'Which source it was for': 'На яке джерело витрачено', 'no orders': 'без замовлень',
   'Ads: {0}, that is {1} per order.': 'Реклама: {0}, це {1} за замовлення.', 'Ads: {0}, no orders from them yet.': 'Реклама: {0}, замовлень із неї ще немає.',
   'Red means the ads cost more than the orders brought in. The spend is typed by hand, ad accounts are not connected.': 'Червоним позначено джерела, де реклама коштувала більше, ніж принесли замовлення. Витрати вводять вручну, рекламні кабінети не підключено.',

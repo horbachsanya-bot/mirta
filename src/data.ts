@@ -68,6 +68,8 @@ export interface Order {
   id: string; num: number; createdAt: number; customerId: string; channel: ChannelId; status: OrderStatus; pay: PayStatus
   items: OrderItem[]; shipping: number; discount: number; total: number; carrier: string; tracking: string; managerId: string; note: string
   events: OrderEvent[]; delivery?: Delivery; eta?: number
+  /** Notes of the team on the order, `by` is a member id; the buyer never sees them. */
+  comments?: { at: number; by: string; text: string }[]
   /** The warehouse it ships from (ids in src/stock.ts); the main one when missing. */
   warehouse?: string
   /** Goods of a returned order taken back: the warehouse and how many good units (0: all damaged); cleared when the status changes. */

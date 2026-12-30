@@ -23,7 +23,7 @@ import { AWAY, OWNER, can, canOpen, canPassChat } from './team'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { ROAD, keptForOrders, arriveTransfer, returnTransfer, splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { ROAD, keptForOrders, arriveTransfer, returnTransfer, splitStock, stockFor, withItems, reserveShift, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -202,6 +202,13 @@ export default function App() {
       if (earnsRepeat(c.id, [o, ...orders], tags) && fire('When a buyer places a third order', `Repeat tag added to ${c.name}`, '#' + o.num)) setCustEdits(e => ({ ...e, [c.id]: { ...e[c.id], tags: [...tags, 'Repeat'] } }))
       custom(o)
       if (chatId) setChats(cs => cs.map(c => c.id === chatId ? { ...c, saleOrderId: o.id, stage: o.pay === 'paid' ? 'won' : 'invoice', lostReason: undefined } : c))
+    },
+    setItems: (id, items) => {
+      const o = orders.find(x => x.id === id); if (!o) return false
+      const next = withItems(o, items, codes); if (typeof next === 'string') { setToast(t(next)); return false }
+      reserveShift(o, items).forEach(l => { const p = product(l.productId); p.reserved = Math.max(0, p.reserved + l.qty) })
+      const usd = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })   // kept in dollars, shown through t()
+      store.patchOrder(id, next, `Goods changed, total ${usd(o.total)} → ${usd(next.total)}`); setToast(t('The goods are changed')); return true
     },
     patchOrder: (id, patch, event) => {
       const o = orders.find(x => x.id === id); if (o && patch.status && !stock(o, patch.status)) return setToast(t('Not enough goods in the warehouse: {0}', '#' + o.num))
