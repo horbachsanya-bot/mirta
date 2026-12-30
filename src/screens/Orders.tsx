@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, withItems, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal, Kanban, List } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
+import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
-import { useStore, Filters, Seg, Spark, Tag, QUICK, Channel, Mark, StatusSelect, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
+import { useStore, Filters, Seg, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import { TAG_PRESETS } from '../data'
 import Shipment from './Shipment'
 import ImportData from './ImportData'
@@ -30,8 +30,9 @@ function OrderBoard({ rows, tab, more, onMore }: { rows: Order[]; tab: OrderStat
         <article key={o.id} className={'deal' + (drag?.id === o.id ? ' drag' : '')} draggable onClick={() => openOrder(o.id)} onDragStart={e => { setDrag(o); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDrag(null); setOver(null) }}>
           <div className="row" style={{ gap: 9 }}><Channel id={o.channel} label={false} /><span className="o-cell grow"><button className="ellipsis" style={{ textAlign: 'left', fontWeight: 550 }} onClick={e => { e.stopPropagation(); openOrder(o.id) }}>{c.name}</button><span className="small muted num ellipsis">#{o.num}, {ago(o.createdAt)}</span></span></div>
           <div className="small ellipsis" title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}>{t(product(o.items[0].productId).name)}<span className="muted">{o.items.length > 1 ? ', ' + t('and {0} more', o.items.length - 1) : ''}</span></div>
+          {o.sub && <div className={'small sub-line t-' + STATUSES[s].tone}>{t(statusLabel(s, o.sub))}</div>}
           <div className="row between"><b className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(o.total, 2)}</b><span title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></span></div>
-          <div className="row between" style={{ gap: 6 }}><PayBadge p={o.pay} /><span className="row" style={{ gap: 6 }}><Mark name={o.carrier} /><span className="only-m"><StatusSelect value={o.status} onChange={x => setStatus([o.id], x)} /></span></span></div>
+          <div className="row between" style={{ gap: 6 }}><PayBadge p={o.pay} /><span className="row" style={{ gap: 6 }}><Mark name={o.carrier} /><span className="only-m"><StatusSelect value={o.status} sub={o.sub} onChange={(x, y) => setStatus([o.id], x, y)} /></span></span></div>
         </article>) })}
         {all.length > list.length && <button className="btn sm ghost" onClick={onMore}>{t('Show more, {0} left', all.length - list.length)}</button>}
         {all.length === 0 && <p className="small faint" style={{ padding: 12, textAlign: 'center' }}>{t('No orders here')}</p>}</div>
@@ -41,7 +42,7 @@ function OrderBoard({ rows, tab, more, onMore }: { rows: Order[]; tab: OrderStat
 export default function Orders() {
   const { orders, setStatus, openOrder, toast } = useStore()
   const [tab, setTab] = useState<OrderStatus | 'all'>('all')
-  const [q, setQ] = useState('')
+  const [sub, setSub] = useState(''), [q, setQ] = useState('')
   const [chan, setChan] = useState<ChannelId | ''>('')
   const [pay, setPay] = useState<PayStatus | ''>('')
   const [mgr, setMgr] = useState(''), [wh, setWh] = useState(''), [car, setCar] = useState(''), [days, setDays] = useState(''), [more, setMore] = useState(60)
@@ -51,10 +52,10 @@ export default function Orders() {
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return orders.filter(o => (board || tab === 'all' || o.status === tab) && (!chan || o.channel === chan) && (!pay || o.pay === pay) && (!mgr || o.managerId === mgr) && (!wh || (o.warehouse ?? MAIN) === wh) && (!car || o.carrier === car) && (!days || NOW - o.createdAt < Number(days) * DAY)
+    return orders.filter(o => (board || tab === 'all' || (o.status === tab && (!sub || (o.sub ?? 'none') === sub))) && (!chan || o.channel === chan) && (!pay || o.pay === pay) && (!mgr || o.managerId === mgr) && (!wh || (o.warehouse ?? MAIN) === wh) && (!car || o.carrier === car) && (!days || NOW - o.createdAt < Number(days) * DAY)
       && (!s || String(o.num).includes(s) || [customer(o.customerId).name, customer(o.customerId).phone, customer(o.customerId).city, o.tracking].some(x => x.toLowerCase().includes(s)) || o.items.some(i => product(i.productId).name.toLowerCase().includes(s))))
       .sort((a, b) => (sortVal(a, sort.key) - sortVal(b, sort.key)) * sort.dir)
-  }, [orders, board, tab, q, chan, pay, mgr, wh, car, days, sort])
+  }, [orders, board, tab, sub, q, chan, pay, mgr, wh, car, days, sort])
   const shown = rows.slice(0, more)
   const allSel = shown.length > 0 && shown.every(o => sel.includes(o.id))
   const toggle = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
@@ -71,9 +72,11 @@ export default function Orders() {
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="o-head"><div className="tabs" role="tablist">
-        {(['all', ...STATUS_IDS] as const).map(s => <button key={s} role="tab" aria-selected={tab === s} className={'tab' + (tab === s ? ' on' : '')} onClick={() => { setTab(s); setSel([]) }}>
+        {(['all', ...STATUS_IDS] as const).map(s => <button key={s} role="tab" aria-selected={tab === s} className={'tab' + (tab === s ? ' on' : '')} onClick={() => { setTab(s); setSub(''); setSel([]) }}>
           {s === 'all' ? t('All orders') : t(STATUSES[s].label)}<span className="count">{s === 'all' ? orders.length : orders.filter(o => o.status === s).length}</span></button>)}
       </div><Seg value={view} onChange={v => { setView(v); setSel([]); setMore(60) }} options={[{ value: 'list', label: <List size={15} aria-label={t('List')} />, title: t('List') }, { value: 'board', label: <Kanban size={15} aria-label={t('Board')} />, title: t('Board') }]} /></div>
+      {!board && tab !== 'all' && (() => { const own = orders.filter(o => o.status === tab), list = [{ id: 'none', label: 'Not specified' }, ...subsOf(tab)].map(x => ({ ...x, n: own.filter(o => (o.sub ?? 'none') === x.id).length })).filter(x => x.n || x.id === sub)
+        return <div className="o-subs" role="group" aria-label={t('Statuses of the group')} data-testid="order-subs">{[{ id: '', label: 'All', n: own.length }, ...list].map(x => <button key={x.id} aria-pressed={sub === x.id} className={sub === x.id ? 'on' : ''} onClick={() => { setSub(x.id); setSel([]) }}>{t(x.label)} <span className="num">{x.n}</span></button>)}</div> })()}
       <div className="toolbar">
         <label className="field grow" style={{ maxWidth: 230, minWidth: 178 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search orders')} title={t('Number, buyer, phone, product or tracking')} aria-label={t('Number, buyer, phone, product or tracking')} /></label>
         <select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label={t('Channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
@@ -88,7 +91,7 @@ export default function Orders() {
         <button className="btn icon only-d" onClick={() => toast(t('Export started. The file will arrive by email.'))} aria-label={t('Export')} title={t('Export')}><Download size={15} /></button></>}
       </div>
       {sel.length > 0 && <div className="bulk"><b>{t('{0} selected', sel.length)}</b><span className="grow" />
-        <select className="btn sm" value="" onChange={e => { setStatus(sel, e.target.value as OrderStatus); setSel([]) }} aria-label={t('Change status')}><option value="" disabled>{t('Change status')}</option>{STATUS_IDS.map(s => <option key={s} value={s}>{t(STATUSES[s].label)}</option>)}</select>
+        <select className="btn sm" value="" onChange={e => { setStatus(sel, ...readStatus(e.target.value)); setSel([]) }} aria-label={t('Change status')}><option value="" disabled>{t('Change status')}</option><StatusOptions /></select>
         <button className="btn sm only-d" onClick={() => toast(t('{0} {1} sent to the printer', sel.length, tn(sel.length, 'shipping label', 'shipping labels')))}><Printer size={14} />{t('Print labels')}</button>
         <button className="btn sm ghost icon" onClick={() => setSel([])} aria-label={t('Clear selection')}><X size={15} /></button></div>}
 
@@ -106,10 +109,10 @@ export default function Orders() {
                 <td><b className="num" style={{ fontWeight: 550, display: 'block' }}>#{o.num}</b><span className="small muted">{ago(o.createdAt)}</span></td>
                 <td><span className="row" style={{ gap: 9 }}><span title={t(CHANNELS[o.channel].name)}><Channel id={o.channel} label={false} size="lg" /></span><span className="o-cell" style={{ maxWidth: 170 }}><span className="ellipsis">{c.name}</span><span className="small muted num ellipsis">{c.phone || place(c)}</span></span></span></td>
                 <td title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}><span className="row" style={{ gap: 9 }}><Thumb name={first.name} hue={first.hue} /><span className="o-cell" style={{ maxWidth: 210 }}><span className="ellipsis">{t(first.name)}</span><span className="small muted">{o.items.length > 1 ? t('and {0} more', o.items.length - 1) + ', ' : ''}{pcs(o)}</span></span></span></td>
-                <td><span className="row" style={{ gap: 9 }}><Mark name={o.carrier} /><span className="o-cell" style={{ maxWidth: 150 }}><span className="ellipsis">{t(o.carrier)}</span><span className="small muted num ellipsis" title={o.tracking ? undefined : t('No tracking number yet')}>{o.tracking || place(c) || t('No tracking number yet')}</span></span></span></td>
+                <td><span className="row" style={{ gap: 9 }}><Mark name={o.carrier} /><span className="o-cell" style={{ maxWidth: 150 }}><span className="ellipsis">{t(o.carrier)}</span><span className="small muted num ellipsis" title={o.tracking || t('No tracking number yet')}>{o.tracking || place(c) || t('No tracking number yet')}</span></span></span></td>
                 <td className="num right"><b style={{ fontWeight: 550, display: 'block', lineHeight: 1.3 }}>{money(o.total, 2)}</b><PayBadge p={o.pay} /></td>
                 {can('money') && <td className="num right"><ProfitText o={o} /></td>}
-                <td><StatusSelect value={o.status} onChange={s => setStatus([o.id], s)} /></td>
+                <td><StatusSelect value={o.status} sub={o.sub} onChange={(s, y) => setStatus([o.id], s, y)} /></td>
                 <td title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></td>
               </tr>) })}</tbody>
           </table>
@@ -120,7 +123,7 @@ export default function Orders() {
                 <span className="row between small muted" style={{ gap: 8 }}><span className="ellipsis"><span className="num">#{o.num}</span>{place(c) ? ', ' + place(c) : ''}</span><span style={{ whiteSpace: 'nowrap' }}>{ago(o.createdAt)}</span></span>
                 <span className="small ellipsis">{t(product(o.items[0].productId).name)}<span className="muted">{o.items.length > 1 ? ', ' + t('and {0} more', o.items.length - 1) : ''}, {pcs(o)}</span></span>
                 <span className="small muted ellipsis">{t(o.carrier)}, <span className="num">{o.tracking || t('No tracking number yet')}</span></span>
-                <span className="row gap6" style={{ marginTop: 4 }}><StatusBadge s={o.status} /><PayBadge p={o.pay} /></span></span>
+                <span className="row gap6" style={{ marginTop: 4 }}><StatusBadge s={o.status} sub={o.sub} /><PayBadge p={o.pay} /></span></span>
             </button>) })}</div>
           {rows.length > shown.length && <p className="small muted" style={{ padding: 16, textAlign: 'center' }}>{t('Shown {0} of {1}', shown.length, rows.length)} <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setMore(n => n + 60)}>{t('Show 60 more')}</button></p>}
         </>}
@@ -155,7 +158,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
         <div className="grow"><div className="row gap6"><h1 className="num" style={{ whiteSpace: 'nowrap' }}>{t('Order #{0}', o.num)}</h1><button className="btn ghost icon sm" onClick={() => { navigator.clipboard?.writeText(String(o.num)).catch(() => { }); toast(t('Order number copied')) }} aria-label={t('Copy order number')}><Copy size={14} /></button></div>
           <div className="num" style={{ fontSize: 22, fontWeight: 650, margin: '2px 0 4px' }}>{money(o.total, 2)}</div>
           <div className="small muted row wrap" style={{ gap: '4px 10px' }}><Channel id={o.channel} /><span>{t('received {0} at {1}', dayLabel(o.createdAt), clock(o.createdAt))}</span>{story[0] && story[0].at > o.createdAt && <span>{t('updated {0}', ago(story[0].at).toLowerCase())}</span>}</div></div>
-        <StatusSelect value={o.status} onChange={s => setStatus([o.id], s)} />
+        <StatusSelect value={o.status} sub={o.sub} onChange={(s, y) => setStatus([o.id], s, y)} />
         <button className="btn ghost icon" onClick={onClose} aria-label={t('Close')}><X size={18} /></button>
       </div>
       <div className="o-tabs"><Seg value={tab} onChange={setTab} options={[{ value: 'main', label: t('Overview') }, ...(can('sales') ? [{ value: 'chat' as const, label: <>{t('Messages')}{chat && <span className="count num">{chat.messages.length}</span>}</> }] : []), { value: 'history', label: <>{t('History')}<span className="count num">{story.length}</span></> }]} /></div>
@@ -251,7 +254,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const [cust, setCust] = useState(customerId ?? CUSTOMERS[0].id)
   const [chan, setChan] = useState<ChannelId>(chats.find(c => c.id === preset?.chatId)?.channel ?? (customerId ? customer(customerId).channel : 'instagram'))
   const [items, setItems] = useState<OrderItem[]>(preset?.items ?? [{ productId: PRODUCTS[0].id, qty: 1, price: priceOf(PRODUCTS[0].id) }])
-  const [pay, setPay] = useState<PayStatus>('unpaid')
+  const [pay, setPay] = useState<PayStatus>('unpaid'), [status, setStatus] = useState('new')
   const [note, setNote] = useState(preset?.note ?? '')
   const [recipient, setRecipient] = useState(customer(cust).name)
   const [phone, setPhone] = useState(customer(cust).phone)
@@ -264,7 +267,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const taken = !!code && codeTaken(code, cust, orders), live = code && !taken && codeFits(code, sub) ? code : null, off = live ? codeOff(sub, live.pct) : 0, total = Math.round((sub - off) * 100) / 100
   const applyCode = () => { const r = readCode(codes, codeText); if (typeof r === 'string') { setCode(null); setCodeErr(r) } else { setCode(r); setCodeErr(''); setCodeText('') } }
   const save = () => {
-    const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: 'new', pay, items, shipping: 0, discount: off, total, promoCode: live?.code,
+    const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: readStatus(status)[0], sub: readStatus(status)[1], pay, items, shipping: 0, discount: off, total, promoCode: live?.code,
       carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : [])] }
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
     addOrder(o, preset?.chatId); onClose()
@@ -284,6 +287,10 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
           <label className="grow"><span className="label">{t('Customer')}</span><select className="btn" style={{ width: '100%' }} value={cust} onChange={e => pickCustomer(e.target.value)}>{CUSTOMERS.filter(c => !c.mergedInto || c.id === cust).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           <label><span className="label">{t('Channel')}</span><select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId)}>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select></label>
         </div>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <label className="grow" style={{ minWidth: 0 }}><span className="label">{t('Status')}</span><select className="btn" style={{ width: '100%' }} value={status} onChange={e => setStatus(e.target.value)} data-testid="new-status"><StatusOptions groups={['new', 'confirmed', 'packing']} /></select></label>
+          <label className="grow"><span className="label">{t('Payment')}</span><select className="btn" style={{ width: '100%' }} value={pay} onChange={e => setPay(e.target.value as PayStatus)}>{(['unpaid', 'paid', 'cod'] as PayStatus[]).map(p => <option key={p} value={p}>{p === 'unpaid' && preset?.chatId ? t('Send a pay link in chat') : t(PAY[p].label)}</option>)}</select></label>
+        </div>
         <div><span className="label">{t('Items')}</span>
           <ItemLines items={items} setItems={setItems} /></div>
         <div><span className="label">{t('Delivery')}</span>
@@ -294,7 +301,6 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
             <div className="row gap6 small muted" data-testid="promise">{t('Arrives by {0} with {1}.', dayLabel(etaOf(carrier)), carrier)}{beforeNewYear(carrier) ? <Badge tone="green" dot={false}>{t('Before New Year')}</Badge> : <Badge tone="amber" dot={false}>{t('May miss New Year')}</Badge>}</div>
           </div></div>
         <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label><span className="label">{t('Payment')}</span><select className="btn" value={pay} onChange={e => setPay(e.target.value as PayStatus)}>{(['unpaid', 'paid', 'cod'] as PayStatus[]).map(p => <option key={p} value={p}>{p === 'unpaid' && preset?.chatId ? t('Send a pay link in chat') : t(PAY[p].label)}</option>)}</select></label>
           <label className="grow"><span className="label">{t('Note for the warehouse')}</span><span className="field"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Optional')} /></span></label>
         </div>
       </div>

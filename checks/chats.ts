@@ -446,6 +446,13 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     const tx = [...k.WAREHOUSES.flatMap((x: { name: string; city: string; note: string }) => [x.name, x.city, x.note]), 'Stock levels', 'Warehouses', 'Stock-taking', 'Transfers', 'Not enough units in that warehouse', ...Object.values(k.SOURCES as Record<string, string>)]
     ok(tx.every(x => L.t(x) !== x), 'catalog texts are translated: ' + tx.filter(x => L.t(x) === x).join('; '))
   }
+  { // Exact statuses inside a group
+    const k = await import('../src/stock.ts')
+    ok(d.STATUS_IDS.every((g: never) => d.subsOf(g).length >= 3) && new Set(d.SUB_STATUSES.map((x: { id: string }) => x.id)).size === d.SUB_STATUSES.length, 'every group has exact statuses, ids do not repeat')
+    ok(d.ORDERS.every((o: { sub?: string; status: never; pay: string }) => !o.sub || (d.subsOf(o.status).some((x: { id: string }) => x.id === o.sub) && (o.sub !== 'prepay' || o.pay === 'unpaid'))), 'an exact status belongs to the group of its order')
+    ok(k.withStatus({ id: 'o', status: 'new', sub: 'noanswer', items: [] } as never, 'packing').sub === undefined && k.withStatus({ id: 'o', status: 'new', sub: 'noanswer', items: [] } as never, 'new').sub === 'noanswer', 'a new group clears the exact status')
+    ok(d.statusLabel('new', 'noanswer') === 'No answer' && d.statusLabel('packing', 'noanswer') === 'Packing', 'a foreign exact status is not shown')
+    ok(d.addSub('new', ' ') !== '' && d.addSub('new', 'no ANSWER') !== '' && d.addSub('new', 'VIP') === '' && d.statusLabel('new', 'own1') === 'VIP' && d.SUB_STATUSES.pop().own, 'own status: a name is needed and does not repeat in the group') }
   { // Changing the goods of an order
     const k = await import('../src/stock.ts')
     const o = { ...d.ORDERS[0], id: 'o1', status: 'new', pay: 'unpaid', items: [{ productId: 'a', qty: 2, price: 50 }], shipping: 5, discount: 10, total: 95, promoCode: 'TEN' }, codes = [{ code: 'TEN', pct: 10, min: 80 }]

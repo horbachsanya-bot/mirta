@@ -50,7 +50,7 @@ export function goodUnits(items: Pick<OrderItem, 'productId' | 'qty'>[], typed: 
   return items.map((it, i) => ({ productId: it.productId, qty: n[i] })).filter(l => l.qty > 0)
 }
 /** The order in another status: goods taken back count only while it stays returned. */
-export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, ...(status === o.status ? {} : { received: undefined, held: undefined }) })
+export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, ...(status === o.status ? {} : { received: undefined, held: undefined, sub: undefined }) })
 /** What an order holds: units in reserve until it ships, units gone after it (a return does not bring them back by itself: the button in the order does, see `received`), nothing when cancelled. */
 const holds = (s: OrderStatus) => notShipped({ status: s }) ? 'reserve' : s === 'cancelled' ? 'none' : 'gone'
 /** Units off one warehouse: the new map, or null when it does not hold them all. Changes `product.stock` in place (demo data). */

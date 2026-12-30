@@ -631,6 +631,18 @@ export const W: Record<string, string> = {
   'Booking, requests and reminders': 'Запис, заявки й нагадування', 'Messages with patients': 'Листування з пацієнтами', 'Patient cards and phone numbers': 'Картки пацієнтів і номери телефонів', 'patient': 'пацієнт',
   'Today and the calendar are open to everyone, and so is marking who came. The owner sees everything and is the only one who works in both the shop and the clinic.': '«Сьогодні» й календар відкриті всім, як і позначка, хто прийшов. Власник бачить усе й один працює і в магазині, і в клініці.',
   'Only the hours of doctors change the free times for booking.': 'На вільний час для запису впливають лише години лікарів.', 'The team sees it in Settings, Team': 'Команда бачить це в налаштуваннях, вкладка «Команда»',
+  // exact order statuses inside groups
+  'No answer': 'Не відповідає', 'Call back later': 'Передзвонити', 'Checking details': 'Уточнюємо деталі', 'Preorder': 'Передзамовлення',
+  'Waiting for prepayment': 'Чекає передоплату', 'Waiting for goods': 'Чекає товар', 'Being made': 'Виготовляється',
+  'Goods picked': 'Товар зібрано', 'Label created': 'Накладну створено', 'Ready to ship': 'Готове до відправки',
+  'At the pickup point': 'У відділенні', 'With the courier': 'У кур’єра', 'Delivery problem': 'Проблема доставки',
+  'Picked up': 'Отримано', 'Waiting for the cash': 'Чекаємо післяплату', 'Review requested': 'Запитали відгук', 'Closed': 'Завершено',
+  'Refused on delivery': 'Відмова при отриманні', 'Coming back': 'Повертається', 'Exchange': 'Обмін',
+  'Changed their mind': 'Покупець передумав', 'Could not reach': 'Не додзвонились', 'Not in stock': 'Немає в наявності', 'Duplicate': 'Дублікат', 'Suspicious': 'Підозріле',
+  'Not specified': 'Не уточнено', 'Add': 'Додати', 'Statuses of the group': 'Статуси групи', 'Name of the status': 'Назва статусу', 'This group already has such a status': 'У цій групі вже є такий статус',
+  'Remove the status {0}': 'Прибрати статус «{0}»', 'Some orders have this status. Change it in them first.': 'Є замовлення з цим статусом. Спершу змініть його в них.',
+  'Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.': 'Сім груп, зверху вниз, а всередині точні статуси. Склад і гроші залежать від групи; у кожну можна додати свої статуси.',
+  'Demo: your own statuses are kept while the app is open.': 'Демо: власні статуси зберігаються, доки відкрито застосунок.',
   // the order card with tabs, comments and changing the goods
   'Overview': 'Основне', 'Comment': 'Коментар', 'Change': 'Змінити', 'No orders here': 'Тут порожньо', 'Show more, {0} left': 'Показати ще, лишилось {0}', 'Any delivery': 'Уся доставка', 'Open the buyer card': 'Картка покупця', 'updated {0}': 'оновлено {0}', 'Save the goods': 'Зберегти товари',
   'Comment for your team': 'Коментар для команди', 'Save the comment': 'Зберегти коментар', 'Comment saved. The buyer does not see it': 'Коментар збережено. Покупець його не бачить', 'This buyer has no chat yet.': 'Чату з цим покупцем ще немає.',

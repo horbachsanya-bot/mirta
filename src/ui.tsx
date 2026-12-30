@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode, type CS
 import { X, Search, Plus, Globe, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
 import { t, getLocale } from './i18n'
-import { CHANNELS, STATUSES, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
+import { CHANNELS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
 
 import type { Task } from './work'
 import type { CostChange, Extra, Transfer, Promo, PromoCode, StockCount, Line, CountLine, Incoming } from './stock'
@@ -26,7 +26,7 @@ export interface Store {
   templates: Template[]; setTemplates: (fn: (t: Template[]) => Template[]) => void
   /** The chat to show when the Chats screen opens. */
   focusChat: string | null
-  setStatus: (ids: string[], s: OrderStatus) => void
+  setStatus: (ids: string[], s: OrderStatus, sub?: string) => void
   /** `chatId` links the order to the chat it came from and moves that chat's stage. */
   addOrder: (o: Order, chatId?: string) => void
   /** Change fields of one order and optionally add a line to its history. */
@@ -100,14 +100,17 @@ export const Channel = ({ id, label = true, size }: { id: ChannelId; label?: boo
 export const freeText = (n: number) => n < 0 ? t('{0} short', -n) : n
 export const Badge = ({ tone, children, dot = true }: { tone: string; children: ReactNode; dot?: boolean }) =>
   <span className={'badge t-' + tone}>{dot && <i />}{children}</span>
-export const StatusBadge = ({ s }: { s: OrderStatus }) => <Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge>
+export const StatusBadge = ({ s, sub }: { s: OrderStatus; sub?: string }) => <Badge tone={STATUSES[s].tone}>{t(statusLabel(s, sub))}</Badge>
 export const PayBadge = ({ p }: { p: PayStatus }) => <Badge tone={PAY[p].tone} dot={false}>{t(PAY[p].label)}</Badge>
 
-export function StatusSelect({ value, onChange }: { value: OrderStatus; onChange: (s: OrderStatus) => void }) {
+/** Every status as options, by group; read a pick with `readStatus`. */
+export const StatusOptions = ({ groups = STATUS_IDS }: { groups?: OrderStatus[] }) => <>{groups.map(g => <optgroup key={g} label={t(STATUSES[g].label)}><option value={g}>{t(STATUSES[g].label)}</option>{subsOf(g).map(x => <option key={x.id} value={g + ':' + x.id}>{t(x.label)}</option>)}</optgroup>)}</>
+export const readStatus = (v: string) => v.split(':') as [OrderStatus, string | undefined]
+export function StatusSelect({ value, sub, onChange }: { value: OrderStatus; sub?: string; onChange: (s: OrderStatus, sub?: string) => void }) {
   return (
-    <select className={'badge t-' + STATUSES[value].tone} value={value} aria-label={t('Order status')}
-      onClick={e => e.stopPropagation()} onChange={e => onChange(e.target.value as OrderStatus)}>
-      {Object.entries(STATUSES).map(([k, v]) => <option key={k} value={k}>{t(v.label)}</option>)}
+    <select className={'badge t-' + STATUSES[value].tone} value={subsOf(value).some(x => x.id === sub) ? value + ':' + sub : value} title={t(STATUSES[value].label) + (sub ? ': ' + t(statusLabel(value, sub)) : '')} aria-label={t('Order status')}
+      onClick={e => e.stopPropagation()} onChange={e => onChange(...readStatus(e.target.value))}>
+      <StatusOptions />
     </select>
   )
 }

@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, lossTxns, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, lossTxns, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -180,7 +180,9 @@ export default function App() {
       setToast(t('Merged into the card of {0}', keep.name))
     },
     patchCustomer: (id, patch) => setCustEdits(e => ({ ...e, [id]: { ...e[id], ...patch } })), go, toast: setToast,
-    setStatus: (ids, s: OrderStatus) => {
+    setStatus: (ids, s: OrderStatus, sub) => {
+      ids = orders.filter(o => ids.includes(o.id) && (o.status !== s || o.sub !== sub)).map(o => o.id); if (!ids.length) return
+      const name = statusLabel(s, sub)
       // rules that react to the new status; each adds its own line to the order history
       const auto: Record<string, string> = {}, short: Order[] = []
       for (const o of orders) { if (!ids.includes(o.id) || o.status === s) continue
@@ -191,10 +193,10 @@ export default function App() {
           setCustEdits(e => ({ ...e, [c.id]: { ...e[c.id], note: [e[c.id]?.note, t('Returned order #{0}, {1}', o.num, dayLabel(NOW))].filter(Boolean).join('\n') } })); auto[o.id] = 'Automation: note added to the buyer card' }
       }
       ids = ids.filter(id => !short.some(o => o.id === id))
-      const moved = (o: Order): Order => ({ ...withStatus(o, s), ...(s === 'cancelled' && o.status !== s && !auto[o.id] && !o.received ? { held: o.status } : {}) })
-      setOrders(os => os.map(o => ids.includes(o.id) ? { ...moved(o), events: [...o.events, { at: NOW, text: `Status changed to ${STATUSES[s].label}`, by: ME.name }, ...(auto[o.id] ? [{ at: NOW, text: auto[o.id] }] : [])] } : o))
+      const moved = (o: Order): Order => ({ ...withStatus(o, s), sub, ...(s === 'cancelled' && o.status !== s && !auto[o.id] && !o.received ? { held: o.status } : {}) })
+      setOrders(os => os.map(o => ids.includes(o.id) ? { ...moved(o), events: [...o.events, { at: NOW, text: `Status changed to ${name}`, by: ME.name }, ...(auto[o.id] ? [{ at: NOW, text: auto[o.id] }] : [])] } : o))
       orders.filter(o => ids.includes(o.id)).forEach(o => custom(moved(o)))
-      setToast(short.length ? t('Not enough goods in the warehouse: {0}', short.map(o => '#' + o.num).join(', ')) : ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(STATUSES[s].label)) : t('Moved to {0}', t(STATUSES[s].label)))
+      setToast(short.length ? t('Not enough goods in the warehouse: {0}', short.map(o => '#' + o.num).join(', ')) : ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(name)) : t('Moved to {0}', t(name)))
     },
     addOrder: (o: Order, chatId) => {
       setOrders(os => [o, ...os]); setToast(t('Order #{0} created', o.num))
@@ -212,7 +214,7 @@ export default function App() {
     },
     patchOrder: (id, patch, event) => {
       const o = orders.find(x => x.id === id); if (o && patch.status && !stock(o, patch.status)) return setToast(t('Not enough goods in the warehouse: {0}', '#' + o.num))
-      setOrders(os => os.map(o => o.id === id ? { ...withStatus(o, patch.status ?? o.status), ...patch, events: event ? [...o.events, { at: NOW, text: event, by: ME.name }] : o.events } : o))
+      setOrders(os => os.map(o => o.id === id ? { ...withStatus(o, patch.status ?? o.status), ...(patch.pay === 'paid' && (o.sub === 'prepay' || o.sub === 'codwait') ? { sub: undefined } : {}), ...patch, events: event ? [...o.events, { at: NOW, text: event, by: ME.name }] : o.events } : o))
       if (patch.pay === 'paid') setChats(cs => cs.map(c => c.saleOrderId === id ? { ...c, stage: 'won' } : c))   // the sale from that chat is closed
     },
     // the id is either a deal or a chat shown as a card

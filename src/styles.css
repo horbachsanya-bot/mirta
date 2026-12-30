@@ -664,3 +664,16 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 @media (max-width: 860px) { .board.seven { grid-auto-columns: minmax(272px, 1fr); } }
 .o-head { display: flex; align-items: flex-end; flex: none; } .o-head .tabs { flex: 1; min-width: 0; } .o-head > .seg { margin: 0 20px 0 8px; flex: none; }
 @media (max-width: 860px) { .o-head > .seg { margin-right: 14px; } }
+
+/* Order statuses: exact ones inside a group */
+select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis; }
+.o-subs { display: flex; gap: 6px; padding: 10px 20px 0; overflow-x: auto; scrollbar-width: none; flex: none; }
+.o-subs button { height: 28px; padding: 0 11px; border: 1px solid var(--line); border-radius: 999px; white-space: nowrap; font-size: 12.5px; color: var(--text-2); }
+.o-subs button span { color: var(--text-3); } .o-subs button:hover { background: var(--hover); } .o-subs button.on { border-color: var(--text); color: var(--text); }
+.sub-line { color: var(--c); font-weight: 550; }
+.st-group { align-items: flex-start; } .st-name { width: 128px; flex: none; padding-top: 3px; }
+.st-sub { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 12.5px; } .st-sub button { color: var(--text-3); display: inline-flex; }
+@media (max-width: 860px) { .o-subs { padding: 10px 14px 0; } .st-group { flex-wrap: wrap; } .st-name { width: 100%; } }
+/* the dense orders table: long statuses and tracking numbers are cut (the whole text is in the title), so nine columns fit */
+@media (max-width: 1180px) { .orders-t select.badge { max-width: 108px; } .orders-t td:nth-child(6) .badge { max-width: 88px; height: auto; padding: 3px 8px; line-height: 1.2; white-space: normal; } .orders-t td:nth-child(5) .o-cell { max-width: 90px !important; } }
+@media (max-width: 1364px) { .app:not(.collapsed) .orders-t select.badge { max-width: 108px; } .app:not(.collapsed) .orders-t td:nth-child(6) .badge { max-width: 88px; height: auto; padding: 3px 8px; line-height: 1.2; white-space: normal; } .app:not(.collapsed) .orders-t td:nth-child(5) .o-cell { max-width: 90px !important; } }

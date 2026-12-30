@@ -44,6 +44,27 @@ export const STATUSES: Record<OrderStatus, { label: string; tone: string }> = {
 }
 export const STATUS_IDS = Object.keys(STATUSES) as OrderStatus[]
 
+/** Exact statuses inside a status: the seven above are the groups the rules work with (stock, tabs, money), these say what is going on. Settings adds the shop's own ones (`own`), kept while the app is open. */
+export interface SubStatus { id: string; group: OrderStatus; label: string; own?: boolean }
+export const SUB_STATUSES: SubStatus[] = ([
+  ['new', [['noanswer', 'No answer'], ['callback', 'Call back later'], ['details', 'Checking details'], ['preorder', 'Preorder']]],
+  ['confirmed', [['prepay', 'Waiting for prepayment'], ['goods', 'Waiting for goods'], ['making', 'Being made']]],
+  ['packing', [['picked', 'Goods picked'], ['label', 'Label created'], ['ready', 'Ready to ship']]],
+  ['shipped', [['road', 'On the way'], ['point', 'At the pickup point'], ['courier', 'With the courier'], ['problem', 'Delivery problem']]],
+  ['delivered', [['got', 'Picked up'], ['codwait', 'Waiting for the cash'], ['review', 'Review requested'], ['closed', 'Closed']]],
+  ['returned', [['refused', 'Refused on delivery'], ['back', 'Coming back'], ['exchange', 'Exchange']]],
+  ['cancelled', [['mind', 'Changed their mind'], ['noreach', 'Could not reach'], ['nostock', 'Not in stock'], ['double', 'Duplicate'], ['fake', 'Suspicious']]],
+] as [OrderStatus, [string, string][]][]).flatMap(([group, l]) => l.map(([id, label]) => ({ id, group, label })))
+export const subsOf = (s: OrderStatus) => SUB_STATUSES.filter(x => x.group === s)
+/** What to show for an order: its exact status, or the group when there is none. */
+export const statusLabel = (s: OrderStatus, sub?: string) => SUB_STATUSES.find(x => x.id === sub && x.group === s)?.label ?? STATUSES[s].label
+/** Adds the shop's own status to a group: the reason as text when it cannot be done. */
+export function addSub(group: OrderStatus, name: string): string {
+  const label = name.trim().replace(/\s+/g, ' '), low = label.toLowerCase()
+  if (label.length < 2) return 'Enter the name'
+  if ([STATUSES[group].label, ...subsOf(group).map(x => x.label)].some(x => x.toLowerCase() === low || t_(x).toLowerCase() === low)) return 'This group already has such a status'
+  SUB_STATUSES.push({ id: 'own' + (SUB_STATUSES.reduce((n, x) => Math.max(n, Number(x.id.slice(3)) || 0), 0) + 1), group, label, own: true }); return ''
+}
 export type PayStatus = 'paid' | 'unpaid' | 'cod' | 'refunded'
 export const PAY: Record<PayStatus, { label: string; tone: string }> = {
   paid: { label: 'Paid', tone: 'green' },
@@ -66,6 +87,8 @@ export interface OrderItem { productId: string; qty: number; price: number; /** 
 export interface OrderEvent { at: number; text: string; by?: string }
 export interface Order {
   id: string; num: number; createdAt: number; customerId: string; channel: ChannelId; status: OrderStatus; pay: PayStatus
+  /** The exact status inside `status` (an id in SUB_STATUSES); cleared when the group changes. */
+  sub?: string
   items: OrderItem[]; shipping: number; discount: number; total: number; carrier: string; tracking: string; managerId: string; note: string
   events: OrderEvent[]; delivery?: Delivery; eta?: number
   /** Notes of the team on the order, `by` is a member id; the buyer never sees them. */
@@ -1029,3 +1052,6 @@ export function customerMatches(c: Customer, text: string): boolean {
 
 // The seeded reserve knows nothing of the seeded orders: it holds at least what the open ones need, so it can be split between warehouses (`reservedAt` in stock.ts).
 for (const p of PRODUCTS) p.reserved = Math.max(p.reserved, ORDERS.reduce((n, o) => o.status === 'new' || o.status === 'confirmed' || o.status === 'packing' ? o.items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, n) : n, 0))
+
+// Exact statuses of the seeded orders, picked by the order number so the generators stay as they were.
+for (const o of ORDERS) { const l = subsOf(o.status).filter(x => (x.id !== 'prepay' || o.pay === 'unpaid') && (x.id !== 'codwait' || o.pay === 'cod')); o.sub = l[(o.num % (l.length + 1)) - 1]?.id }

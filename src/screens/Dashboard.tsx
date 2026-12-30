@@ -137,7 +137,7 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
             {orders.slice(0, 6).map(o => <button key={o.id} className="attn" onClick={() => openOrder(o.id)}>
               <Channel id={o.channel} label={false} />
               <span className="grow"><span style={{ fontWeight: 500 }}>{customer(o.customerId).name}</span> <span className="faint num">#{o.num}</span><span className="small muted" style={{ display: 'block' }}>{ago(o.createdAt)}</span></span>
-              <span className="only-d"><StatusBadge s={o.status} /></span><span className="num" style={{ width: 76, textAlign: 'right', fontWeight: 550 }}>{money(o.total, 2)}</span></button>)}
+              <span className="only-d"><StatusBadge s={o.status} sub={o.sub} /></span><span className="num" style={{ width: 76, textAlign: 'right', fontWeight: 550 }}>{money(o.total, 2)}</span></button>)}
           </div>
         </section>,
 

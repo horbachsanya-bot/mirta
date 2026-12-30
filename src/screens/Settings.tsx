@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { GripVertical, Zap, Sparkles, FlaskConical } from 'lucide-react'
-import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, ME, MANAGERS, CUSTOMERS, type Member, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
+import { X, Plus, Zap, Sparkles, FlaskConical } from 'lucide-react'
+import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, SUB_STATUSES, subsOf, addSub, type OrderStatus, TEAM, ME, MANAGERS, CUSTOMERS, type Member, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
 import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg, Look } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale, dateLocale } from '../i18n'
 import { tp } from './Insights'
@@ -26,6 +26,17 @@ type Tab = 'channels' | 'statuses' | 'team' | 'rules' | 'look'
 let lastTab: Tab = 'channels'   // the screen is rebuilt on a language switch: come back to the same tab
 // What is connected is kept while the app is open, so it survives leaving the screen. Demo: nothing is really linked.
 let LINKED: Record<string, boolean> = { instagram: true, amazon: true, etsy: true, shopify: true, ebay: true, site: true, facebook: true, telegram: true, viber: true, whatsapp: true, tiktok: true, olx: true, epicentr: true, kasta: true, allo: true, horoshop: true, DHL: true, Stripe: true, 'Nova Poshta': true, Ukrposhta: true, monobank: true, LiqPay: true }
+
+/** One group of order statuses: its exact statuses and a field for the shop's own one. */
+function StatusGroup({ s }: { s: OrderStatus }) {
+  const { orders, toast } = useStore(), [name, setName] = useState<string | null>(null), [err, setErr] = useState(''), [, redraw] = useState(0)
+  const drop = (id: string) => { if (orders.some(o => o.sub === id)) return toast(t('Some orders have this status. Change it in them first.')); SUB_STATUSES.splice(SUB_STATUSES.findIndex(x => x.id === id), 1); redraw(n => n + 1) }
+  const save = () => { const why = addSub(s, name ?? ''); setErr(why); if (!why) setName(null) }
+  return <div className="set-row st-group" data-testid={'status-' + s}><span className="st-name"><Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge></span>
+    <div className="row wrap grow gap6">{subsOf(s).map(x => <span key={x.id} className="st-sub">{t(x.label)}{x.own && <button onClick={() => drop(x.id)} aria-label={t('Remove the status {0}', x.label)}><X size={12} /></button>}</span>)}
+      {name === null ? <button className="btn sm ghost" onClick={() => setName('')}><Plus size={13} />{t('Add')}</button>
+        : <form className="row gap6 wrap" onSubmit={e => { e.preventDefault(); save() }}><label className="field" style={{ height: 30 }}><input autoFocus value={name} maxLength={30} onChange={e => { setName(e.target.value); setErr('') }} placeholder={t('Name of the status')} aria-label={t('Name of the status')} /></label><button className="btn sm primary">{t('Add')}</button><button type="button" className="btn sm ghost" onClick={() => { setName(null); setErr('') }}>{t('Cancel')}</button>{err && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(err)}</span>}</form>}</div></div>
+}
 
 /** How a service is linked: what it gives, what it needs, and either a sign-in on its side or keys from its cabinet. */
 function ConnectDialog({ id, name, icon, linked, onDone, onClose }: { id: string; name: string; icon: ReactNode; linked: boolean; onDone: (on: boolean) => void; onClose: () => void }) {
@@ -125,8 +136,8 @@ export default function Settings() {
             {([['Delivery', Object.keys(CARRIERS).map(n => [n, 'Labels and tracking'] as const)], ['Payments', PAY_SERVICES]] as const).map(([h, list]) => <div key={h} style={{ marginBottom: 18 }}><div className="small muted" style={{ marginBottom: 8 }}>{t(h)}</div>
             <div className="igrid">{list.map(([n, d]) => card(n, n, <Mark name={n} size="lg" />, t(d)))}</div></div>)}</div>
         </div>}
-        {tab === 'statuses' && <div style={{ maxWidth: 560 }}><h2>{t('Order statuses')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('Every order moves through these steps, top to bottom.')}</p>
-          {STATUS_IDS.map(s => <div key={s} className="set-row"><GripVertical size={16} className="faint" /><Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge><span className="grow" /><button className="btn sm ghost" onClick={() => toast(t('Renaming opens in the full version'))}>{t('Rename')}</button></div>)}</div>}
+        {tab === 'statuses' && <div style={{ maxWidth: 760 }}><h2>{t('Order statuses')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.')}</p>
+          {STATUS_IDS.map(s => <StatusGroup key={s} s={s} />)}<p className="small muted" style={{ marginTop: 10 }}>{t('Demo: your own statuses are kept while the app is open.')}</p></div>}
         {tab === 'team' && <div style={{ maxWidth: 560 }}><div className="row between"><div><h2>{t('Team')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('One price for the whole team, no per-seat fee.')}</p></div><button className="btn" onClick={() => toast(t('Invite link copied'))}>{t('Invite a teammate')}</button></div>
           {TEAM.map(m => <Person key={m.id} m={m} changed={() => { redraw(n => n + 1); routeNow() }} />)}
           <p className="small muted" style={{ marginTop: 8 }}>{t('Demo: who is at work is counted from these hours, and the clock here stands at {0}, {1}.', dayName(NOW, 'long'), clock(NOW))}</p>
