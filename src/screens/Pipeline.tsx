@@ -38,6 +38,7 @@ export default function Pipeline() {
   const lose = (reason?: string) => { const d = deals.find(x => x.id === losing); setLosing(null); if (!d) return
     if (d.chatId) patchChat(d.chatId, { stage: 'lost', lostReason: reason }); else { moveDeal(d.id, 'lost'); if (reason) patchDeal(d.id, { lostReason: reason }) }
     toast(t('Moved to {0}', t(reason ? 'Lost: ' + LOST_REASONS[reason] : 'Lost'))) }
+  const locked = (d: Deal) => !!d.chatId && !canPassChat(d.managerId)   // a chat's deal moves only in the hands of its manager or the owner
   const drop = (stage: string) => { if (drag) { const d = deals.find(x => x.id === drag); if (d && d.stage !== stage) move(drag, stage, true) } setDrag(null); setOver(null) }
 
   return (
@@ -57,12 +58,12 @@ export default function Pipeline() {
               <div className="stage-h"><span className="ellipsis" style={{ minWidth: 0 }}><Badge tone={st.tone}>{t(st.label)}</Badge></span><span className="small muted num">{ds.length}</span><span className="grow" /><span className="small num" style={{ fontWeight: 550, whiteSpace: 'nowrap' }}>{money(ds.reduce((s, d) => s + d.value, 0))}</span></div>
               <div className="stage-b">
                 {ds.map(d => { const c = customer(d.customerId), m = member(d.managerId); return (
-                  <article key={d.id} className={'deal' + (drag === d.id ? ' drag' : '')} onClick={() => setOpenId(d.id)} draggable onDragStart={e => { setDrag(d.id); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDrag(null); setOver(null) }}>
+                  <article key={d.id} className={'deal' + (drag === d.id ? ' drag' : '')} onClick={() => setOpenId(d.id)} draggable={!locked(d)} onDragStart={e => { setDrag(d.id); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDrag(null); setOver(null) }}>
                     <div className="row between" style={{ alignItems: 'flex-start' }}><b style={{ fontWeight: 550 }}>{dealTitle(d)}</b><Channel id={d.channel} label={false} /></div>
                     <div className="small muted">{c.name}, {agoText(d.createdAt)}</div>
                     <div className="row small muted gap6"><CalendarClock size={13} /><span className="ellipsis">{t(d.next)}</span></div>
                     <div className="row between deal-foot">{d.value ? <span className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(d.value)}</span> : <span className="small faint ellipsis" style={{ minWidth: 0 }} title={t('No amount yet')}>{t('No amount yet')}</span>}
-                      <span className="row gap6"><select className="btn sm only-m" value={d.stage} onClick={e => e.stopPropagation()} onChange={e => move(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select>{d.chatId && <button className="btn sm ghost icon" title={t('Open chat')} aria-label={t('Open chat')} onClick={e => { e.stopPropagation(); openChat(d.chatId!) }}><MessageCircle size={14} /></button>}{m ? <span title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></span> : <span className="no-owner" title={t('Unassigned')} aria-label={t('Unassigned')}>?</span>}</span></div>
+                      <span className="row gap6"><select className="btn sm only-m" value={d.stage} disabled={locked(d)} onClick={e => e.stopPropagation()} onChange={e => move(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select>{d.chatId && <button className="btn sm ghost icon" title={t('Open chat')} aria-label={t('Open chat')} onClick={e => { e.stopPropagation(); openChat(d.chatId!) }}><MessageCircle size={14} /></button>}{m ? <span title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></span> : <span className="no-owner" title={t('Unassigned')} aria-label={t('Unassigned')}>?</span>}</span></div>
                   </article>) })}
                 {ds.length === 0 && <p className="small faint" style={{ padding: '18px 8px', textAlign: 'center' }}>{t('Drag a request here')}</p>}
               </div>
@@ -72,17 +73,17 @@ export default function Pipeline() {
         <div className="grow" style={{ overflow: 'auto' }}>
           <table className="table"><thead><tr>{sort.th('title', t('Request'))}{sort.th('buyer', t('Customer'))}{sort.th('channel', t('Channel'))}{sort.th('stage', t('Stage'))}<th>{t('Next step')}</th>{sort.th('value', t('Value'), true)}{sort.th('mgr', t('Manager'))}</tr></thead>
             <tbody>{list.map(d => { const m = member(d.managerId); return <tr key={d.id} onClick={() => setOpenId(d.id)}><td style={{ fontWeight: 550 }}>{dealTitle(d)}{d.chatId && <span className="tag" style={{ marginLeft: 8 }}>{t('Chat')}</span>}</td><td>{customer(d.customerId).name}</td><td><Channel id={d.channel} /></td>
-              <td><select className={'badge t-' + col(d.stage).tone} value={d.stage} onClick={e => e.stopPropagation()} onChange={e => move(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select></td>
+              <td><select className={'badge t-' + col(d.stage).tone} value={d.stage} disabled={locked(d)} onClick={e => e.stopPropagation()} onChange={e => move(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select></td>
               <td className="muted">{t(d.next)}</td><td className="num right" style={{ fontWeight: 550 }}>{money(d.value)}</td><td><span className="row gap6 muted">{m ? <><Avatar name={m.name} hue={m.hue} size="sm" />{m.name.split(' ')[0]}</> : t('Unassigned')}</span></td></tr> })}</tbody></table>
           <div className="mlist">{list.map(d => <div key={d.id} className="mrow" onClick={() => setOpenId(d.id)}><Channel id={d.channel} label={false} size="lg" /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{dealTitle(d)}</b><b className="num">{money(d.value)}</b></span><span className="small muted">{customer(d.customerId).name}</span>
-            <span><select className={'badge t-' + col(d.stage).tone} value={d.stage} onClick={e => e.stopPropagation()} onChange={e => move(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select></span></span></div>)}</div>
+            <span><select className={'badge t-' + col(d.stage).tone} value={d.stage} disabled={locked(d)} onClick={e => e.stopPropagation()} onChange={e => move(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}</select></span></span></div>)}</div>
         </div>
       )}
       {shown && (() => { const d = shown, c = customer(d.customerId), m = member(d.managerId); return (
         <Drawer onClose={() => setOpenId(null)}>
           <div className="sec row deal-head" style={{ alignItems: 'flex-start' }}>
             <div className="grow" style={{ minWidth: 0 }}><h1 style={{ overflowWrap: 'anywhere' }}>{dealTitle(d)}</h1><div className="small muted row gap6" style={{ marginTop: 4 }}><Channel id={d.channel} /><span>{t('created {0}', agoText(d.createdAt))}</span></div></div>
-            <select className={'badge t-' + col(d.stage).tone} value={d.stage} onChange={e => move(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(x => <option key={x.id} value={x.id}>{t(x.label)}</option>)}</select>
+            <select className={'badge t-' + col(d.stage).tone} value={d.stage} disabled={locked(d)} onChange={e => move(d.id, e.target.value)} aria-label={t('Stage')}>{COLS.map(x => <option key={x.id} value={x.id}>{t(x.label)}</option>)}</select>
             <button className="btn ghost icon" onClick={() => setOpenId(null)} aria-label={t('Close')}><X size={18} /></button>
           </div>
           <div className="sec kv" data-testid="deal-card" style={{ gridTemplateColumns: '130px 1fr', alignItems: 'center' }}>
@@ -91,9 +92,9 @@ export default function Pipeline() {
                   onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim() ? amount(e.target.value) : 0; if (Number.isNaN(v)) { toast(t('Enter the amount as a number')); e.target.value = d.value ? String(toShown(d.value)) : '' } else if (Math.abs(v - d.value) > 1e-6) patchDeal(d.id, { value: v }) }} /></label>}
             <span>{t('Next step')}</span>{d.chatId || d.stage === 'lost' ? <span>{t(d.next)}</span>
               : <label className="field"><input key={d.id} defaultValue={t(d.next)} aria-label={t('Next step')} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim(); if (v && v !== t(d.next)) patchDeal(d.id, { next: v }) }} /></label>}
-            {d.stage === 'lost' && <><span>{t('Why it was lost')}</span><select className="btn" style={{ justifySelf: 'start' }} aria-label={t('Why it was lost')} value={(d.chatId ? chats.find(c => c.id === d.chatId)?.lostReason : d.lostReason) ?? ''}
+            {d.stage === 'lost' && <><span>{t('Why it was lost')}</span><select className="btn" style={{ justifySelf: 'start' }} disabled={locked(d)} aria-label={t('Why it was lost')} value={(d.chatId ? chats.find(c => c.id === d.chatId)?.lostReason : d.lostReason) ?? ''}
               onChange={e => d.chatId ? patchChat(d.chatId, { lostReason: e.target.value || undefined }) : patchDeal(d.id, { lostReason: e.target.value || undefined })}><option value="">{t('Not stated')}</option>{Object.entries(LOST_REASONS).map(([k, v]) => <option key={k} value={k}>{t(v)}</option>)}</select></>}
-            <span>{t('Manager')}</span><select className="btn" style={{ justifySelf: 'start' }} aria-label={t('Manager')} value={d.managerId} disabled={!!d.chatId && !canPassChat(d.managerId)} title={d.chatId && !canPassChat(d.managerId) ? t('Only the manager of this chat or the owner can hand it over') : undefined} onChange={e => d.chatId ? patchChat(d.chatId, { managerId: e.target.value || undefined }) : patchDeal(d.id, { managerId: e.target.value })}>
+            <span>{t('Manager')}</span><select className="btn" style={{ justifySelf: 'start' }} aria-label={t('Manager')} value={d.managerId} disabled={locked(d)} title={locked(d) ? t('Only the manager of this chat or the owner can hand it over') : undefined} onChange={e => d.chatId ? patchChat(d.chatId, { managerId: e.target.value || undefined }) : patchDeal(d.id, { managerId: e.target.value })}>
               {(d.chatId || !m) && <option value="">{t('Unassigned')}</option>}{MANAGERS.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
             <span>{t('Customer')}</span><span><span className="row gap6"><Avatar name={c.name} hue={c.hue} size="sm" />{c.name}</span></span>
             <span>{t('City')}</span><span>{place(c) || '—'}</span>

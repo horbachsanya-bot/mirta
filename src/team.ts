@@ -43,5 +43,5 @@ const NEEDS: Record<string, Right> = {
 }
 export const canOpen = (route: string, who = ME) => who.role === 'Owner' || (route.startsWith('c-') === who.role in C_ROLE_RIGHTS && (!NEEDS[route] || can(NEEDS[route], who)))
 export const OWNER = TEAM[0]
-/** A free chat may be taken by anyone; somebody else's only its manager or the owner may hand over. */
+/** A free chat may be taken by anyone; somebody else's only its manager or the owner may answer, change or hand over; the rest read it and leave notes. */
 export const canPassChat = (managerId: string | undefined, who = ME) => !managerId || managerId === who.id || who.role === 'Owner'

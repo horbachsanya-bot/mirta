@@ -21,10 +21,11 @@ export default function Chats() {
   const [dismissed, setDismissed] = useState<string[]>([])   // chats where the order draft was closed
   const end = useRef<HTMLDivElement>(null)
   const chat = chats.find(c => c.id === id)
-  useEffect(() => { if (id) readChat(id); setShowEnglish(false); setText(''); setMode('reply'); setShowTpl(false) }, [id])
+  const may = canPassChat(chat?.managerId), noting = mode === 'note' || !may   // somebody else's chat: read it and leave notes, it stays unread for its manager
+  useEffect(() => { if (id && may) readChat(id); setShowEnglish(false); setText(''); setMode('reply'); setShowTpl(false) }, [id])
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [id, chat?.messages.length, chat?.notes?.length])
   const list = chatQueue(chats).filter(c => (filter === 'all' || c.unread > 0) && (owner === 'all' || (owner === 'mine' ? c.managerId === ME.id : !c.managerId)) && (!q || customer(c.customerId).name.toLowerCase().includes(q.toLowerCase())))
-  const send = (msg = text, tr?: string) => { if (!chat || !msg.trim()) return; sendMessage(chat.id, msg.trim(), tr); setText('') }
+  const send = (msg = text, tr?: string) => { if (!chat || !may || !msg.trim()) return; sendMessage(chat.id, msg.trim(), tr); setText('') }
   const addNote = () => { if (!chat || !text.trim()) return
     patchChat(chat.id, { notes: [...chat.notes ?? [], { id: 'n' + Date.now(), at: NOW, by: ME.id, text: text.trim(), after: chat.messages.length }] }); setText(''); toast(t('Note saved. The buyer does not see it')) }
   const notesAfter = (n: number) => chat?.notes?.filter(x => x.after === n).map(x => <div key={x.id} className="msg note"><div className="msg-t"><StickyNote size={11} /> {t('Note for the team')}, {MANAGERS.find(m => m.id === x.by)?.name.split(' ')[0]}, {x.at === NOW ? t('now') : clock(x.at)}</div>{x.text}</div>)
@@ -69,20 +70,20 @@ export default function Chats() {
             <button className="btn ghost icon only-m" onClick={() => setId(null)} aria-label={t('Back to chats')}><ArrowLeft size={18} /></button>
             <Avatar name={cu.name} hue={cu.hue} /><div className="grow"><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{foreign ? t('via {0}, writes in {1}', t(CHANNELS[chat.channel].name), LANGS[chat.lang]) : t('via {0}', t(CHANNELS[chat.channel].name))}</div></div>
             <button className="btn icon only-narrow" onClick={() => setInfo(v => !v)} aria-pressed={info} aria-label={t('About the buyer')} title={t('About the buyer')}><UserRound size={16} /></button>
-            <button className="btn" onClick={() => newOrder(cu.id)}><Plus size={15} /><span className="only-d">{t('Create order')}</span></button>
+            {may && <button className="btn" onClick={() => newOrder(cu.id)}><Plus size={15} /><span className="only-d">{t('Create order')}</span></button>}
           </div>
           <div className="row wrap gap6" style={{ padding: '8px 16px', borderBottom: '1px solid var(--line)' }}>
-            <select className={'badge t-' + st.tone} aria-label={t('Stage of the sale')} value={chat.stage === 'lost' ? 'lost:' + (chat.lostReason ?? 'other') : chat.stage}
+            <select className={'badge t-' + st.tone} disabled={!may} aria-label={t('Stage of the sale')} value={chat.stage === 'lost' ? 'lost:' + (chat.lostReason ?? 'other') : chat.stage}
               onChange={e => { const [stage, lostReason] = e.target.value.split(':'); patchChat(chat.id, { stage, lostReason }) }}>
               {STAGES.map(s => <option key={s.id} value={s.id}>{t(s.label)}</option>)}
               {Object.entries(LOST_REASONS).map(([k, l]) => <option key={k} value={'lost:' + k}>{t('Lost: {0}', t(l))}</option>)}
               <option value="none">{t('Not a sale')}</option>
             </select>
-            <select className="btn sm" style={{ paddingRight: 28 }} aria-label={t('Owner of the chat')} value={chat.managerId ?? ''} disabled={!canPassChat(chat.managerId)} title={canPassChat(chat.managerId) ? undefined : t('Only the manager of this chat or the owner can hand it over')}
+            <select className="btn sm" style={{ paddingRight: 28 }} aria-label={t('Owner of the chat')} value={chat.managerId ?? ''} disabled={!may} title={may ? undefined : t('Only the manager of this chat or the owner can hand it over')}
               onChange={e => { const to = MANAGERS.find(x => x.id === e.target.value); patchChat(chat.id, { managerId: to?.id }); toast(!to ? t('Chat has no owner now') : to.id === ME.id ? t('Chat passed to you') : t('Chat passed to {0}', to.name) + (atWork(to.id) ? '' : '. ' + t('Not at work now'))) }}>
               <option value="">{t('Unassigned')}</option>{MANAGERS.map(x => <option key={x.id} value={x.id}>{x.name}{x.id === ME.id ? t(' (me)') : atWork(x.id) ? '' : ', ' + t('not at work')}</option>)}
             </select>
-            <select className="btn sm" style={{ paddingRight: 28 }} aria-label={t('Reminder to write again')} value=""
+            <select className="btn sm" style={{ paddingRight: 28 }} disabled={!may} aria-label={t('Reminder to write again')} value=""
               onChange={e => { const v = e.target.value; if (!v) return; patchChat(chat.id, { followUpAt: v === 'off' ? undefined : Number(v) }); toast(v === 'off' ? t('Reminder removed') : t('Reminder set')) }}>
               <option value="">{chat.followUpAt ? t('Write again: {0}, {1}', dayLabel(chat.followUpAt), clock(chat.followUpAt)) : t('Write again later')}</option>
               {FOLLOW_UPS.map(([l, at]) => <option key={at} value={at}>{t(l)}</option>)}
@@ -100,17 +101,17 @@ export default function Chats() {
           <div className="composer">
             {chat.managerId !== ME.id && <div className={'hint' + (holder ? ' t-amber' : '')} data-testid="owner-hint">
               <UserRound size={16} />
-              <span className="grow">{holder ? t(canPassChat(holder.id) ? '{0} is handling this chat. You can hand it over in the field at the top.' : '{0} is handling this chat. Only they or the owner can hand it over.', holder.name) : t('Nobody owns this chat yet. It becomes yours when you reply.')}</span>
+              <span className="grow">{holder ? t(may ? '{0} is handling this chat. You can hand it over in the field at the top.' : '{0} is handling this chat. You can read it and leave notes for the team.', holder.name) : t('Nobody owns this chat yet. It becomes yours when you reply.')}</span>
               {!holder && <button className="btn sm" onClick={() => { patchChat(chat.id, { managerId: ME.id }); toast(t('The chat is yours')) }}>{t('Take')}</button>}
             </div>}
-            {draft && !showTpl && <div className="hint" data-testid="order-draft">
+            {draft && may && !showTpl && <div className="hint" data-testid="order-draft">
               <Sparkles size={16} />
               <span className="grow"><b style={{ fontWeight: 600 }}>{t('Looks like an order:')}</b> {draft.items.map(it => `${t(product(it.productId).name)} × ${it.qty}`).join(', ')}{draft.address || draft.place ? t(', to {0}', draft.address || draft.place) : ''}
                 <span className="muted">, {money(draft.items.reduce((s, i) => s + i.qty * i.price, 0), 2)}{draft.items.some(i => i.price < product(i.productId).price) ? ' ' + t('at the promo price') : ''}. {t('With {0} it arrives by {1}', draft.carrier, dayLabel(etaOf(draft.carrier)))}{beforeNewYear(draft.carrier) ? t(', before New Year') : ''}.</span></span>
               <button className="btn primary sm" onClick={() => newOrder(cu.id, { items: draft.items, chatId: chat.id, address: draft.address ?? draft.place, carrier: draft.carrier })}>{t('Create order')}</button>
               <button className="btn ghost icon sm" onClick={() => setDismissed(d => [...d, chat.id])} aria-label={t('Dismiss order draft')}><X size={14} /></button>
             </div>}
-            {sugg && !showTpl && !(draft && sugg.why.startsWith('No order')) && <div className="sugg" data-testid="suggested-reply">
+            {sugg && may && !showTpl && !(draft && sugg.why.startsWith('No order')) && <div className="sugg" data-testid="suggested-reply">
               <div className="row between small muted"><span className="row gap6"><Languages size={14} />{foreign ? t('Suggested reply in {0}', LANGS[chat.lang]) : t('Suggested reply')}</span><span className="ellipsis only-d">{t(sugg.why)}</span></div>
               <div>{foreign && showEnglish ? sugg.english : sugg.text}</div>
               <div className="row gap6 wrap">
@@ -119,18 +120,18 @@ export default function Chats() {
                 {foreign && <button className="btn sm ghost" onClick={() => setShowEnglish(v => !v)} aria-pressed={showEnglish}>{showEnglish ? t('Show {0}', LANGS[chat.lang]) : t('Show in English')}</button>}
               </div>
             </div>}
-            {showTpl && <TemplatePanel items={templates} groups={TEMPLATE_GROUPS} asIs fill={x => chat.lang === 'uk' ? forBuyer(() => fillTemplate(t(x), chat, orders), 'uk') : fillTemplate(x, chat, orders)} onPick={x => { setText(x); setMode('reply'); setShowTpl(false) }}
+            {showTpl && may && <TemplatePanel items={templates} groups={TEMPLATE_GROUPS} asIs fill={x => chat.lang === 'uk' ? forBuyer(() => fillTemplate(t(x), chat, orders), 'uk') : fillTemplate(x, chat, orders)} onPick={x => { setText(x); setMode('reply'); setShowTpl(false) }}
               onDelete={id => setTemplates(ts => ts.filter(x => x.id !== id))} canSave={!!text.trim() && !templates.some(x => x.text === text.trim())}
               onSave={() => { setTemplates(ts => [...ts, { id: 't' + Date.now(), text: text.trim() }]); toast(t('Saved as a template')) }} />}
             <div className="row gap6">
-              <Seg value={mode} onChange={setMode} options={[{ value: 'reply', label: t('Reply') }, { value: 'note', label: <><StickyNote size={13} />{t('Note')}</> }]} />
-              <button type="button" className="btn sm" aria-expanded={showTpl} onClick={() => setShowTpl(v => !v)}><Zap size={13} />{t('Templates')}</button>
-              {mode === 'note' && <span className="small warn ellipsis">{t('Only your team sees notes')}</span>}
+              {may && <Seg value={mode} onChange={setMode} options={[{ value: 'reply', label: t('Reply') }, { value: 'note', label: <><StickyNote size={13} />{t('Note')}</> }]} />}
+              {may && <button type="button" className="btn sm" aria-expanded={showTpl} onClick={() => setShowTpl(v => !v)}><Zap size={13} />{t('Templates')}</button>}
+              {noting && <span className="small warn ellipsis">{t('Only your team sees notes')}</span>}
             </div>
-            <form className="row" onSubmit={e => { e.preventDefault(); mode === 'note' ? addNote() : send() }}>
-              <button type="button" className="btn ghost icon" aria-label={t('Attach a file')}><Paperclip size={17} /></button>
-              <label className="field grow"><input value={text} onChange={e => setText(e.target.value)} placeholder={mode === 'note' ? t('Note for your team') : t('Reply on {0}', t(CHANNELS[chat.channel].name))} aria-label={mode === 'note' ? t('Note') : t('Message')} /></label>
-              <button className={'btn icon' + (mode === 'note' ? '' : ' primary')} aria-label={mode === 'note' ? t('Save note') : t('Send message')}>{mode === 'note' ? <StickyNote size={16} /> : <Send size={16} />}</button>
+            <form className="row" onSubmit={e => { e.preventDefault(); noting ? addNote() : send() }}>
+              {may && <button type="button" className="btn ghost icon" aria-label={t('Attach a file')}><Paperclip size={17} /></button>}
+              <label className="field grow"><input value={text} onChange={e => setText(e.target.value)} placeholder={noting ? t('Note for your team') : t('Reply on {0}', t(CHANNELS[chat.channel].name))} aria-label={noting ? t('Note') : t('Message')} /></label>
+              <button className={'btn icon' + (noting ? '' : ' primary')} aria-label={noting ? t('Save note') : t('Send message')}>{noting ? <StickyNote size={16} /> : <Send size={16} />}</button>
             </form>
           </div>
         </> : <div className="empty" style={{ margin: 'auto' }}>{t('Select a chat to read it.')}</div>}
@@ -141,11 +142,11 @@ export default function Chats() {
           <div className="row between only-narrow" style={{ padding: '10px 12px 0 16px' }}><b>{t('About the buyer')}</b><button className="btn ghost icon sm" onClick={() => setInfo(false)} aria-label={t('Close')}><X size={16} /></button></div>
           <div className="sec col" style={{ alignItems: 'center', gap: 8, textAlign: 'center' }}><Avatar name={cu.name} hue={cu.hue} size="lg" /><div><div style={{ fontWeight: 600 }}>{cu.name}</div><div className="small muted">{place(cu)}</div></div>
             <div className="row wrap gap6" style={{ justifyContent: 'center' }}>{(custEdits[cu.id]?.tags ?? cu.tags).map(x => <Tag key={x} t={x} presets={TAG_PRESETS} />)}</div>{custEdits[cu.id]?.note && <p className="small muted">{custEdits[cu.id]!.note}</p>}</div>
-          <div className="sec kv" style={{ gridTemplateColumns: '80px 1fr', alignItems: 'center' }}><span>{t('Source')}</span><select className="btn sm" style={{ minWidth: 0 }} value={sourceOf(chat!)} onChange={e => patchChat(chat!.id, { source: e.target.value })} aria-label={t('Where the buyer came from')} title={t('Where the buyer came from')}><option value="">{t('Not set')}</option>{Object.entries(LEAD_SOURCES).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select><span>{t('Phone')}</span><span className="num">{cu.phone}</span><span>{t('Email')}</span><span className="ellipsis">{cu.email}</span><span>{t('Orders')}</span><span className="num">{theirOrders.length ? cu.orders : 0}</span><span>{t('Spent')}</span><span className="num">{money(cu.spent)}</span></div>
+          <div className="sec kv" style={{ gridTemplateColumns: '80px 1fr', alignItems: 'center' }}><span>{t('Source')}</span><select className="btn sm" style={{ minWidth: 0 }} disabled={!may} value={sourceOf(chat!)} onChange={e => patchChat(chat!.id, { source: e.target.value })} aria-label={t('Where the buyer came from')} title={t('Where the buyer came from')}><option value="">{t('Not set')}</option>{Object.entries(LEAD_SOURCES).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</select><span>{t('Phone')}</span><span className="num">{cu.phone}</span><span>{t('Email')}</span><span className="ellipsis">{cu.email}</span><span>{t('Orders')}</span><span className="num">{theirOrders.length ? cu.orders : 0}</span><span>{t('Spent')}</span><span className="num">{money(cu.spent)}</span></div>
           <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('Recent orders')}</h3>
             {theirOrders.length ? <div className="col" style={{ gap: 8 }}>{theirOrders.map(o => <button key={o.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => openOrder(o.id)}><ShoppingBag size={15} className="faint" /><span className="grow"><b className="num" style={{ fontWeight: 550 }}>#{o.num}</b><span className="small muted" style={{ display: 'block' }}>{money(o.total, 2)}</span></span><StatusBadge s={o.status} /></button>)}</div>
               : <p className="small muted">{t('No orders yet. Create one right from this chat.')}</p>}
-            {theirOrders.filter(o => canSendPayLink(o) && !o.payLink).slice(0, 1).map(o => <button key={o.id} className="btn sm" style={{ marginTop: 10, width: '100%' }} onClick={() => sendPayLink(o.id)}><Send size={14} />{t('Send pay link for #{0}', o.num)}</button>)}</div>
+            {may && theirOrders.filter(o => canSendPayLink(o) && !o.payLink).slice(0, 1).map(o => <button key={o.id} className="btn sm" style={{ marginTop: 10, width: '100%' }} onClick={() => sendPayLink(o.id)}><Send size={14} />{t('Send pay link for #{0}', o.num)}</button>)}</div>
           <div className="sec" data-testid="c-deals"><h3 style={{ marginBottom: 10 }}>{t('In the pipeline')}</h3>
             {theirDeals.length ? <div className="col" style={{ gap: 8 }}>{theirDeals.map(d => <button key={d.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => go('pipeline')}><span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ fontWeight: 550, display: 'block' }}>{t(d.title)}</b><span className="small muted num">{d.value ? money(d.value) : t('No amount yet')}, {agoText(d.createdAt)}</span></span><Badge tone={stageTone(d.stage)} dot={false}>{t(stageName(d.stage))}</Badge></button>)}</div>
               : <p className="small muted">{t('This buyer has no deals.')}</p>}</div>

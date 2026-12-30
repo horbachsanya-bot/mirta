@@ -207,7 +207,8 @@ export default function App() {
       if (patch.pay === 'paid') setChats(cs => cs.map(c => c.saleOrderId === id ? { ...c, stage: 'won' } : c))   // the sale from that chat is closed
     },
     // the id is either a deal or a chat shown as a card
-    moveDeal: (id, stage) => { if (isLive(id)) { setLive(id, c => ({ ...c, stage, lostReason: undefined })); patchLiveChat(id, { stage }); return }
+    moveDeal: (id, stage) => { if (!canPassChat(chats.find(c => c.id === id)?.managerId)) { setToast(t('This chat has its own manager')); return }
+      if (isLive(id)) { setLive(id, c => ({ ...c, stage, lostReason: undefined })); patchLiveChat(id, { stage }); return }
       setDeals(ds => ds.map(d => d.id === id ? { ...d, stage, lostReason: undefined } : d)); setChats(cs => cs.map(c => c.id === id ? { ...c, stage, lostReason: undefined } : c)) },
     // a reply makes an unowned chat mine, starts the conversation stage and settles the reminder to write again
     sendMessage: (chatId, text, tr) => isLive(chatId) ? void (() => {
@@ -226,7 +227,7 @@ export default function App() {
     addTask: title => setTasks(l => [{ id: 'tn' + l.length, title, kind: 'todo', due: NOW + 20 * 60e3, managerId: ME.id }, ...l]),
     patchDeal: (id, patch) => setDeals(ds => ds.map(d => d.id === id ? { ...d, ...patch } : d)),
     addDeal: d => setDeals(ds => [{ ...d, id: 'h' + ds.length, createdAt: NOW }, ...ds]),
-    patchChat: (id, patch) => { if ('managerId' in patch && !canPassChat(chats.find(c => c.id === id)?.managerId)) { setToast(t('Only the manager of this chat or the owner can hand it over')); return }
+    patchChat: (id, patch) => { if (Object.keys(patch).some(k => k !== 'notes') && !canPassChat(chats.find(c => c.id === id)?.managerId)) { setToast(t('This chat has its own manager')); return }
       if (isLive(id)) { setLive(id, c => ({ ...c, ...patch })); if ('stage' in patch || 'managerId' in patch) patchLiveChat(id, { ...('stage' in patch ? { stage: patch.stage } : {}), ...('managerId' in patch ? { manager_id: patch.managerId ?? null } : {}) }); return }
       setChats(cs => cs.map(c => c.id === id ? { ...c, ...patch } : c)) },
     openChat: id => { go('chats'); setFocusChat(id) },
