@@ -98,6 +98,8 @@ export default function App() {
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem('mirta-theme-2', theme) } catch { /* ignore */ } }, [theme])
   useEffect(() => { const f = () => setRoute(initialRoute()); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f) }, [])
+  // the menu is longer than a low window: a section opened by a link must still be seen in it
+  useEffect(() => { document.querySelector('.nav .on')?.scrollIntoView({ block: 'nearest' }) }, [route, collapsed])
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 2400); return () => clearTimeout(t) }, [toast])
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => !p) } }

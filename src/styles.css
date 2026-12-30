@@ -505,7 +505,7 @@ button.kpi-card:hover { border-color: color-mix(in srgb, var(--text) 28%, transp
 
 /* Sections from the reference menu (src/screens/Work.tsx): week calendar, message chains, forecast, activity feed */
 /* nineteen rows do not fit a low window: the menu scrolls, its lower edge fades to show there is more, the foot stays */
-.nav { scrollbar-width: none; padding-bottom: 22px; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
+.nav, .collapsed .nav { scrollbar-width: none; padding-bottom: 22px; scroll-padding-bottom: 22px; -webkit-mask-image: linear-gradient(#000 calc(100% - 22px), transparent); mask-image: linear-gradient(#000 calc(100% - 22px), transparent); }
 .cal-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; padding: 4px 20px 20px; min-height: 100%; }
 .cal-day { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--surface); min-height: 220px; }
 .cal-day.today { border-color: var(--cta); box-shadow: inset 0 0 0 1px var(--cta); }
