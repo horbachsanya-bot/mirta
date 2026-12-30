@@ -1,3 +1,4 @@
+import { can } from '../team'
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Truck, Undo2, X } from 'lucide-react'
@@ -102,17 +103,17 @@ export function Transfers() {
   return <Page><div className="toolbar form"><WhSelect v={from} set={v => { setFrom(v); clear() }} label="Where from" sources /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
     <select className="btn long" style={{ maxWidth: 260 }} value={pid} onChange={e => pick(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
     <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
-    {buy && p && <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><span className="small muted">{t('{0} each', cur())}</span></label>}
+    {buy && p && can('money') && <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><span className="small muted">{t('{0} each', cur())}</span></label>}
     <button className="btn" onClick={add} disabled={!filled}><Plus size={15} />{t('One more product')}</button>
     {buy && !arrived && <button className="btn" onClick={order} disabled={!ready}><Truck size={15} />{t('Mark as ordered')}</button>}
     <button className="btn primary" onClick={move} disabled={!ready}>{receive ? <PackagePlus size={15} /> : <ArrowLeftRight size={15} />}{t(receive ? 'Receive the goods' : 'Move the goods')}</button>
     {draft.length > 0 && <div style={{ flexBasis: '100%', display: 'grid', gap: 6 }} data-testid="draft">{draft.map(l => { const x = prod(l.productId)!; return <div key={l.productId} className="row gap6 small"><button className="btn ghost icon sm" onClick={() => setDraft(d => d.filter(y => y !== l))} aria-label={t('Remove {0}', t(x.name))}><Trash2 size={14} /></button><button className="btn ghost icon sm" onClick={() => edit(l)} aria-label={t('Change {0}', t(x.name))}><Pencil size={14} /></button>
-      <span>{t(x.name)} <span className="num">× {l.qty}</span></span>{buy && <span className="muted num">{l.cost ? t('{0} each', money(l.cost, 2)) + ' = ' + money(l.cost * l.qty, 2) : t('no price')}</span>}</div> })}</div>}
-    {buy && (p ? n > 0 : draft.length > 0) && <span className="small muted num">{!(cost >= 0) ? t('Enter the price as a number') : (total > 0 ? t('Goes to expenses: {0}', money(total, 2)) : t('No price, so no expense is written')) + (p && nextCost !== p.cost ? '. ' + t('Average cost: {0} → {1}', money(p.cost, 2), money(nextCost, 2)) : '')}</span>}
+      <span>{t(x.name)} <span className="num">× {l.qty}</span></span>{buy && can('money') && <span className="muted num">{l.cost ? t('{0} each', money(l.cost, 2)) + ' = ' + money(l.cost * l.qty, 2) : t('no price')}</span>}</div> })}</div>}
+    {buy && can('money') && (p ? n > 0 : draft.length > 0) && <span className="small muted num">{!(cost >= 0) ? t('Enter the price as a number') : (total > 0 ? t('Goes to expenses: {0}', money(total, 2)) : t('No price, so no expense is written')) + (p && nextCost !== p.cost ? '. ' + t('Average cost: {0} → {1}', money(p.cost, 2), money(nextCost, 2)) : '')}</span>}
     <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>
     {incoming.length > 0 && <div style={{ display: 'grid', gap: 8, padding: '0 20px 14px', flex: 'none' }} data-testid="incoming"><b style={{ fontWeight: 550 }}>{t('On the way')}</b>
       {incoming.map(x => { const sum = x.lines.reduce((s, l) => s + l.qty * (l.cost ?? 0), 0); return <div key={x.id} className="card row wrap" style={{ padding: '10px 12px', gap: '8px 12px' }}><Truck size={16} className="faint" />
-        <span className="grow" style={{ minWidth: 200, flexBasis: 200 }}>{goods(x.lines)}<span className="small muted num" style={{ display: 'block' }}>{t('Ordered {0}, to: {1}', dayLabel(x.at), t(wh(x.to).name))}{sum > 0 && ', ' + money(sum, 2)}</span></span>
+        <span className="grow" style={{ minWidth: 200, flexBasis: 200 }}>{goods(x.lines)}<span className="small muted num" style={{ display: 'block' }}>{t('Ordered {0}, to: {1}', dayLabel(x.at), t(wh(x.to).name))}{sum > 0 && can('money') && ', ' + money(sum, 2)}</span></span>
         <label className="row gap6 small muted">{isOverdue(x) ? <Badge tone="red">{t('Late')}</Badge> : t('Expected')}<span className="field" style={{ width: 150 }}><input type="date" value={x.due ? iso(x.due) : ''} onChange={e => setDue(x.id, e.target.value ? dayStart(e.target.value) + DAY - 1 : undefined)} aria-label={t('Expected on')} /></span></label>
         {x.id === arrived ? <><span className="small muted">{t('Check the quantity and the price in the form above')}</span><button className="btn sm" onClick={clear}>{t('Not yet')}</button></>
           : <span className="row gap6"><button className="btn sm" onClick={() => { dropIncoming(x.id); toast(t('The order to the supplier is cancelled')) }}>{t('Cancel')}</button><button className="btn sm primary" onClick={() => arrive(x)}><PackagePlus size={14} />{t('It has come')}</button></span>}</div> })}</div>}
@@ -120,7 +121,7 @@ export function Transfers() {
       { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>{t('No. {0}', x.num)}</span>, s: x => x.num },
       { h: 'Date', c: x => when(x.at), s: x => x.at },
       { h: 'Route', c: x => <span className="row gap6">{fromName(x.from)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}{x.undone && <Badge tone="gray">{t('Cancelled')}</Badge>}
-        {x === last && <button className="btn sm" onClick={() => setUndoing(true)}><Undo2 size={13} />{t('Cancel the purchase')}</button>}</span>, s: x => fromName(x.from) },
+        {x === last && can('money') && <button className="btn sm" onClick={() => setUndoing(true)}><Undo2 size={13} />{t('Cancel the purchase')}</button>}</span>, s: x => fromName(x.from) },
       { h: 'Goods', c: x => <span className="muted">{goods(x.lines)}</span> },
       { h: 'Moved by', c: x => <span className="muted">{x.by}</span>, s: x => x.by },
       { h: 'Units', right: true, lab: true, c: x => <b style={{ fontWeight: 550 }}>{x.lines.reduce((s, l) => s + l.qty, 0)}</b>, s: x => x.lines.reduce((s, l) => s + l.qty, 0) },
@@ -157,7 +158,7 @@ export function Stocktake() {
   if (draft) return <Page><div className="toolbar"><b style={{ fontWeight: 550 }}>{t('Counting: {0}', t(wh(w).name))}</b><Find q={q} set={setQ} hint="Product name or SKU" short="Search products" /><span className="grow" />
     <span className="small muted num">{bad ? t('Enter whole numbers, zero or more') : t('Lines that differ: {0}', differ)}</span>
     <button className="btn" onClick={() => { setDraft(null); setQ('') }}>{t('Cancel')}</button><button className="btn primary" onClick={save} disabled={bad}>{t('Save the count')}</button>
-    {loss > 0.005 && !bad && <b className="small" style={{ flexBasis: '100%', fontWeight: 550, color: 'var(--tone-red)' }} data-testid="shortage">{t('Shortage at cost: {0}. It goes to Money as a loss.', money(loss, 2))}</b>}</div>
+    {loss > 0.005 && !bad && can('money') && <b className="small" style={{ flexBasis: '100%', fontWeight: 550, color: 'var(--tone-red)' }} data-testid="shortage">{t('Shortage at cost: {0}. It goes to Money as a loss.', money(loss, 2))}</b>}</div>
     <Body><Rows<Product> rows={lines.filter(p => has(t(p.name) + p.name + p.sku, q))} id={p => p.id} none="No product matches" cols={[
       { h: 'Product', c: p => <Name p={p} />, s: p => t(p.name) },
       { h: 'By the records', right: true, lab: true, c: was, s: was },
@@ -234,14 +235,14 @@ function PromoList({ view, set }: { view: PromoView; set: (v: PromoView) => void
     <label className="field" style={{ width: 170 }}><span className="small">{t('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label={t('First day')} /></label>
     <label className="field" style={{ width: 170 }}><span className="small">{t('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label={t('Last day')} /></label>
     <button className="btn primary" onClick={start} disabled={!pid || !pct || !from || !to}><Percent size={15} />{t('Save the promotion')}</button>
-    {p && after !== null && <span className="small num" data-testid="promo-hint" style={{ color: after <= p.cost ? 'var(--tone-red)' : 'var(--text-2)' }}>{after <= p.cost ? t('Below cost: {0} a piece, you lose {1}', money(after, 2), money(p.cost - after, 2)) : t('{0} a piece, {1} is left', money(after, 2), money(after - p.cost, 2))}</span>}
-    {cat && Number(pct) > 0 && <span className="small num" data-testid="promo-hint" style={{ color: below ? 'var(--tone-red)' : 'var(--text-2)' }}>{below ? t('{0}, {1} of them below cost', count(inCat.length), below) : t('{0} get the discount', count(inCat.length))}</span>}</div>
+    {p && after !== null && can('money') && <span className="small num" data-testid="promo-hint" style={{ color: after <= p.cost ? 'var(--tone-red)' : 'var(--text-2)' }}>{after <= p.cost ? t('Below cost: {0} a piece, you lose {1}', money(after, 2), money(p.cost - after, 2)) : t('{0} a piece, {1} is left', money(after, 2), money(after - p.cost, 2))}</span>}
+    {cat && Number(pct) > 0 && <span className="small num" data-testid="promo-hint" style={{ color: below && can('money') ? 'var(--tone-red)' : 'var(--text-2)' }}>{below && can('money') ? t('{0}, {1} of them below cost', count(inCat.length), below) : t('{0} get the discount', count(inCat.length))}</span>}</div>
     <span className="grow" /><Demo>Demo: the promo price goes into new orders made by hand. Shops and marketplaces are not updated.</Demo></div>
     <Body><Rows<Promo> rows={promos} id={x => x.id} none="No promotions yet" cols={[
       { h: 'Product', c: x => x.category ? <span><span style={{ fontWeight: 550, display: 'block' }}>{t(x.category)}</span><span className="small muted">{t('Whole category')}, {count(promoProducts(x).length)}</span></span> : <Name p={prod(x.productId)!} />, s: x => t(x.category || prod(x.productId)!.name) },
       { h: 'Discount', right: true, c: x => <b className="num" style={{ fontWeight: 550 }}>−{x.pct}%</b>, s: x => x.pct },
       { h: 'Price', right: true, c: x => x.category ? <span className="num">{t('from {0}', money(priceOf(x), 2))}</span> : <span className="num"><s className="faint small">{money(prod(x.productId)!.price, 2)}</s> {money(priceOf(x), 2)}</span>, s: priceOf },
-      { h: 'What is left', right: true, c: x => <span className="num" style={{ color: left(x) <= 0 ? 'var(--tone-red)' : undefined }}>{x.category ? t('from {0}', money(left(x), 2)) : money(left(x), 2)}</span>, s: left },
+      ...(can('money') ? [{ h: 'What is left', right: true, c: (x: Promo) => <span className="num" style={{ color: left(x) <= 0 ? 'var(--tone-red)' : undefined }}>{x.category ? t('from {0}', money(left(x), 2)) : money(left(x), 2)}</span>, s: left }] : []),
       { h: 'Days', c: x => <span className="muted num">{dayLabel(x.from)} – {dayLabel(x.to)}</span>, s: x => x.from },
       { h: 'State', c: x => <Badge tone={PROMO_STATE[promoState(x)][1]}>{t(PROMO_STATE[promoState(x)][0])}</Badge>, s: x => promoState(x) },
       { h: '', right: true, c: x => promoState(x) === 'over' ? null : <button className="btn sm" onClick={() => { endPromo(x.id); toast(t(promoState(x) === 'on' ? 'The promotion is ended' : 'The promotion is cancelled')) }}>{t(promoState(x) === 'on' ? 'End now' : 'Cancel')}</button> },

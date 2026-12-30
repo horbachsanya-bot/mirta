@@ -8,6 +8,7 @@ import Shipment from './Shipment'
 import ImportData from './ImportData'
 import { fire } from '../automations'
 import { t, tn, forBuyer } from '../i18n'
+import { can } from '../team'
 
 const pcs = (o: Order) => { const n = o.items.reduce((s, i) => s + i.qty, 0); return n + ' ' + tn(n, 'pc', 'pcs') }
 type SortKey = 'createdAt' | 'total' | 'profit'
@@ -52,9 +53,9 @@ export default function Orders() {
         <select className="btn" value={wh} onChange={e => setWh(e.target.value)} aria-label={t('Warehouse')}><option value="">{t('All warehouses')}</option>{WAREHOUSES.filter(w => !w.removed || orders.some(o => o.warehouse === w.id)).map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
         <select className="btn" value={days} onChange={e => setDays(e.target.value)} aria-label={t('Period')}><option value="">{t('All time')}</option><option value="1">{t('Last 24 hours')}</option><option value="7">{t('7 days')}</option><option value="30">{t('30 days')}</option></select></Filters>
         {filtered && <button className="btn ghost" onClick={() => { setQ(''); setChan(''); setPay(''); setMgr(''); setWh(''); setDays('') }}><X size={15} />{t('Clear filters')}</button>}
-        <span className="grow only-d" /><span className={'small muted num' + (filtered ? '' : ' only-d')}>{t('{0} {1}, {2}, {3} left', rows.length, tn(rows.length, 'order', 'orders'), money(rows.reduce((s, o) => s + o.total, 0)), money(rows.reduce((s, o) => s + orderProfit(o).profit, 0)))}</span>
-        <button className="btn only-d" onClick={() => setImporting(true)}><Upload size={15} />{t('Import')}</button>
-        <button className="btn only-d" onClick={() => toast(t('Export started. The file will arrive by email.'))}><Download size={15} />{t('Export')}</button>
+        <span className="grow only-d" /><span className={'small muted num' + (filtered ? '' : ' only-d')}>{can('money') ? t('{0} {1}, {2}, {3} left', rows.length, tn(rows.length, 'order', 'orders'), money(rows.reduce((s, o) => s + o.total, 0)), money(rows.reduce((s, o) => s + orderProfit(o).profit, 0))) : rows.length + ' ' + tn(rows.length, 'order', 'orders')}</span>
+        {can('export') && <><button className="btn only-d" onClick={() => setImporting(true)}><Upload size={15} />{t('Import')}</button>
+        <button className="btn only-d" onClick={() => toast(t('Export started. The file will arrive by email.'))}><Download size={15} />{t('Export')}</button></>}
       </div>
       {sel.length > 0 && <div className="bulk"><b>{t('{0} selected', sel.length)}</b><span className="grow" />
         <select className="btn sm" value="" onChange={e => { setStatus(sel, e.target.value as OrderStatus); setSel([]) }} aria-label={t('Change status')}><option value="" disabled>{t('Change status')}</option>{STATUS_IDS.map(s => <option key={s} value={s}>{t(STATUSES[s].label)}</option>)}</select>
@@ -66,7 +67,7 @@ export default function Orders() {
           <table className="table orders-t">
             <thead><tr>
               <th style={{ width: 36 }}><button className={'check' + (allSel ? ' on' : '')} onClick={() => setSel(allSel ? [] : shown.map(o => o.id))} aria-label={t('Select all')}><Check size={11} strokeWidth={3} /></button></th>
-              {th('createdAt', t('Order'))}<th>{t('Customer')}</th><th>{t('Items')}</th><th>{t('Delivery')}</th>{th('total', t('Total'), true)}{th('profit', t('What is left'), true)}<th>{t('Status')}</th><th>{t('Manager')}</th>
+              {th('createdAt', t('Order'))}<th>{t('Customer')}</th><th>{t('Items')}</th><th>{t('Delivery')}</th>{th('total', t('Total'), true)}{can('money') && th('profit', t('What is left'), true)}<th>{t('Status')}</th><th>{t('Manager')}</th>
             </tr></thead>
             <tbody>{shown.map(o => { const c = customer(o.customerId), m = member(o.managerId), first = product(o.items[0].productId); return (
               <tr key={o.id} className={sel.includes(o.id) ? 'sel' : ''} onClick={() => openOrder(o.id)}>
@@ -76,7 +77,7 @@ export default function Orders() {
                 <td title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}><span className="row" style={{ gap: 9 }}><Thumb name={first.name} hue={first.hue} /><span className="o-cell" style={{ maxWidth: 210 }}><span className="ellipsis">{t(first.name)}</span><span className="small muted">{o.items.length > 1 ? t('and {0} more', o.items.length - 1) + ', ' : ''}{pcs(o)}</span></span></span></td>
                 <td><span className="row" style={{ gap: 9 }}><Mark name={o.carrier} /><span className="o-cell" style={{ maxWidth: 150 }}><span className="ellipsis">{t(o.carrier)}</span><span className="small muted num ellipsis">{o.tracking || t('No tracking number yet')}</span></span></span></td>
                 <td className="num right"><b style={{ fontWeight: 550, display: 'block', marginBottom: 3 }}>{money(o.total, 2)}</b><PayBadge p={o.pay} /></td>
-                <td className="num right"><ProfitText o={o} /></td>
+                {can('money') && <td className="num right"><ProfitText o={o} /></td>}
                 <td><StatusSelect value={o.status} onChange={s => setStatus([o.id], s)} /></td>
                 <td title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></td>
               </tr>) })}</tbody>
@@ -124,14 +125,14 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
       <div className="body">
         <div className="sec row"><Avatar name={c.name} hue={c.hue} size="lg" />
           <div className="grow"><div style={{ fontWeight: 600 }}>{c.name}</div><div className="small muted ellipsis">{c.phone}, {c.email}</div><div className="small muted">{t('{0} {1}, {2} in total', mine.length, tn(mine.length, 'order', 'orders'), money(mine.filter(x => x.status !== 'cancelled' && x.status !== 'returned').reduce((s, x) => s + x.total, 0)))}</div></div>
-          <button className="btn" onClick={() => { onClose(); chat ? openChat(chat.id) : go('chats') }}><MessageCircle size={15} />{chat ? t('Open chat') : t('Write')}</button></div>
+          {can('sales') && <button className="btn" onClick={() => { onClose(); chat ? openChat(chat.id) : go('chats') }}><MessageCircle size={15} />{chat ? t('Open chat') : t('Write')}</button>}</div>
         {toReceive(o) && <div className="sec" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 8 }} data-testid="take-back"><b>{t('Take the goods back into stock')}</b>
           {o.items.map((it, i) => { const p = product(it.productId); return <label key={i} className="row gap6"><span className="grow ellipsis">{t(p.name)}</span>
             <span className="field" style={{ width: 70 }}><input type="number" inputMode="numeric" min={0} max={it.qty} value={good[i]} onChange={e => setGood(g => g.map((x, j) => j === i ? e.target.value : x))} aria-label={t('Good units of {0}', t(p.name))} /></span>
             <span className="small muted num" style={{ minWidth: 40 }}>{t('of {0}', it.qty)}</span></label> })}
           <div className="row gap6 wrap"><select className="btn sm" value={back} onChange={e => setBack(e.target.value)} aria-label={t('To warehouse')}>{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
             <button className="btn sm primary" disabled={!goodLines} onClick={takeBack}><PackagePlus size={14} />{t(goodLines && !goodLines.length ? 'Close without goods' : 'Take the goods back')}</button></div>
-          {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}{loss > 0.005 && <b style={{ fontWeight: 550, display: 'block', color: 'var(--tone-red)' }}>{t('Loss on damaged goods: {0}. It goes to Money.', money(loss, 2))}</b>}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
+          {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}{loss > 0.005 && can('money') && <b style={{ fontWeight: 550, display: 'block', color: 'var(--tone-red)' }}>{t('Loss on damaged goods: {0}. It goes to Money.', money(loss, 2))}</b>}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
         {(() => { const r = buyerRisk(c.id, orders); return r.level !== 'ok' && o.status !== 'delivered' && o.status !== 'returned' && o.status !== 'cancelled' && <div className="sec" style={{ paddingTop: 0 }} data-testid="buyer-risk"><div className={'hint t-' + RISK[r.level].tone}><ShieldAlert size={16} /><span><b style={{ fontWeight: 600 }}>{t(RISK[r.level].label)}.</b> {t('This buyer cancelled or returned {0} of {1} orders.', r.bad, r.all)} {o.pay === 'paid' ? t('This order is already paid.') : t(RISK[r.level].advice)}</span></div></div> })()}
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('Items')}</h3>
@@ -145,14 +146,14 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
             <div className="row between" style={{ fontWeight: 650, fontSize: 16 }}><span>{t('Total')}</span><span className="num">{money(o.total, 2)}</span></div>
           </div></div>
 
-        <WhatIsLeft o={o} />
+        {can('money') && <WhatIsLeft o={o} />}
 
         <div className="sec"><h3 style={{ marginBottom: 12 }}>{t('Delivery and payment')}</h3>
           <div className="kv">{o.delivery && <><span>{t('Recipient')}</span><span>{o.delivery.name}, {o.delivery.phone}</span></>}
             <span>{t('Address')}</span><span>{o.delivery?.address ?? place(c)}</span>
             <span>{t('Ships from')}</span>{notShipped(o) ? <span className="col gap4" style={{ alignItems: 'flex-start' }}><select className="btn sm" style={{ maxWidth: '100%' }} value={from} onChange={e => patchOrder(o.id, { warehouse: e.target.value }, `Ships from: ${whOf(e.target.value).name}`)} aria-label={t('Ships from')}>{WAREHOUSES.filter(w => !w.removed || w.id === from).map(w => <option key={w.id} value={w.id}>{t(w.name)}, {t(w.city)}</option>)}</select>
               {short.length > 0 && <span className="small" style={{ color: 'var(--tone-red)' }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}</span>}</span> : <span>{t(whOf(from).name)}, {t(whOf(from).city)}</span>}
-            {o.received && <><span>{t('Goods taken back')}</span><span>{o.received.units ? t('{0}, {1} of {2}', t(whOf(o.received.wh).name), o.received.units, units) : t('no good units')}{lost > 0.005 && <span className="small" style={{ color: 'var(--tone-red)', display: 'block' }}>{t('Loss: {0}', money(lost, 2))}</span>}</span></>}
+            {o.received && <><span>{t('Goods taken back')}</span><span>{o.received.units ? t('{0}, {1} of {2}', t(whOf(o.received.wh).name), o.received.units, units) : t('no good units')}{lost > 0.005 && can('money') && <span className="small" style={{ color: 'var(--tone-red)', display: 'block' }}>{t('Loss: {0}', money(lost, 2))}</span>}</span></>}
             <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{o.carrier}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
             <span>{t('Tracking')}</span><span className="num">{o.tracking || <span className="faint">{t('Added when the parcel ships')}</span>}</span>
             <span>{t('Payment')}</span><span className="row gap6"><PayBadge p={o.pay} />{!!o.refunded && o.pay === 'paid' && <span className="small muted">{t('{0} refunded', money(o.refunded, 2))}</span>}</span>

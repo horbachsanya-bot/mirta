@@ -60,6 +60,8 @@ export interface Store {
   addChat: (c: Chat) => void
   /** Hand out chats without an owner now, by the rules in Settings. */
   routeNow: () => void
+  /** Look at the app as another employee, with the rights of their role; the owner's id goes back. */
+  viewAs: (id: string) => void
   /** Team tasks (src/work.ts): tick one off or put it back, add one for today. */
   tasks: Task[]; toggleTask: (id: string) => void; addTask: (title: string) => void
   /** Catalog (src/stock.ts): units outside the main warehouse, the history of transfers and counts. `moveStock` gives the reason when it cannot be done. */

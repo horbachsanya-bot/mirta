@@ -299,6 +299,16 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const busy = [mk('x1', 'm2'), mk('x2', 'm2'), mk('x3', 'm2', 'instagram', 'won'), mk('y1', 'm3'), mk('n1'), mk('n2'), mk('n3')]
   ok(openChats('m2', busy) === 2 && routeChats(busy, cfg('load')).map(x => x.to).join() === 'm3,m2,m3', 'least busy: closed chats do not count, new ones even the load out')
   ok(routeChats([mk('t', undefined, 'telegram'), mk('i')], cfg('channel')).map(x => x.to).join() === 'm5,m2', 'by channel: the channel manager first, others in turn')
+  const at = (...ids: string[]) => (id: string) => ids.includes(id), hrs = (mode: 'round' | 'load' | 'channel') => ({ ...cfg(mode), hours: true })
+  ok(routeChats(free, hrs('round'), at('m3')).every(x => x.to === 'm3') && routeChats(busy, hrs('load'), at('m2')).every(x => x.to === 'm2'), 'people who are not at work are passed over')
+  ok(routeChats([mk('t', undefined, 'telegram')], hrs('channel'), at('m3'))[0].to === 'm3', 'the channel manager is off: the chat goes in turn')
+  const late = hrs('round'); ok(routeChats(free, late, at()).length === 0 && routeChats(free, late, at('m2')).length === 3, 'nobody is at work: chats wait and go out later')
+  const { presence, nextShift, can, canOpen, HOURS, AWAY, RIGHTS } = await import('../src/team.ts'), { TEAM } = await import('../src/data.ts')
+  ok(presence('m2') === 'on' && presence('m3') === 'off' && new Date(nextShift('m3')!).getDay() === 1, 'Friday 17:40: one manager is at work, another is back on Monday')
+  AWAY.add('m2'); ok(presence('m2') === 'away', 'a person can step away'); AWAY.clear()
+  const keep = HOURS.m2; HOURS.m2 = { ...keep, days: [] }; ok(presence('m2') === 'off' && nextShift('m2') === null, 'no working days'); HOURS.m2 = keep
+  ok(canOpen('settings', TEAM[0]) && !canOpen('finance', TEAM[1]) && canOpen('chats', TEAM[1]) && canOpen('orders', TEAM[3]) && !can('refund', TEAM[3]), 'a role opens only its own sections')
+  for (const k of Object.values(RIGHTS)) ok(k in W || k === 'Settings', 'no Ukrainian for: ' + k)
   for (const k of ['Chat distribution', 'Chat with {0} assigned to {1}', 'A chat without an owner', 'To the least busy']) ok(k in W, 'no Ukrainian for: ' + k)
 }
 

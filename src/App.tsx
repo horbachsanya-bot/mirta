@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, lossTxns, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, paidPatch, payUrl, refundPatch, lossTxns, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
@@ -18,6 +18,7 @@ import { ClinicToday, ClinicRequests, ClinicReminders, ClinicPatients } from './
 import ClinicSettings from './screens/ClinicSettings'
 import ClinicChats from './screens/ClinicChats'
 import { countImported } from './importer'
+import { AWAY, OWNER, can, canOpen } from './team'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
@@ -48,6 +49,7 @@ export default function App() {
   const look = useMemo(() => ({ theme, setTheme, locale, setLocale: (l: 'uk' | 'en') => { setLocale(l); setLoc(l) } }), [theme, locale])
   useEffect(() => { document.documentElement.lang = locale }, [locale])
   const [route, setRoute] = useState<Route>(initialRoute)
+  const [meId, setMeId] = useState(ME.id)   // ME itself lives in data.ts, this redraws the app
   const [tasks, setTasks] = useState(TASKS)
   const [extra, setExtra] = useState(() => splitStock(PRODUCTS)), [transfers, setTransfers] = useState(TRANSFERS), [incoming, setIncoming] = useState<Incoming[]>([]), [costLog, setCostLog] = useState<CostChange[]>([]), [stockCounts, setStockCounts] = useState(COUNTS), [promos, setPromos] = useState(PROMOS), [codes, setCodes] = useState(CODES)
   // the bell: what was read lives while the app is open, the switches are kept in the browser
@@ -84,7 +86,7 @@ export default function App() {
   const clinic = useClinicState(setToast)
   // the route alone decides the workspace, so links and reloads land in the right one
   const inClinic = route.startsWith('c-')
-  const NAV = inClinic ? CLINIC_NAV : SHOP_NAV
+  const NAV = inClinic ? CLINIC_NAV : SHOP_NAV.filter(n => canOpen(n.id)), makes = inClinic ? C_MAKE : MAKE.filter(m => canOpen(m[3]))
   const createLabel = t(inClinic ? 'New visit' : 'New order'), shopName = t('Hearth & Loom store')
   const isHome = route === 'home' || route === 'c-home', hour = new Date(inClinic ? C_NOW : NOW).getHours(), greeting = hour < 12 ? 'Good morning, {0}' : hour < 18 ? 'Good afternoon, {0}' : 'Good evening, {0}'
   const canCreate = inClinic || route === 'orders'   // the shop's "New order" lives on Orders only
@@ -217,6 +219,7 @@ export default function App() {
       setChats(cs => cs.map(c => c.id === id && c.unread ? { ...c, unread: 0 } : c)) },
     // stage and owner of a live chat are saved; reminders, notes and lost reasons stay in memory for now
     addChat: c => setChats(cs => [c, ...cs]), routeNow: () => setRouteTick(n => n + 1),
+    viewAs: id => { setMe(id); setMeId(ME.id); setMeOpen(false); setOpenId(null); setCreating(null); setSeen([]); if (!canOpen(initialRoute())) go('home') },
     tasks, toggleTask: id => setTasks(l => l.map(x => x.id === id ? { ...x, done: x.done ? undefined : NOW } : x)),
     addTask: title => setTasks(l => [{ id: 'tn' + l.length, title, kind: 'todo', due: NOW + 20 * 60e3, managerId: ME.id }, ...l]),
     patchDeal: (id, patch) => setDeals(ds => ds.map(d => d.id === id ? { ...d, ...patch } : d)),
@@ -268,13 +271,14 @@ export default function App() {
   const notes = (inClinic ? [
     ...clinic.requests.filter(r => r.status === 'new').map((r): Note => ({ id: 'req:' + r.id, kind: 'request', at: r.at, text: 'New request from {0}', args: [r.name], open: { route: 'c-requests' } })),
     ...groupChats(clinic.chats.filter(c => waitsSince(c) !== null).map((c): Note => ({ id: 'cchat:' + c.id + ':' + c.msgs.length, kind: 'chat', at: waitsSince(c)!, text: 'Message from {0}', args: [c.name], open: { route: 'c-chats' } })), 'Patients waiting for a reply: {0}', 'c-chats'),
-  ].sort((a, b) => b.at - a.at) : notifications(orders, chats, tasks, AUTO_LOG, NOW, incoming)).filter(n => !muted.includes(n.kind))
+  ].sort((a, b) => b.at - a.at) : notifications(orders, chats, tasks, AUTO_LOG, NOW, incoming)).filter(n => !muted.includes(n.kind) && (!!n.open.order || canOpen(n.open.chat ? 'chats' : n.open.route ?? '')))
   const unread = notes.filter(n => !seen.includes(n.id)).length
   const openNote = (n: Note) => { setSeen(s => [...s, n.id]); setBell(false); if (n.open.order) setOpenId(n.open.order); else if (n.open.chat) store.openChat(n.open.chat); else go(n.open.route as Route) }
   const mute = (k: NoteKind) => setMuted(m => { const next = m.includes(k) ? m.filter(x => x !== k) : [...m, k]; try { localStorage.setItem('mirta-notify-off', JSON.stringify(next)) } catch { /* storage may be blocked */ } return next })
   const visit = clinic.visits.find(v => v.id === clinic.openVisit)
   const open = openId ? orders.find(o => o.id === openId) : null
   const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, tasks: Tasks, calendar: Calendar, companies: Companies, sequences: Sequences, proposals: Proposals, contracts: Contracts, invoices: Invoices, payments: Payments, services: Services, forecast: Forecast, activity: Activity, stock: Stock, warehouses: Warehouses, stocktake: Stocktake, transfers: Transfers, promos: Promos, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
+  const settings: Route = inClinic ? 'c-settings' : 'settings'
 
   return (
     <LookCtx.Provider value={look}><StoreCtx.Provider value={store}><ClinicCtx.Provider value={clinic}>
@@ -303,14 +307,16 @@ export default function App() {
           {meOpen && <><div className="bell-back" onClick={() => setMeOpen(false)} /><div className="me-pop" role="dialog" aria-label={t('Profile menu')} data-testid="me-pop">
             <div className="row" style={{ gap: 10 }}><Avatar name={ME.name} hue={ME.hue} /><div style={{ minWidth: 0 }}><div className="ellipsis" style={{ fontWeight: 550 }}>{ME.name}</div><div className="small faint">{t(ME.role)}</div></div></div>
             <Look compact />
-            <button className="btn" onClick={() => { setMeOpen(false); go(inClinic ? 'c-settings' : 'settings') }}><Cog size={15} />{t('Settings')}</button></div></>}
+            <div className="row between"><div><div>{t('I am away')}</div><div className="small muted">{t('New chats go to other managers meanwhile')}</div></div><button className={'switch' + (AWAY.has(ME.id) ? ' on' : '')} role="switch" aria-checked={AWAY.has(ME.id)} aria-label={t('I am away')} onClick={() => { if (!AWAY.delete(ME.id)) AWAY.add(ME.id); store.routeNow() }} /></div>
+            {canOpen(settings) && <button className="btn" onClick={() => { setMeOpen(false); go(settings) }}><Cog size={15} />{t('Settings')}</button>}</div></>}
           {/* the same three marks in the same places whether the menu is wide or narrow */}
-          <button className={'nav-item foot-item' + (route === 'settings' || route === 'c-settings' ? ' on' : '')} onClick={() => go(inClinic ? 'c-settings' : 'settings')} title={t('Settings')} aria-label={t('Settings')}><Cog size={17} strokeWidth={1.8} /><span className="hide-c">{t('Settings')}</span></button>
+          {canOpen(settings) && <button className={'nav-item foot-item' + (route === settings ? ' on' : '')} onClick={() => go(settings)} title={t('Settings')} aria-label={t('Settings')}><Cog size={17} strokeWidth={1.8} /><span className="hide-c">{t('Settings')}</span></button>}
           <button className="nav-item foot-item only-d" onClick={() => setCollapsed(c => !c)} title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} aria-label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')}><PanelLeft size={17} /><span className="hide-c">{t('Collapse menu')}</span></button>
         </aside>
 
         <div className="main">
           <div className="sheet">
+            {ME !== OWNER && <div className="as-bar" role="status"><span className="grow">{t('You see the app as {0}, {1}', ME.name, t(ME.role).toLowerCase())}</span><button className="btn sm" onClick={() => store.viewAs(OWNER.id)}>{t('Back to {0}', OWNER.name.split(' ')[0])}</button></div>}
             <header className={'top' + (route === 'chats' || route === 'c-chats' ? ' slim' : '')}>
               <button className="btn ghost icon only-m" onClick={() => setMenu(true)} aria-label={t('Menu')}><Menu size={18} /></button>
               <div className="grow" style={{ minWidth: 0 }}><h1 className="ellipsis">{isHome ? t(greeting, ME.name.split(' ')[0]) : t(TITLES[route])}</h1>
@@ -320,7 +326,7 @@ export default function App() {
               <span className="bell">
                 <button className={'btn ghost icon' + (make ? ' on' : '')} onClick={() => { setMake(m => !m); setBell(false) }} aria-label={t('Create')} title={t('Create')} aria-expanded={make}><Plus size={18} /></button>
                 {make && <><div className="bell-back" onClick={() => setMake(false)} />
-                  <div className="make-menu" role="menu" aria-label={t('Create')} data-testid="make-menu">{(inClinic ? C_MAKE : MAKE).map(([kind, label, Icon, to]) =>
+                  <div className="make-menu" role="menu" aria-label={t('Create')} data-testid="make-menu">{makes.map(([kind, label, Icon, to]) =>
                     <button key={kind} role="menuitem" onClick={() => { setMake(false); quick(kind, to) }}><Icon size={16} />{t(label)}</button>)}</div></>}
               </span>
               <span className="bell">
@@ -343,9 +349,9 @@ export default function App() {
               </span>
               {canCreate && <button className="btn primary only-d" onClick={create}><Plus size={16} />{createLabel}</button>}
             </header>
-            <div className="body"><Screen key={locale} /></div>
+            <div className="body">{canOpen(route) ? <Screen key={locale + meId} /> : <div className="empty"><h2>{t('This section is closed for you')}</h2><p style={{ marginTop: 6 }}>{t('The owner opens sections for each role in Settings, Team.')}</p></div>}</div>
             <nav className="tabbar" aria-label={t('Main')}>
-              {(inClinic ? CLINIC_NAV.slice(0, 4) : (['home', 'orders', 'chats', 'pipeline'] as const).map(id => SHOP_NAV.find(x => x.id === id)!)).map(({ id, label, icon: Icon }) =>
+              {(inClinic ? CLINIC_NAV.slice(0, 4) : (can('sales') ? ['home', 'orders', 'chats', 'pipeline'] : ['home', 'orders', 'products', 'tasks']).map(id => SHOP_NAV.find(x => x.id === id)!)).map(({ id, label, icon: Icon }) =>
                 <button key={id} className={route === id ? 'on' : ''} onClick={() => go(id)}><Icon size={21} strokeWidth={1.8} />{t(label)}{(id === 'orders' || id === 'chats' || id === 'c-chats' || id === 'c-requests') && counts[id] ? <span className="pip">{counts[id]}</span> : null}</button>)}
               <button className={menu ? 'on' : ''} onClick={() => setMenu(true)}><MoreHorizontal size={21} strokeWidth={1.8} />{t('More')}</button>
             </nav>
@@ -372,10 +378,10 @@ export default function App() {
       ...NAV.filter(n => !s || t(n.label).toLowerCase().includes(s)).map(n => ({ key: n.id, group: 'Pages', label: t(n.label), hint: t('Go to'), icon: n.icon, run: () => go(n.id) })),
       ...(s && inClinic ? clinic.patients.filter(p => p.name.toLowerCase().includes(s) || phoneMatches(p.phone, s)).slice(0, 6).map(p => ({ key: p.id, group: 'Patients', label: p.name, hint: phoneMatches(p.phone, s) ? p.phone : t('Book a visit'), icon: Users, run: () => clinic.setBooking({ patientId: p.id }) })) : []),
       ...(s && !inClinic ? orders.filter(o => String(o.num).includes(s) || customer(o.customerId).name.toLowerCase().includes(s) || phoneMatches(customer(o.customerId).phone, s)).sort((a, b) => +String(b.num).includes(s) - +String(a.num).includes(s)).slice(0, 5).map(o => ({ key: o.id, group: 'Orders', label: t('Order #{0} — {1}', o.num, customer(o.customerId).name), hint: money(o.total, 2), icon: ShoppingBag, run: () => { go('orders'); setOpenId(o.id) } })) : []),
-      ...(s && !inClinic ? CUSTOMERS.filter(c => !c.mergedInto && (c.name.toLowerCase().includes(s) || phoneMatches(c.phone, s))).slice(0, 4).map(c => ({ key: c.id, group: 'Customers', label: c.name, hint: phoneMatches(c.phone, s) ? c.phone : t('Customer'), icon: Users, run: () => quick('customer-card', 'customers', c.id) })) : []),
+      ...(s && !inClinic && canOpen('customers') ? CUSTOMERS.filter(c => !c.mergedInto && (c.name.toLowerCase().includes(s) || phoneMatches(c.phone, s))).slice(0, 4).map(c => ({ key: c.id, group: 'Customers', label: c.name, hint: phoneMatches(c.phone, s) ? c.phone : t('Customer'), icon: Users, run: () => quick('customer-card', 'customers', c.id) })) : []),
       ...(s && !inClinic ? PRODUCTS.filter(p => p.name.toLowerCase().includes(s) || t(p.name).toLowerCase().includes(s) || p.sku.toLowerCase().includes(s)).slice(0, 4).map(p => ({ key: p.id, group: 'Products', label: t(p.name), hint: p.sku, icon: Package, run: () => quick('product-card', 'products', p.id) })) : []),
       ...(!s || createLabel.toLowerCase().includes(s) ? [{ key: 'new', group: 'Actions', label: t(inClinic ? 'Book a new visit' : 'Create a new order'), hint: '', icon: Plus, run: create }] : []),
-      ...(inClinic ? C_MAKE : MAKE).filter(m => MAKE_SAY[m[0]] && (!s || t(MAKE_SAY[m[0]]).toLowerCase().includes(s))).map(([kind, , icon, to]) => ({ key: 'make-' + kind, group: 'Actions', label: t(MAKE_SAY[kind]), hint: '', icon, run: () => quick(kind, to) })),
+      ...makes.filter(m => MAKE_SAY[m[0]] && (!s || t(MAKE_SAY[m[0]]).toLowerCase().includes(s))).map(([kind, , icon, to]) => ({ key: 'make-' + kind, group: 'Actions', label: t(MAKE_SAY[kind]), hint: '', icon, run: () => quick(kind, to) })),
       ...(!s || themeLabel.toLowerCase().includes(s) ? [{ key: 'theme', group: 'Actions', label: themeLabel, hint: '', icon: theme === 'dark' ? Sun : Moon, run: () => setTheme(theme === 'dark' ? 'light' : 'dark') }] : []),
     ]
     const groups = [...new Set(all.map(x => x.group))]

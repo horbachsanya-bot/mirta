@@ -125,7 +125,9 @@ export const TEAM: Member[] = [
   { id: 'm4', name: 'Leon Fischer', role: 'Warehouse', hue: 95 },
   { id: 'm5', name: 'Priya Nair', role: 'Support', hue: 320 },
 ]
-export const ME = TEAM[0]
+/** Who is using the app. The owner can look at it as someone else (`viewAs` in the store); importers see the change at once. */
+export let ME: Member = TEAM[0]
+export const setMe = (id: string) => { ME = TEAM.find(m => m.id === id) ?? TEAM[0] }
 
 const productSeed: [string, string, number][] = [
   ['Linen apron, sand', 'Kitchen', 38], ['Stoneware mug, 350 ml', 'Kitchen', 24], ['Oak cutting board', 'Kitchen', 56],

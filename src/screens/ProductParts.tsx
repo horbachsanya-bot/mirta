@@ -1,3 +1,4 @@
+import { can } from '../team'
 import { useState } from 'react'
 import { Store, ImagePlus, Check } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, SHOP_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, listingStatus, money, parseProductRows, productErrors, productGaps, publishListing, suggestSku,
@@ -78,7 +79,7 @@ export function AddProducts({ onClose }: { onClose: () => void }) {
           <div className="row wrap" style={{ alignItems: 'flex-end' }}>
             <label className="grow"><span className="label">{t('Category')}</span><span className="field"><input list="cats" value={f.category} onChange={e => setF(v => ({ ...v, category: e.target.value }))} aria-label={t('Category')} placeholder={t('Kitchen')} /><datalist id="cats">{cats.map(c => <option key={c} value={t(c)} />)}</datalist></span></label>
             {field('sku', t('SKU'), { placeholder: suggestSku(catOf(f.category), taken) })}</div>
-          <div className="row wrap">{field('price', `${t('Price')}, ${cur()}`, { inputMode: 'decimal' })}{field('cost', `${t('Cost')}, ${cur()}`, { inputMode: 'decimal' })}{field('stock', t('In stock, pcs'), { inputMode: 'numeric' })}</div>
+          <div className="row wrap">{field('price', `${t('Price')}, ${cur()}`, { inputMode: 'decimal' })}{can('money') && field('cost', `${t('Cost')}, ${cur()}`, { inputMode: 'decimal' })}{field('stock', t('In stock, pcs'), { inputMode: 'numeric' })}</div>
           <label className="row gap6"><button type="button" className={'check' + (photo ? ' on' : '')} onClick={() => setPhoto(v => !v)} aria-pressed={photo} aria-label={t('Photo added')}><Check size={12} /></button>{t('Photo added')} <span className="small muted">{t('(demo: no file is uploaded; without a photo the product stays a draft)')}</span></label>
           <div><span className="label">{t('Create drafts in these shops')}</span><div className="row wrap gap6">{SHOP_IDS.map(c => <button key={c} type="button" className={'btn sm' + (channels.includes(c) ? ' primary' : '')} aria-pressed={channels.includes(c)} onClick={() => setChannels(l => l.includes(c) ? l.filter(x => x !== c) : [...l, c])}>{chName(c)}</button>)}</div></div>
           {tried && oneErr.length > 0 && <p className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Check:')} {oneErr.map(e => t(e)).join(', ')}.</p>}

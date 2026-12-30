@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check } from 'lucide-react'
 import { NOW, PAY, PAY_METHODS, REFUND_REASONS, SELLER, canSendPayLink, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order, place } from '../data'
 import { Modal, Mark, useStore } from '../ui'
+import { can } from '../team'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 
 type Open = 'pay' | 'invoice' | 'packing' | 'refund' | null
@@ -29,7 +30,7 @@ export function OrderMoney({ order: o }: { order: Order }) {
       <div className="row wrap gap6">
         <button className="btn" onClick={() => setOpen('invoice')}><FileText size={15} />{t('Invoice')}</button>
         <button className="btn" onClick={() => setOpen('packing')}><PackageCheck size={15} />{t('Packing slip')}</button>
-        {left > 0 && <button className="btn" onClick={() => setOpen('refund')}><Undo2 size={15} />{t('Refund')}</button>}
+        {left > 0 && can('refund') && <button className="btn" onClick={() => setOpen('refund')}><Undo2 size={15} />{t('Refund')}</button>}
       </div>
       {!!o.refunded && <p className="small muted" style={{ marginTop: 10 }}>{t('{0} of {1} refunded.', money(o.refunded, 2), money(o.total, 2))}</p>}
       {open === 'pay' && <PayPage order={o} onClose={() => setOpen(null)} />}

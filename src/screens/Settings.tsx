@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { GripVertical, Zap, Sparkles, FlaskConical } from 'lucide-react'
-import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, MANAGERS, CUSTOMERS, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
+import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, TEAM, ME, MANAGERS, CUSTOMERS, type Member, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
 import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg, Look } from '../ui'
-import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
+import { t, tn, cur, toShown, fromShown, getLocale, dateLocale } from '../i18n'
 import { tp } from './Insights'
 import LiveTelegram from './LiveTelegram'
 import { sb, telegramBot } from '../live'
+import { AWAY, HOURS, OWNER, RIGHTS, ROLE_RIGHTS, atWork, fromTime, nextShift, presence, toTime, type Hours, type Right } from '../team'
 import { RULES_ON, RUNS, AUTO_LOG, CUSTOM, ROUTING, openChats, type CustomRule, type RouteMode } from '../automations'
 
 // parseRule answers in English; its pieces are translated one by one when shown
@@ -48,6 +49,37 @@ function ConnectDialog({ id, name, icon, linked, onDone, onClose }: { id: string
   )
 }
 
+const dayName = (at: number, weekday: 'short' | 'long') => new Date(at).toLocaleDateString(dateLocale(), { weekday })
+const WEEK = [1, 2, 3, 4, 5, 6, 0].map(d => ({ d, at: new Date(2026, 11, 20 + d).getTime() }))   // 20 Dec 2026 is a Sunday
+/** One employee: at work or not, the hours behind the "Hours" button, and a look at the app with their rights. */
+function Person({ m, changed }: { m: Member; changed: () => void }) {
+  const { viewAs } = useStore(), [open, setOpen] = useState(false), h = HOURS[m.id], p = presence(m.id), next = p === 'off' ? nextShift(m.id) : null
+  const [time, setTime] = useState({ from: toTime(h.from), to: toTime(h.to) }), bad = !(fromTime(time.to) > fromTime(time.from))
+  const set = (x: Partial<Hours>) => { HOURS[m.id] = { ...h, ...x }; changed() }
+  const setT = (x: Partial<typeof time>) => { const n = { ...time, ...x }, from = fromTime(n.from), to = fromTime(n.to); setTime(n); if (to > from) set({ from, to }) }
+  return <div className="set-row wrap" data-testid={'person-' + m.id}><Avatar name={m.name} hue={m.hue} size="lg" />
+    <div className="grow" style={{ minWidth: 210 }}><div style={{ fontWeight: 550 }}>{m.name}</div><div className="small muted">{t(m.role)}, {m.name.split(' ')[0].toLowerCase()}@hearthloom.example</div>
+      <div className="row wrap gap6 small muted" style={{ marginTop: 4 }}><Badge tone={p === 'on' ? 'green' : p === 'away' ? 'amber' : 'gray'}>{t(p === 'on' ? 'At work' : p === 'away' ? 'Away' : 'Not at work')}</Badge>
+        {p !== 'off' ? t('until {0}', toTime(h.to)) : next ? t('from {0}, {1}', dayName(next, 'long'), clock(next)) : t('no working days')}</div></div>
+    <span className="row gap6"><button className="btn sm" aria-expanded={open} onClick={() => setOpen(v => !v)}>{t('Hours')}</button>
+      {ME === OWNER && m !== OWNER && <button className="btn sm" onClick={() => viewAs(m.id)} title={t('See the app with the access of this role')}>{t('View as')}</button>}</span>
+    {open && <div className="col" style={{ flexBasis: '100%', gap: 10 }}>
+      <div className="row wrap gap6" role="group" aria-label={t('Working days')}>{WEEK.map(({ d, at }) => <button key={d} className={'btn sm' + (h.days.includes(d) ? ' primary' : '')} aria-pressed={h.days.includes(d)} aria-label={dayName(at, 'long')} onClick={() => set({ days: h.days.includes(d) ? h.days.filter(x => x !== d) : [...h.days, d] })}>{dayName(at, 'short')}</button>)}</div>
+      <div className="row wrap gap6"><label className="field" style={{ width: 130 }}><input type="time" value={time.from} onChange={e => setT({ from: e.target.value })} aria-label={t('Start of the day')} /></label>–<label className="field" style={{ width: 130 }}><input type="time" value={time.to} onChange={e => setT({ to: e.target.value })} aria-label={t('End of the day')} aria-invalid={bad} /></label>
+        <label className="row gap6"><button className={'switch' + (AWAY.has(m.id) ? ' on' : '')} role="switch" aria-checked={AWAY.has(m.id)} aria-label={t('Away')} onClick={() => { if (!AWAY.delete(m.id)) AWAY.add(m.id); changed() }} />{t('Away')}</label></div>
+      {bad && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('The day has to end later than it starts. The old hours stay.')}</span>}</div>}
+  </div>
+}
+/** What a role may open. Only the owner changes it: otherwise a role with Settings could give itself the rest. */
+function Access() {
+  const [role, setRole] = useState(Object.keys(ROLE_RIGHTS)[0]), [, redraw] = useState(0), mine = ME === OWNER
+  const flip = (r: Right) => { const l = ROLE_RIGHTS[role]; ROLE_RIGHTS[role] = l.includes(r) ? l.filter(x => x !== r) : [...l, r]; redraw(n => n + 1) }
+  return <div style={{ marginTop: 26 }} data-testid="access"><h3>{t('Access')}</h3><p className="small muted" style={{ margin: '4px 0 10px' }}>{t('Orders, products, tasks and the calendar are open to everyone. The owner sees everything.')}{!mine && ' ' + t('Only the owner changes access.')}</p>
+    <Seg value={role} onChange={setRole} options={Object.keys(ROLE_RIGHTS).map(r => ({ value: r, label: t(r) }))} />
+    <div style={{ marginTop: 6 }}>{(Object.keys(RIGHTS) as Right[]).map(r => { const on = ROLE_RIGHTS[role].includes(r); return <div key={r} className="set-row"><span className="grow">{t(RIGHTS[r])}</span><button className={'switch' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label={t(RIGHTS[r])} disabled={!mine} style={{ opacity: mine ? 1 : .5 }} onClick={() => flip(r)} /></div> })}</div>
+    <p className="small muted" style={{ marginTop: 8 }}>{t('Demo: access only hides screens and buttons here. Real protection needs a server and a sign-in for each person.')}</p></div>
+}
+
 export default function Settings() {
   const { toast, orders } = useStore()
   const [draft, setDraft] = useState('')
@@ -67,10 +99,12 @@ export default function Settings() {
   // chat distribution: the settings live in ROUTING, changed here in the handlers; the app hands out free chats right after
   const { chats, addChat, routeNow } = useStore(), [, redraw] = useState(0)
   const setRouting = (p: Partial<typeof ROUTING>) => { if (p.on) ROUTING.done.clear(); Object.assign(ROUTING, p); redraw(n => n + 1); routeNow() }
+  const nobody = ROUTING.hours && ![...ROUTING.who, ...(ROUTING.mode === 'channel' ? Object.values(ROUTING.byChannel) : [])].some(id => id && atWork(id))
   const testChat = () => { const c = CUSTOMERS.find(c => c.orders > 0 && !c.mergedInto && !chats.some(x => x.customerId === c.id)); if (!c) return toast(t('Every demo buyer already has a chat'))
     const n = chats.filter(x => x.id.startsWith('rt')).length
     addChat({ id: 'rt' + n, customerId: c.id, channel: (['instagram', 'telegram', 'viber'] as const)[n % 3], unread: 1, lang: 'en', stage: 'new', messages: [{ id: 'm0', from: 'them', text: 'Hi! Is this still in stock?', at: NOW }] })
-    if (!ROUTING.on) toast(t('Test request from {0} is in Chats without an owner: distribution is off', c.name)) }
+    if (!ROUTING.on) toast(t('Test request from {0} is in Chats without an owner: distribution is off', c.name))
+    else if (nobody) toast(t('Test request from {0} waits: nobody is at work', c.name)) }
   const [rules, setRulesState] = useState<boolean[]>(() => [...RULES_ON])   // a copy: the shared list is changed in place below
   const setRules = (f: (x: boolean[]) => boolean[]) => setRulesState(x => { const n = f(x); RULES_ON.splice(0, RULES_ON.length, ...n); return n })
   const [link, setLink] = useState<{ id: string; name: string; icon: ReactNode } | null>(null)
@@ -94,7 +128,9 @@ export default function Settings() {
         {tab === 'statuses' && <div style={{ maxWidth: 560 }}><h2>{t('Order statuses')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('Every order moves through these steps, top to bottom.')}</p>
           {STATUS_IDS.map(s => <div key={s} className="set-row"><GripVertical size={16} className="faint" /><Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge><span className="grow" /><button className="btn sm ghost" onClick={() => toast(t('Renaming opens in the full version'))}>{t('Rename')}</button></div>)}</div>}
         {tab === 'team' && <div style={{ maxWidth: 560 }}><div className="row between"><div><h2>{t('Team')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('One price for the whole team, no per-seat fee.')}</p></div><button className="btn" onClick={() => toast(t('Invite link copied'))}>{t('Invite a teammate')}</button></div>
-          {TEAM.map(m => <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="lg" /><div className="grow"><div style={{ fontWeight: 550 }}>{m.name}</div><div className="small muted">{m.name.split(' ')[0].toLowerCase()}@hearthloom.example</div></div><span className="tag">{t(m.role)}</span></div>)}
+          {TEAM.map(m => <Person key={m.id} m={m} changed={() => { redraw(n => n + 1); routeNow() }} />)}
+          <p className="small muted" style={{ marginTop: 8 }}>{t('Demo: who is at work is counted from these hours, and the clock here stands at {0}, {1}.', dayName(NOW, 'long'), clock(NOW))}</p>
+          <Access />
           <div style={{ marginTop: 26 }} data-testid="plans"><h3>{t('Sales plans')}</h3><p className="small muted" style={{ margin: '4px 0 6px' }}>{t('Revenue a manager should bring in 30 days. Today shows the result for a day, a week and a month against it.')}</p>
             {MANAGERS.map(m => <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="sm" /><span className="grow" style={{ fontWeight: 550 }}>{m.name}</span>
               <input className="field num" style={{ width: 130, textAlign: 'right' }} inputMode="numeric" aria-label={t('Plan of {0} for 30 days', m.name)} placeholder={t('no plan')} defaultValue={PLANS[m.id] ? String(Math.round(toShown(PLANS[m.id]))) : ''}
@@ -105,8 +141,11 @@ export default function Settings() {
             {ROUTING.on && <div className="col" style={{ gap: 14, marginTop: 14 }}>
               <div><Seg<RouteMode> value={ROUTING.mode} onChange={mode => setRouting({ mode })} options={[{ value: 'round', label: t('In turn') }, { value: 'load', label: t('To the least busy') }, { value: 'channel', label: t('By channel') }]} />
                 <p className="small muted" style={{ marginTop: 6 }}>{t(ROUTING.mode === 'round' ? 'Each new chat goes to the next manager in the list.' : ROUTING.mode === 'load' ? 'A new chat goes to the manager with the fewest open chats.' : 'A channel can have its own manager; the other channels are handed out in turn.')}</p></div>
+              <div className="row between"><div><div style={{ fontWeight: 550 }}>{t('Only to those at work')}</div><div className="small muted">{t('People outside their hours or away are passed over.')}</div></div>
+                <button className={'switch' + (ROUTING.hours ? ' on' : '')} role="switch" aria-checked={!!ROUTING.hours} aria-label={t('Only to those at work')} onClick={() => setRouting({ hours: !ROUTING.hours })} /></div>
+              {nobody && <div className="hint t-amber" data-testid="nobody"><span>{t('Nobody who takes chats is at work now. New chats wait and are handed out when someone comes in.')}</span></div>}
               <div><div className="small muted">{t('Who takes chats')}</div>
-                {MANAGERS.map(m => { const on = ROUTING.who.includes(m.id); return <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="sm" /><div className="grow"><span style={{ fontWeight: 550 }}>{m.name}</span> <span className="small muted">{openChats(m.id, chats)} {tn(openChats(m.id, chats), 'open chat', 'open chats')}</span></div>
+                {MANAGERS.map(m => { const on = ROUTING.who.includes(m.id); return <div key={m.id} className="set-row"><Avatar name={m.name} hue={m.hue} size="sm" /><div className="grow"><span style={{ fontWeight: 550 }}>{m.name}</span> <span className="small muted">{openChats(m.id, chats)} {tn(openChats(m.id, chats), 'open chat', 'open chats')}{ROUTING.hours && !atWork(m.id) && ', ' + t('not at work')}</span></div>
                   <button className={'switch' + (on ? ' on' : '')} role="switch" aria-checked={on} aria-label={m.name} onClick={() => on && ROUTING.who.length === 1 ? toast(t('At least one manager has to take chats')) : setRouting({ who: MANAGERS.map(x => x.id).filter(id => id === m.id ? !on : ROUTING.who.includes(id)) })} /></div> })}</div>
               {ROUTING.mode === 'channel' && <div><div className="small muted">{t('Manager of a channel')}</div>
                 {CHANNEL_IDS.filter(c => kindOf(c) === 'social').map(c => <div key={c} className="set-row"><div className="grow"><Channel id={c} /></div>

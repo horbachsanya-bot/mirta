@@ -6,12 +6,14 @@ import { useStore, AreaChart, Avatar, Channel, StatusBadge, Seg, Thumb } from '.
 import { t, tn } from '../i18n'
 import { kfmt, tp } from './Insights'
 import { SHOP_NAV } from '../nav'
+import { can, canOpen } from '../team'
 import { SectionWidget, WidgetScreen, useWidgets, type Section } from './Widgets'
 
 // Today is built from widgets the user picks and moves; see useWidgets.
 type Widget = 'kpi' | 'plans' | 'queue' | 'orders' | 'top' | 'chart' | 'sources' | 'chats' | Section
 // the chooser repeats the menu; Products and Analytics are the best sellers and the revenue chart
 const OWN: [Widget, string][] = [['kpi', 'Figures of the day'], ['plans', 'Managers against the plan'], ['queue', 'What to do now'], ['sources', 'Where orders come from']]
+const RIGHT_OF: Partial<Record<Widget, string>> = { plans: 'chats', sources: 'analytics', chart: 'analytics', top: 'products' }   // the section whose right a widget follows
 const GROUPS = SHOP_NAV.slice(1).reduce<{ label: string; items: [Widget, string][] }[]>((l, x) => { if (x.group) l.push({ label: x.group, items: [] })
   l[l.length - 1].items.push([(x.id === 'products' ? 'top' : x.id === 'analytics' ? 'chart' : x.id) as Widget, x.label]); return l }, [{ label: 'Today', items: [...OWN] }])
 const DEFAULT: Widget[] = ['kpi', 'plans', 'queue', 'orders', 'top']
@@ -24,7 +26,9 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
   const [openQ, setOpenQ] = useState<string | null>(null)   // the action whose list is unfolded
   const [range0, setRange] = useState<'7' | '30'>('30'), range = embed?.days ?? range0
   const [chan0, setChan0] = useState<ChannelId | null>(null), chan = embed ? embed.chan : chan0, setChan = embed ? embed.setChan : setChan0
-  const set = useWidgets('mirta-widgets', GROUPS, DEFAULT, WIDE)
+  const open = (w: Widget) => canOpen(RIGHT_OF[w] ?? w)
+  // each person has their own set; a widget of a closed section is neither shown nor offered
+  const set = useWidgets(ME === TEAM[0] ? 'mirta-widgets' : 'mirta-widgets-' + ME.id, GROUPS.map(g => ({ ...g, items: g.items.filter(x => open(x[0])) })).filter(g => g.items.length), DEFAULT.filter(open), WIDE)
   const has = (w: Widget) => embed ? embed.show === w : set.on.includes(w)
   // the same card shows revenue or the managers against their plans
   const [view, setView] = useState<'revenue' | 'team'>('revenue'), [per, setPer] = useState<PlanPeriod>('month'), [who, setWho] = useState<string | null>(null)
@@ -65,8 +69,8 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
   const queue = [
     toConfirm.length > 0 && { key: 'confirm', icon: CheckCheck, tone: 'green', text: tp(toConfirm.length, 'Confirm {0} paid order', 'Confirm {0} paid orders'), sub: t('{0} already received', money(sum(toConfirm))), rows: toConfirm.map(o => orderRow(o, [place(customer(o.customerId)), goods(o), t(inStock(o) ? 'in stock' : 'not enough in stock')].filter(Boolean).join(' · '))), hint: t('The button moves all of them to “Confirmed”. Open a line to check an order first.'), btn: t('Confirm all'), done: t('Confirmed'), run: () => setStatus(toConfirm.map(o => o.id), 'confirmed') },
     toShip.length > 0 && { key: 'ship', icon: Truck, tone: 'amber', text: tp(toShip.length, 'Print {0} label and hand the parcels to carriers', 'Print {0} labels and hand the parcels to carriers'), sub: t('Oldest has been packing since {0}', agoText(Math.min(...toShip.map(o => o.createdAt))).replace(/^on /, '')), rows: toShip.map(o => orderRow(o, [t(o.carrier), place(customer(o.customerId)), goods(o)].filter(Boolean).join(' · '))), hint: t('Demo: nothing is printed. The button moves all of them to “Shipped”.'), btn: t('Print and mark shipped'), done: t('Shipped'), run: () => setStatus(toShip.map(o => o.id), 'shipped') },
-    unread > 0 && { key: 'chats', icon: MessageCircle, tone: 'violet', text: tp(unread, 'Reply to {0} buyer', 'Reply to {0} buyers'), sub: t('Replies are drafted in each buyer’s language') + (unowned ? ', ' + tp(unowned, '{0} chat has no owner yet', '{0} chats have no owner yet') : ''), rows: chats.filter(c => c.unread).map(chatRow), hint: t('A line opens that chat.'), btn: t('Open chats'), done: '', run: () => go('chats') },
-    quiet.length > 0 && { key: 'follow', icon: AlarmClock, tone: 'teal', text: tp(quiet.length, 'Write again to {0} buyer who went quiet', 'Write again to {0} buyers who went quiet'), sub: t('{0}. A message is drafted in each chat', quiet.slice(0, 3).map(c => customer(c.customerId).name).join(', ')), rows: quiet.map(chatRow), hint: t('A line opens that chat, a message is already drafted there.'), btn: t('Open the first'), done: '', run: () => openChat(quiet[0].id) },
+    can('sales') && unread > 0 && { key: 'chats', icon: MessageCircle, tone: 'violet', text: tp(unread, 'Reply to {0} buyer', 'Reply to {0} buyers'), sub: t('Replies are drafted in each buyer’s language') + (unowned ? ', ' + tp(unowned, '{0} chat has no owner yet', '{0} chats have no owner yet') : ''), rows: chats.filter(c => c.unread).map(chatRow), hint: t('A line opens that chat.'), btn: t('Open chats'), done: '', run: () => go('chats') },
+    can('sales') && quiet.length > 0 && { key: 'follow', icon: AlarmClock, tone: 'teal', text: tp(quiet.length, 'Write again to {0} buyer who went quiet', 'Write again to {0} buyers who went quiet'), sub: t('{0}. A message is drafted in each chat', quiet.slice(0, 3).map(c => customer(c.customerId).name).join(', ')), rows: quiet.map(chatRow), hint: t('A line opens that chat, a message is already drafted there.'), btn: t('Open the first'), done: '', run: () => openChat(quiet[0].id) },
     unpaid.length > 0 && { key: 'remind', icon: CreditCard, tone: 'blue', text: tp(unpaid.length, 'Remind {0} buyer about payment', 'Remind {0} buyers about payment'), sub: t('{0} is still outstanding', money(sum(unpaid))), rows: unpaid.map(o => orderRow(o, [money(o.total), place(customer(o.customerId)), goods(o)].filter(Boolean).join(' · '))), hint: t('Demo: nothing is sent to the buyers.'), btn: t('Send reminders'), done: t('Reminders sent'), run: () => toast(tp(unpaid.length, 'Payment reminders sent to {0} buyer', 'Payment reminders sent to {0} buyers')) },
     low.length > 0 && { key: 'restock', icon: PackageX, tone: 'red', text: t('Reorder {0}', t(low[0].name)), sub: (low[0].stock - low[0].reserved <= 0 ? t('Every unit in stock is already reserved') : tp(daysLeft(low[0]), 'About {0} day of stock left at the current pace', 'About {0} days of stock left at the current pace')) + (low.length > 1 ? tp(low.length - 1, ', and {0} more running low', ', and {0} more running low') : ''), rows: low.map(x => ({ id: x.id, title: t(x.name), sub: x.stock - x.reserved > 0 ? t('{0} free of {1} in stock', x.stock - x.reserved, x.stock) : t('Nothing free: {0} in stock, {1} reserved', x.stock, x.reserved), open: () => go('products') })), hint: t('On the list: products with fewer than 8 free units, stock minus reserved. Demo: no request goes to a supplier.'), btn: t('Create purchase request'), done: t('Request created'), run: () => toast(tp(low.length, 'Purchase request created for {0} product', 'Purchase request created for {0} products')) },
   ].filter(Boolean) as { key: string; icon: typeof Truck; tone: string; text: string; sub: string; rows: { id: string; title: string; sub: string; open: () => void }[]; hint: string; btn: string; done: string; run: () => void }[]
@@ -101,11 +105,11 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
             {team && planList}</div>
         </section>,
 
-        kpi: has('kpi') && <div className="kpi-cards">
-          <Kpi label={t('Revenue today')} value={money(sum(today))} delta={pct(sum(today), sum(yesterday))} onClick={() => go('finance')} />
+        kpi: has('kpi') && <div className="kpi-cards" style={can('money') ? undefined : { gridTemplateColumns: '1fr 1fr' }}>
+          {can('money') && <Kpi label={t('Revenue today')} value={money(sum(today))} delta={pct(sum(today), sum(yesterday))} onClick={() => go('finance')} />}
           <Kpi label={t('Orders today')} value={String(today.length)} delta={pct(today.length, yesterday.length)} onClick={() => go('orders')} />
           <Kpi label={t('Waiting to ship')} value={String(waiting.length)} note={t('Confirmed and packing')} onClick={() => go('orders')} />
-          <Kpi label={t('Average order')} value={money(sum(period) / total, 2)} note={t('Over the last {0} days', days)} onClick={() => go('analytics')} />
+          {can('money') && <Kpi label={t('Average order')} value={money(sum(period) / total, 2)} note={t('Over the last {0} days', days)} onClick={() => go('analytics')} />}
         </div>,
 
         plans: has('plans') && <section className="card" data-testid="plans-widget">
@@ -170,7 +174,7 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
           <div className="card-b col" style={{ gap: 12 }}>
             {top.map(p => <div key={p.id} className="row"><Thumb name={p.name} hue={p.hue} />
               <div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{t(p.name)}</div><div className="bar" style={{ marginTop: 6 }}><i style={{ width: (p.sold30 * p.price) / (top[0].sold30 * top[0].price) * 100 + '%' }} /></div></div>
-              <div className="right"><div className="num" style={{ fontWeight: 550 }}>{money(p.sold30 * p.price)}</div><div className="small muted num">{p.sold30} {t('sold')}</div></div></div>)}
+              <div className="right">{can('money') && <div className="num" style={{ fontWeight: 550 }}>{money(p.sold30 * p.price)}</div>}<div className="small muted num">{p.sold30} {t('sold')}</div></div></div>)}
           </div>
         </section>,
   }

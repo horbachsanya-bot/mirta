@@ -1,3 +1,4 @@
+import { atWork } from '../team'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow } from '../stock'
 import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap } from 'lucide-react'
@@ -78,8 +79,8 @@ export default function Chats() {
               <option value="none">{t('Not a sale')}</option>
             </select>
             <select className="btn sm" style={{ paddingRight: 28 }} aria-label={t('Owner of the chat')} value={chat.managerId ?? ''}
-              onChange={e => { const to = MANAGERS.find(x => x.id === e.target.value); patchChat(chat.id, { managerId: to?.id }); toast(!to ? t('Chat has no owner now') : to.id === ME.id ? t('Chat passed to you') : t('Chat passed to {0}', to.name)) }}>
-              <option value="">{t('Unassigned')}</option>{MANAGERS.map(x => <option key={x.id} value={x.id}>{x.name}{x.id === ME.id ? t(' (me)') : ''}</option>)}
+              onChange={e => { const to = MANAGERS.find(x => x.id === e.target.value); patchChat(chat.id, { managerId: to?.id }); toast(!to ? t('Chat has no owner now') : to.id === ME.id ? t('Chat passed to you') : t('Chat passed to {0}', to.name) + (atWork(to.id) ? '' : '. ' + t('Not at work now'))) }}>
+              <option value="">{t('Unassigned')}</option>{MANAGERS.map(x => <option key={x.id} value={x.id}>{x.name}{x.id === ME.id ? t(' (me)') : atWork(x.id) ? '' : ', ' + t('not at work')}</option>)}
             </select>
             <select className="btn sm" style={{ paddingRight: 28 }} aria-label={t('Reminder to write again')} value=""
               onChange={e => { const v = e.target.value; if (!v) return; patchChat(chat.id, { followUpAt: v === 'off' ? undefined : Number(v) }); toast(v === 'off' ? t('Reminder removed') : t('Reminder set')) }}>
