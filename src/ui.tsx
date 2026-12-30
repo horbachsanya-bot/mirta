@@ -30,7 +30,7 @@ export interface Store {
   /** `chatId` links the order to the chat it came from and moves that chat's stage. */
   addOrder: (o: Order, chatId?: string, /** how the money came, when the order is already paid or has a prepayment */ method?: string) => void
   /** Change fields of one order and optionally add a line to its history. */
-  patchOrder: (id: string, patch: Partial<Order>, event?: string) => void
+  patchOrder: (id: string, patch: Partial<Order>, event?: string, /** done by the buyer: the line in the history is not signed */ buyer?: boolean) => void
   /** Other goods in an order that has not shipped: false when it cannot be done (the reason is shown). */ setItems: (id: string, items: OrderItem[]) => boolean
   /** Status of every product on every channel. */
   listings: Listings
@@ -42,7 +42,7 @@ export interface Store {
   txns: Txn[]; /** Writes a line into the ledger by hand. */ addTxn: (x: Omit<Txn, 'id' | 'at'>) => void
   /** Changes such a line, or deletes it when there is no patch. */ editTxn: (id: string, patch: Partial<Txn> | null) => void
   /** Sends the pay link to the buyer's chat, in the buyer's language. */
-  sendPayLink: (orderId: string) => void
+  /** `ask`: only a part of what is due, in dollars. False when the amount does not fit. */ sendPayLink: (orderId: string, ask?: number) => boolean
   /** The buyer opened the pay page. */
   openPayLink: (orderId: string) => void
   /** Marks the order paid: by the buyer on the pay page (`byLink`) or by hand. */

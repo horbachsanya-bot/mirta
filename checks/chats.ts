@@ -467,6 +467,12 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(d.dueOf(o) === 100 && d.payKey(o) === 'unpaid' && [0, -5, 100, 101, NaN].every(n => d.prepayPatch(o, n) === null), 'a prepayment is above zero and below the total')
     const p = { ...o, ...d.prepayPatch(o, 30) }, p2 = { ...p, ...d.prepayPatch(p, 20.5) }
     ok(d.payKey(p) === 'part' && d.dueOf(p) === 70 && p2.prepaid === 50.5 && d.dueOf(p2) === 49.5 && d.isFull(p2, 49.5) && !d.isFull(p2, 49), 'prepayments add up, the rest closes the order')
+    { const cod = { ...o, pay: 'cod' }, l = (ask?: number) => ({ ...o, payLink: { sentAt: 1, ask } })   // a part by the pay link
+      ok(d.askFor(o) === undefined && d.askFor(o, 100) === undefined && d.askFor(o, 30) === 30 && [0, -1, 101, NaN].every(n => d.askFor(o, n) === null), 'a link asks for all or for a part that fits')
+      ok(d.askFor(cod) === null && d.askFor(cod, 100) === null && d.askFor(cod, 30) === 30 && !d.canAskPart({ ...cod, status: 'shipped' }) && !d.canAskPart({ ...cod, prepaid: 10 }) && !d.canAskPart({ ...o, status: 'cancelled' }) && d.askFor({ ...o, status: 'cancelled' }, 30) === null, 'cash on delivery takes only a part, once, before the parcel leaves')
+      ok(d.linkSum(l(30)) === 30 && d.linkSum(l()) === 100 && d.linkSum({ ...l(30), total: 25 }) === 25, 'the link asks for the part, or for all when the order got cheaper')
+      ok(Object.keys(PAY_LINK_TEXT).every(x => [true, false].every(c => { const s = d.PART_LINK_TEXT[x](7, 'P1', 'L2', 'U3', c); return ['#7', 'P1', 'L2', 'U3'].every(y => s.includes(y)) }) && ['#7', 'P1', 'L2'].every(y => d.PART_PAID_TEXT[x](7, 'P1', 'L2').includes(y))), 'every language names the part and the rest')
+      ok(['Prepayment link sent in the chat: $12.50', 'Prepayment link created: $12.50', 'Prepayment received by the pay link: $12.50, monobank'].every(x => !/[a-z]{5,}/i.test(L.t(x).replace('monobank', ''))), 'the history of a prepayment link is translated') }
     const paid = { ...p, ...d.paidPatch(p) }
     ok(paid.pay === 'paid' && paid.prepaid === undefined && d.dueOf(paid) === 0 && d.refundLeft(paid) === 100, 'a paid order can be refunded in full')
     ok(d.refundLeft(p) === 30 && d.refundPatch(p, 31) === null && d.refundPatch(p, 10).prepaid === 20 && 'prepaid' in d.refundPatch(p, 30) && d.refundPatch(p, 30).prepaid === undefined && d.refundPatch(p, 30).pay === undefined, 'a prepayment goes back in part or in full, the order stays unpaid')

@@ -167,7 +167,7 @@ export function notifications(orders: Order[], chats: Chat[], tasks: Task[], aut
   const name = (id: string) => customer(id).name
   return [
     ...orders.filter(o => o.status === 'new').map((o): Note => ({ id: 'order:' + o.id, kind: 'order', at: o.createdAt, text: 'New order #{0} from {1}', args: [String(o.num), name(o.customerId)], open: { order: o.id } })),
-    ...orders.filter(o => o.payLink?.paidAt).map((o): Note => ({ id: 'paid:' + o.id, kind: 'paid', at: o.payLink!.paidAt!, text: 'Order #{0} is paid by the link', args: [String(o.num)], open: { order: o.id } })),
+    ...orders.filter(o => o.payLink?.paidAt).map((o): Note => ({ id: (o.payLink!.ask ? 'part:' : 'paid:') + o.id, kind: 'paid', at: o.payLink!.paidAt!, text: o.payLink!.ask ? 'Prepayment for order #{0} came by the link' : 'Order #{0} is paid by the link', args: [String(o.num)], open: { order: o.id } })),
     ...groupChats(chats.filter(c => waitingSince(c) !== null).map((c): Note => ({ id: 'chat:' + c.id + ':' + c.messages.length, kind: 'chat', at: waitingSince(c)!, text: 'Message from {0}', args: [name(c.customerId)], open: { chat: c.id }, late: isLate(c) })), 'Buyers waiting for a reply: {0}', 'chats'),
     ...chats.filter(followUpDue).map((c): Note => ({ id: 'follow:' + c.id, kind: 'follow', at: c.followUpAt!, text: 'Time to write again to {0}', args: [name(c.customerId)], open: { chat: c.id } })),
     ...tasks.filter(x => taskBucket(x, now) === 'overdue').map((x): Note => ({ id: 'task:' + x.id, kind: 'task', at: x.due, text: 'Task is overdue: {0}', args: [x.title], open: { route: 'tasks' } })),

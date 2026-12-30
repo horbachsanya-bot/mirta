@@ -106,7 +106,8 @@ export interface Order {
   /** The promo code that gave `discount`, when there was one. */
   promoCode?: string
   /** The pay link sent to the buyer: when it went out, was opened and was paid. */
-  payLink?: { sentAt: number; openedAt?: number; paidAt?: number }
+  /** `ask`: the part the link asks for, in dollars; without it the link asks for all that is due. Kept after the payment: the link brought a prepayment. */
+  payLink?: { sentAt: number; openedAt?: number; paidAt?: number; ask?: number }
   /** Money given back so far; the order is 'refunded' once it reaches the total. */
   refunded?: number
   /** Money taken in advance while the order still waits for the rest (`pay` stays unpaid or cod); cleared once it is paid in full. */
@@ -754,6 +755,23 @@ export const PAID_TEXT: Record<Lang, (n: number) => string> = {
   pt: n => `Obrigado! Recebemos o pagamento do pedido #${n} e já o estamos a preparar.`,
   uk: n => `Дякуємо! Оплату замовлення #${n} отримали, уже готуємо його до відправлення.`,
 }
+/** The link asks for a part: how much now, how much later. `cod`: the rest is paid on delivery. */
+export const PART_LINK_TEXT: Record<Lang, (n: number, part: string, left: string, url: string, cod: boolean) => string> = {
+  en: (n, p, l, u, cod) => `Here is the link for the prepayment for order #${n}, ${p}: ${u} The rest, ${l}, is paid ${cod ? 'on delivery' : 'later'}.`,
+  de: (n, p, l, u, cod) => `Hier ist der Link für die Anzahlung zur Bestellung #${n}, ${p}: ${u} Den Rest, ${l}, zahlen Sie ${cod ? 'bei der Lieferung' : 'später'}.`,
+  es: (n, p, l, u, cod) => `Aquí tiene el enlace para el anticipo del pedido #${n}, ${p}: ${u} El resto, ${l}, se paga ${cod ? 'en la entrega' : 'más tarde'}.`,
+  fr: (n, p, l, u, cod) => `Voici le lien pour l’acompte de la commande #${n}, ${p} : ${u} Le reste, ${l}, se règle ${cod ? 'à la livraison' : 'plus tard'}.`,
+  pt: (n, p, l, u, cod) => `Aqui está o link para o sinal do pedido #${n}, ${p}: ${u} O restante, ${l}, é pago ${cod ? 'na entrega' : 'mais tarde'}.`,
+  uk: (n, p, l, u, cod) => `Ось посилання для передоплати замовлення #${n}, ${p}: ${u} Решту, ${l}, сплатите ${cod ? 'при отриманні' : 'пізніше'}.`,
+}
+export const PART_PAID_TEXT: Record<Lang, (n: number, part: string, left: string) => string> = {
+  en: (n, p, l) => `Thank you! We received the prepayment of ${p} for order #${n}. ${l} is left to pay.`,
+  de: (n, p, l) => `Vielen Dank! Die Anzahlung von ${p} für Bestellung #${n} ist eingegangen. Offen sind noch ${l}.`,
+  es: (n, p, l) => `¡Gracias! Hemos recibido el anticipo de ${p} del pedido #${n}. Quedan ${l} por pagar.`,
+  fr: (n, p, l) => `Merci ! Nous avons reçu l’acompte de ${p} pour la commande #${n}. Il reste ${l} à payer.`,
+  pt: (n, p, l) => `Obrigado! Recebemos o sinal de ${p} do pedido #${n}. Falta pagar ${l}.`,
+  uk: (n, p, l) => `Дякуємо! Передоплату ${p} за замовлення #${n} отримали. Лишилося сплатити ${l}.`,
+}
 export const INVOICE_TEXT: Record<Lang, (n: number, url: string) => string> = {
   en: (n, u) => `Here is the invoice for order #${n}: ${u}`,
   de: (n, u) => `Hier ist die Rechnung zur Bestellung #${n}: ${u}`,
@@ -787,6 +805,13 @@ export const dueOf = (o: Pick<Order, 'pay' | 'prepaid' | 'total'>) => o.pay === 
 /** The change a prepayment makes, or null when it is not above zero and below what is due (all of it is a full payment). A second one adds up. */
 export const prepayPatch = (o: Order, amount: number): Partial<Order> | null => { const a = cents(amount); return a > 0 && a < cents(dueOf(o)) ? { prepaid: back(cents(o.prepaid ?? 0) + a) } : null }
 export const isFull = (o: Order, amount: number) => cents(amount) > 0 && cents(amount) === cents(dueOf(o))
+/** A part can be asked by a link when the whole sum can, and once for cash on delivery until the parcel leaves. */
+export const canAskPart = (o: Order) => canSendPayLink(o) || (o.pay === 'cod' && !o.prepaid && ['new', 'confirmed', 'packing'].includes(o.status))
+/** The part a link would ask for; undefined: all that is due; null: the amount does not fit. Cash on delivery takes only a part. */
+export const askFor = (o: Order, amount?: number): number | undefined | null =>
+  amount === undefined || isFull(o, amount) ? (canSendPayLink(o) ? undefined : null) : canAskPart(o) && prepayPatch(o, amount) ? back(cents(amount)) : null
+/** What the link asks for now. When the order got cheaper than the asked part, it is all that is due. */
+export const linkSum = (o: Order) => { const a = o.payLink?.ask; return a !== undefined && prepayPatch(o, a) ? a : dueOf(o) }
 /** The change a refund makes, or null when the amount is not positive or is more than what is left. */
 export function refundPatch(o: Order, amount: number): Partial<Order> | null {
   const left = cents(refundLeft(o)), a = cents(amount)

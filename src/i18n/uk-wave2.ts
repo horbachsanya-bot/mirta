@@ -643,6 +643,13 @@ export const W: Record<string, string> = {
   'Remove the status {0}': 'Прибрати статус «{0}»', 'Some orders have this status. Change it in them first.': 'Є замовлення з цим статусом. Спершу змініть його в них.',
   'Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.': 'Сім груп, зверху вниз, а всередині точні статуси. Склад і гроші залежать від групи; у кожну можна додати свої статуси.',
   'Demo: your own statuses are kept while the app is open.': 'Демо: власні статуси зберігаються, доки відкрито застосунок.',
+  // a part by the pay link
+  'Prepayment link sent in the chat: {0}': 'Посилання на передоплату надіслано в чат: {0}', 'Prepayment link created: {0}': 'Посилання на передоплату створено: {0}', 'Prepayment received by the pay link: {0}, {1}': 'Передоплату отримано за посиланням: {0}, {1}',
+  'Prepayment received, {0} left to pay': 'Передоплату отримано, лишилося {0}', 'Prepayment for order #{0} came by the link': 'Передоплата за замовлення #{0} надійшла за посиланням',
+  'The buyer pays on delivery. A link can take a part of it in advance.': 'Покупець платить при отриманні. Частину можна взяти наперед за посиланням.', 'Prepayment of {0} came by the pay link {1} at {2}.': 'Передоплату {0} отримано за посиланням {1} о {2}.', 'It asks for {0} out of {1}.': 'У ньому {0} із {1}.',
+  'Send a link for the rest': 'Посилання на решту', 'Ask for a part': 'Попросити частину', 'Change the amount': 'Змінити суму', 'Pay now': 'Сплатити зараз', 'Pay later': 'Сплатити пізніше', 'On delivery': 'При отриманні',
+  'Prepayment received. Thank you!': 'Передоплату отримано. Дякуємо!', 'Pay link for order #{0}': 'Посилання на оплату #{0}', 'Enter an amount below {0}: the buyer pays the rest on delivery': 'Введіть суму, меншу за {0}: решту покупець платить при отриманні',
+  'The link will ask for all that is due.': 'Посилання буде на всю суму, що лишилася.', 'Demo: the link goes to the chat of the buyer inside the app, no real payment is made.': 'Демо: посилання з’явиться в чаті покупця в застосунку, справжнього платежу немає.',
   // pipelines
   'Pipelines': 'Воронки', 'All pipelines': 'Усі воронки', 'Retail': 'Роздріб', 'Repeat sales': 'Повторні продажі',
   'Price list requested': 'Запит прайсу', 'Samples sent': 'Зразки надіслано', 'Terms agreed': 'Умови погоджено', 'Contract and prepayment': 'Договір і передоплата',
