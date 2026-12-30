@@ -1,5 +1,5 @@
 // Run with `npm run check` (Node 22.18+ runs TypeScript directly).
-import { CLINIC, C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, DEFAULTS, HOUR, MIN, PATIENTS, SERVICES, VISITS, WAITING, addDays, atHour, bookingError, dayStart, endOf, freeSlots, misfits, nextDays, nextFree, offerFor, offerText, reminderText, scheduleError, scheduled, C_CHATS, bookedText, cChatQueue, chatLate, waitText, waitsSince, wishFromChat, wishSlots, type CChat, type Config, type Visit } from '../src/clinic.ts'
+import { CLINIC, C_TEMPLATES, C_TEMPLATE_GROUPS, P_TAG_PRESETS, fillCTemplate, C_NOW, DEFAULTS, HOUR, MIN, PATIENTS, SERVICES, VISITS, WAITING, addDays, atHour, bookingError, dayStart, endOf, freeSlots, misfits, nextDays, nextFree, offerFor, offerText, reminderText, scheduleError, scheduled, C_CHATS, bookedText, cChatQueue, chatLate, waitText, waitsSince, wishFromChat, wishSlots, ADMINS, C_PAST, REQUESTS, clinicStats, type CChat, type Config, type Visit } from '../src/clinic.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const day = (n: number) => addDays(dayStart(C_NOW), n)   // 0 is Friday, 1 Saturday, 2 Sunday, 4 Tuesday
@@ -82,5 +82,18 @@ ok(new Set(PATIENTS.map(p => p.name)).size === PATIENTS.length && new Set(PATIEN
   ok(C_TEMPLATES.every(t => (t.text.match(/\{(\w+)\}/g) ?? []).every(f => ['{name}', '{clinic}', '{address}', '{time}'].includes(f))), 'clinic templates use only known fields')
   ok(fillCTemplate('{name}, {clinic}, {time}', 'Maya Shah') === `Maya, ${CLINIC}, {time}` && !fillCTemplate('{time}', 'A', C_NOW).includes('{'), 'a clinic template fills the visit time only when there is a visit')
   ok(new Set(P_TAG_PRESETS.map(t => t.name)).size === P_TAG_PRESETS.length && PATIENTS.some(p => p.tags?.length) && PATIENTS.every(p => (p.tags ?? []).every(t => P_TAG_PRESETS.some(x => x.name === t))), 'patient labels are unique and the demo uses ready ones')
+}
+// administrator figures
+{
+  const C = DEFAULTS, ch = (more: Partial<CChat>, ...msgs: [from: 'us' | 'them', minsAgo: number, text: string][]): CChat => ({ id: 'x', via: 'telegram', name: 'X', unread: 0, msgs: msgs.map(([from, a, text]) => ({ from, at: C_NOW - a * MIN, text })), ...more })
+  const chats = [ch({ by: 'a1', end: 'booked' }, ['them', 30, 'a cleaning tomorrow?'], ['us', 26, 'Yes']), ch({ by: 'a1' }, ['them', 40, 'Is there parking?'], ['us', 20, 'Yes']), ch({}, ['them', 50, 'a check-up please'])]
+  const site = { ...REQUESTS[0], at: C_NOW - 50 * MIN }
+  const s = clinicStats(C, chats, [{ ...site, status: 'declined', by: 'a1', doneAt: C_NOW }, site], [{ ...v, start: C_NOW - HOUR, status: 'noshow', by: 'a1' }, { ...v, by: 'a1' }], 30, []), a1 = s.rows[0]
+  ok(s.rows.length === 1 && a1.n === 3 && a1.asks === 2 && a1.booked === 1, 'a question is not a lost booking, an unanswered request is in nobody’s row')
+  ok(a1.late === 1 && a1.replyMin === 20, 'a website request may wait an hour, a messenger 15 minutes')
+  ok(a1.over === 1 && a1.missed === 1 && s.all.n === 5 && s.all.late === 2, 'only visits that are over count for no-shows; the totals keep what nobody took')
+  const d = clinicStats(C, C_CHATS, REQUESTS, VISITS, 30), w = clinicStats(C, C_CHATS, REQUESTS, VISITS, 7)
+  ok(d.rows.length === ADMINS.length && d.all.over === VISITS.filter(x => x.status === 'came' || x.status === 'noshow').length && w.all.n < d.all.n, 'the demo has figures for every administrator, and every visit has its author')
+  ok(d.sources.reduce((n, x) => n + x.n, 0) === d.all.n && d.all.n === C_PAST.length + C_CHATS.length + REQUESTS.length, 'sources add up to all requests')
 }
 console.log(`Clinic checks passed. ${VISITS.length} demo visits.`)

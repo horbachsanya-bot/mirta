@@ -36,4 +36,5 @@ export const CLINIC_NAV: NavItem[] = [
   { id: 'c-requests', label: 'Requests', icon: Inbox },
   { id: 'c-reminders', label: 'Reminders', icon: AlarmClock },
   { id: 'c-patients', label: 'Patients', icon: Users },
+  { id: 'c-analytics', label: 'Analytics', icon: BarChart3, group: 'Insights' },
 ]

@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { AlarmClock, CalendarX, Check, Globe, Hourglass, Inbox, MessageCircle, Phone, Search, Send, UserCheck, UserPlus, X } from 'lucide-react'
-import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, cChatQueue, chatLate, CHAT_VIA, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
+import { P_TAG_PRESETS, C_NOW, CLINIC, PART, VIA, dayName, dayStart, endOf, isLive, isUpcoming, misfits, nextDays, nextFree, offerFor, cChatQueue, clinicStats, chatLate, CHAT_VIA, samePhone, scheduled, validPhone, waitsSince, when, wishFromChat, type Part, type Patient, type Via, type Visit } from '../clinic'
 import { ME, clock } from '../data'
 import { useClinic } from '../clinicStore'
 import { useQuick, useSort, useStore, Filters, Avatar, Badge, Drawer, Modal, Seg, Tag, TagEditor, tagText } from '../ui'
@@ -12,7 +12,7 @@ import { ListWidget, WidgetScreen, useWidgets, type Line } from './Widgets'
 const n = (k: number, one: string, many = one + 's') => `${k} ${tn(k, one, many)}`
 const byStart = (a: Visit, b: Visit) => a.start - b.start
 
-type Widget = 'kpi' | 'load' | 'queue' | 'c-calendar' | 'c-chats' | 'c-requests' | 'c-reminders' | 'c-patients'
+type Widget = 'kpi' | 'load' | 'queue' | 'c-calendar' | 'c-chats' | 'c-requests' | 'c-reminders' | 'c-patients' | 'c-analytics'
 const GROUPS: { label: string; items: [Widget, string][] }[] = [{ label: 'Today', items: [['kpi', 'Figures of the day'], ['load', 'Doctors today'], ['queue', 'What to do now']] }, { label: 'Sections', items: CLINIC_NAV.slice(1).map(x => [x.id as Widget, x.label]) }]
 
 export function ClinicToday() {
@@ -76,6 +76,7 @@ export function ClinicToday() {
         'c-requests': list('c-requests', t('New: {0}, waiting for a time: {1}', fresh.length, waiting.length), fresh.map(r => ({ id: r.id, title: r.name, sub: t(service(r.serviceId).name), right: dayName(r.day) })), () => { setRequestsTab('new'); go('c-requests') }),
         'c-reminders': list('c-reminders', t('Demo: nothing is really sent.'), coming.map(r => ({ id: r.v.id + r.hours, title: patient(r.v.patientId).name, sub: VIA[patient(r.v.patientId).via], right: when(r.at), open: () => setOpenVisit(r.v.id) }))),
         'c-patients': list('c-patients', t('Did not come and have no new time: {0}', lost.length), lost.map(v => ({ id: v.id, title: patient(v.patientId).name, sub: patient(v.patientId).phone, right: dayName(v.start), open: () => setOpenVisit(v.id) }))),
+        'c-analytics': list('c-analytics', t('Requests that ended in a visit, 30 days'), clinicStats(cfg, chats, requests, visits, 30).rows.map(r => ({ id: r.m.id, title: r.m.name, sub: t('{0} of {1} requests', r.booked, r.asks), right: r.asks ? Math.round(r.booked / r.asks * 100) + '%' : '—' }))),
   }
   return <WidgetScreen w={set}>{w => cards[w]}</WidgetScreen>
 }

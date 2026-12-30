@@ -92,6 +92,8 @@ export interface Chat { id: string; customerId: string; channel: ChannelId; unre
   managerId?: string
   /** A pipeline stage id, 'lost' or 'none' (not a sale: returns, delivery questions). */
   stage: string; lostReason?: string
+  /** Where the buyer came from (a key of LEAD_SOURCES); '' when a manager cleared it. Read it through `sourceOf`. */
+  source?: string
   /** When to write again if the buyer stays silent. */
   followUpAt?: number
   /** The order created from this chat. */
@@ -640,7 +642,12 @@ export function customerSummary(id: string, orders: Order[]) {
 // ---------------------------------------------------------------------------
 // Manager figures: speed of the first reply, share of sales chats that became an order, why buyers leave.
 /** One finished or running chat, reduced to what the figures need. */
-export interface ChatRecord { managerId: string; at: number; replyMin?: number; late: boolean; sale: boolean; revenue?: number; lost?: string }
+export interface ChatRecord { managerId: string; at: number; replyMin?: number; late: boolean; sale: boolean; revenue?: number; lost?: string; source?: string }
+/** Where buyers who write come from. A manager picks it in the chat; nothing is read from an ad account. */
+export const LEAD_SOURCES: Record<string, string> = { ad: 'Ad', post: 'Post or reel', story: 'Story', blogger: 'Blogger', friend: 'Recommendation', again: 'Bought before', search: 'Search or website', market: 'Marketplace' }
+/** A chat from a marketplace or from an own store names its source by itself. */
+export const sourceOf = (c: Chat): string => c.source ?? { market: 'market', store: 'search', social: '' }[kindOf(c.channel)]
+for (const [id, source] of Object.entries({ ch0: 'ad', ch4: 'friend', ch5: 'post', ch7: 'story', ch9: 'again', ua1: 'ad', ua2: 'post', ua4: 'blogger' })) CHATS.find(c => c.id === id)!.source = source
 // Demo history of the last 30 days. Its own generator, so the seeded data above does not shift.
 const pastRnd = (() => { let s = 7; return () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648 })()
 const PROFILE: [id: string, chats: number, replyMin: number, sales: number, win: number][] = [['m1', 22, 8, .8, .36], ['m2', 64, 4, .85, .33], ['m3', 58, 9, .85, .27], ['m5', 41, 6, .15, .2]]
@@ -653,16 +660,19 @@ export const PAST_CHATS: ChatRecord[] = PROFILE.flatMap(([managerId, n, reply, s
     revenue: sale && end < win ? Math.round(20 + pastRnd() * 200) : undefined,
     lost: sale && end >= win && end < win + .4 ? LOST_WEIGHTS.find(p => (w -= p[1]) <= 0)![0] : undefined }
 }))
-/** A live chat as a record. Unowned chats belong to nobody's figures. */
-export function chatRecord(c: Chat, orders: Order[]): ChatRecord | null {
-  if (!c.managerId) return null
+// Sources of the past chats: a second pass, so the figures above stay as they were. Ads bring many, recommendations and earlier buyers order more often.
+const SRC_WON: [string, number][] = [['ad', 5], ['again', 6], ['friend', 5], ['post', 4], ['story', 3], ['search', 3], ['blogger', 2], ['market', 2], ['', 1]], SRC_REST: [string, number][] = [['ad', 9], ['post', 5], ['story', 4], ['blogger', 4], ['search', 3], ['market', 2], ['friend', 1], ['again', 1], ['', 2]]
+for (const r of PAST_CHATS) { const l = r.revenue !== undefined ? SRC_WON : SRC_REST; let w = pastRnd() * l.reduce((s, x) => s + x[1], 0); r.source = l.find(p => (w -= p[1]) <= 0)![0] }
+/** A live chat as a record. Unowned chats belong to nobody's figures, but they still came from somewhere (`owned` false). */
+export function chatRecord(c: Chat, orders: Order[], owned = true): ChatRecord | null {
+  if (owned && !c.managerId) return null
   const i = c.messages.findIndex(m => m.from === 'them'); if (i < 0) return null
   const asked = c.messages[i].at, reply = c.messages.slice(i).find(m => m.from === 'us')
   const replyMin = reply ? Math.round((reply.at - asked) / 60e3) : undefined
   const order = orders.find(o => o.id === c.saleOrderId && o.status !== 'cancelled')
-  return { managerId: c.managerId, at: asked, replyMin, late: (replyMin ?? (NOW - asked) / 60e3) > SLA_MIN, sale: c.stage !== 'none', revenue: order?.total, lost: c.stage === 'lost' ? c.lostReason ?? 'other' : undefined }
+  return { managerId: c.managerId ?? '', source: sourceOf(c), at: asked, replyMin, late: (replyMin ?? (NOW - asked) / 60e3) > SLA_MIN, sale: c.stage !== 'none', revenue: order?.total, lost: c.stage === 'lost' ? c.lostReason ?? 'other' : undefined }
 }
-const median = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : Math.round((s[h - 1] + s[h]) / 2) }
+export const median = (a: number[]) => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), h = s.length >> 1; return s.length % 2 ? s[h] : Math.round((s[h - 1] + s[h]) / 2) }
 export interface ManagerStat { m: Member; chats: number; replyMin: number | null; late: number; sales: number; orders: number; revenue: number }
 /** Figures per manager and the reasons of lost chats over the last `days`. Not-a-sale chats count for speed, not for sales. */
 export function chatStats(chats: Chat[], orders: Order[], days: number, past: ChatRecord[] = PAST_CHATS) {
@@ -673,6 +683,14 @@ export function chatStats(chats: Chat[], orders: Order[], days: number, past: Ch
   const lostAll = recs.filter(r => r.lost)
   const lost = Object.entries(LOST_REASONS).map(([id, label]) => ({ id, label, n: lostAll.filter(r => r.lost === id).length })).filter(x => x.n).sort((a, b) => b.n - a.n)
   return { rows, lost, lostTotal: lostAll.length, sales: recs.filter(r => r.sale).length }
+}
+
+export interface SourceStat { id: string; label: string; chats: number; orders: number; lost: number; revenue: number }
+/** Sales chats by where the buyer came from, chats nobody owns yet included. */
+export function sourceStats(chats: Chat[], orders: Order[], days: number, past: ChatRecord[] = PAST_CHATS): SourceStat[] {
+  const leads = [...past, ...chats.flatMap(c => chatRecord(c, orders, false) ?? [])].filter(r => r.sale && NOW - r.at < days * D)
+  return Object.entries({ ...LEAD_SOURCES, '': 'Not set' }).map(([id, label]) => { const l = leads.filter(r => (r.source ?? '') === id), won = l.filter(r => r.revenue !== undefined)
+    return { id, label, chats: l.length, orders: won.length, lost: l.filter(r => r.lost).length, revenue: won.reduce((s, r) => s + r.revenue!, 0) } }).filter(r => r.chats).sort((a, b) => b.chats - a.chats)
 }
 
 // --- Money and documents: pay link, invoice number, refunds. Demo only: no payment provider is called.

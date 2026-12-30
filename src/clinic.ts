@@ -1,6 +1,6 @@
 // Demo data and scheduling rules for the clinic workspace. No React here, so checks/clinic.ts can run it in Node.
 import { dateLocale, t as tr } from './i18n.ts'
-import { DAY, clock } from './data.ts'
+import { DAY, TEAM, clock, median, type Member } from './data.ts'
 
 export const CLINIC = 'Brightside Dental'
 /** Same demo day as the shop, but mid-morning: the clinic needs a day in progress. */
@@ -26,8 +26,8 @@ export interface Service { id: string; name: string; mins: number }
 /** `note` is for the team only and never goes into a message. */
 export interface Patient { id: string; name: string; phone: string; hue: number; consent: boolean; via: Via; note?: string; tags?: string[] }
 export interface Msg { from: 'us' | 'them'; at: number; text: string }
-export interface Visit { id: string; patientId: string; doctorId: string; serviceId: string; start: number; mins: number; status: VisitStatus; msgs: Msg[] }
-export interface Request { id: string; at: number; name: string; phone: string; serviceId: string; day: number; part: Part; consent: boolean; via: Via; status: 'new' | 'booked' | 'waiting' | 'declined' }
+export interface Visit { id: string; patientId: string; doctorId: string; serviceId: string; start: number; mins: number; status: VisitStatus; msgs: Msg[]; /** Who booked it. */ by?: string }
+export interface Request { id: string; at: number; name: string; phone: string; serviceId: string; day: number; part: Part; consent: boolean; via: Via; status: 'new' | 'booked' | 'waiting' | 'declined'; /** Who handled it and when. */ by?: string; doneAt?: number }
 /** Someone who wants a time on a day that has nothing suitable yet. */
 export interface Waiting { id: string; at: number; patientId: string; serviceId: string; day: number; part: Part }
 /** Everything the clinic changes in Settings. `remindBefore` is in hours. */
@@ -164,7 +164,7 @@ export const WAITING: Waiting[] = [
 export type ChatVia = 'instagram' | 'telegram' | 'viber' | 'whatsapp' | 'facebook'
 export const CHAT_VIA: Record<ChatVia, string> = { instagram: 'Instagram', telegram: 'Telegram', viber: 'Viber', whatsapp: 'WhatsApp', facebook: 'Facebook' }
 /** `patientId` is missing while the person is not in the patient list yet. */
-export interface CChat { id: string; via: ChatVia; name: string; patientId?: string; unread: number; msgs: Msg[] }
+export interface CChat { id: string; via: ChatVia; name: string; patientId?: string; unread: number; msgs: Msg[]; /** Who answers it: the first to reply or to book. */ by?: string; /** What the request ended with. */ end?: 'booked' | 'waiting' }
 /** When the person started waiting for an answer, or null when the last word is ours. */
 export function waitsSince(ch: CChat): number | null {
   let since: number | null = null
@@ -262,4 +262,45 @@ export const C_TEMPLATES: CTemplate[] = [
 export function fillCTemplate(text: string, name: string, next?: number) {
   const known: Record<string, string | undefined> = { name: name.split(' ')[0], clinic: CLINIC, address: tr(CLINIC_ADDRESS), time: next === undefined ? undefined : when(next) }
   return tr(text).replace(/\{(\w+)\}/g, (m, k: string) => known[k] ?? m)
+}
+
+// ---------------------------------------------------------------------------
+// Administrator figures: how fast requests are answered, how many end in a visit, how many patients then come.
+/** The owner is in the list because what is done in the demo is signed by whoever uses the app. */
+export const ADMINS: Member[] = [TEAM[0], { id: 'a1', name: 'Olena Marsh', role: 'Administrator', hue: 145 }, { id: 'a2', name: 'Kate Ruiz', role: 'Administrator', hue: 35 }]
+export type LeadVia = ChatVia | 'site'
+/** One request, reduced to what the figures need. A `question` is not about booking, so it counts for speed only. */
+export interface CRecord { by?: string; at: number; via: LeadVia; replyMin?: number; late: boolean; end: 'booked' | 'waiting' | 'lost' | 'open' | 'question' }
+/** Minutes a person may wait: a messenger is a conversation, a website form is not. */
+export const lateAfter = (via: LeadVia) => via === 'site' ? 60 : 15
+VISITS.forEach((v, i) => { v.by = ['a1', 'a2', 'a1', 'm1', 'a2', 'a1'][i % 6] })
+C_CHATS.find(c => c.id === 'cc5')!.by = 'a1'
+const C_PROFILE: [by: string, requests: number, replyMin: number, win: number][] = [['m1', 21, 9, .5], ['a1', 74, 4, .66], ['a2', 58, 8, .54]]
+export const C_PAST: CRecord[] = C_PROFILE.flatMap(([by, n, reply, win]) => Array.from({ length: n }, (): CRecord => {
+  const via = pick<LeadVia>(['site', 'site', 'site', 'instagram', 'instagram', 'instagram', 'telegram', 'telegram', 'viber', 'whatsapp', 'facebook']), r = rnd()
+  const replyMin = Math.max(1, Math.round(reply * (via === 'site' ? 3 : 1) * (.3 + 2 * r * r) + (rnd() < .07 ? 20 + rnd() * 80 : 0))), end = rnd()
+  return { by, via, at: C_NOW - (.5 + rnd() * 29.5) * DAY, replyMin, late: replyMin > lateAfter(via), end: rnd() < .2 ? 'question' : end < win ? 'booked' : end < win + .08 ? 'waiting' : 'lost' }
+}))
+/** Whether the person asked to book, answered or not. */
+export const askedToBook = (c: Config, ch: CChat) => !!wishFromChat(c, { ...ch, msgs: ch.msgs.filter(m => m.from === 'them') })
+export function cRecords(c: Config, chats: CChat[], requests: Request[]): CRecord[] {
+  const rec = (via: LeadVia, at: number, reply: number | undefined, by: string | undefined, end: CRecord['end']): CRecord => { const replyMin = reply === undefined ? undefined : Math.round((reply - at) / MIN)
+    return { by, via, at, replyMin, late: (replyMin ?? (C_NOW - at) / MIN) > lateAfter(via), end } }
+  return [
+    ...requests.map(r => rec('site', r.at, r.doneAt, r.by, r.status === 'new' ? 'open' : r.status === 'declined' ? 'lost' : r.status)),
+    ...chats.flatMap(ch => { const i = ch.msgs.findIndex(m => m.from === 'them'); return i < 0 ? [] : [rec(ch.via, ch.msgs[i].at, ch.msgs.slice(i).find(m => m.from === 'us')?.at, ch.by, ch.end ?? (askedToBook(c, ch) ? 'open' : 'question'))] }),
+  ]
+}
+const share = (l: CRecord[]) => ({ n: l.length, asks: l.filter(r => r.end !== 'question').length, booked: l.filter(r => r.end === 'booked').length })
+/** Figures over the last `days`. Unanswered requests belong to no administrator, but count in the totals and the sources. */
+export function clinicStats(c: Config, chats: CChat[], requests: Request[], visits: Visit[], days: number, past: CRecord[] = C_PAST) {
+  const recs = [...past, ...cRecords(c, chats, requests)].filter(r => C_NOW - r.at < days * DAY)
+  const over = visits.filter(v => (v.status === 'came' || v.status === 'noshow') && C_NOW - v.start < days * DAY)
+  const sum = (l: CRecord[], vs: Visit[]) => ({ ...share(l), replyMin: median(l.flatMap(r => r.replyMin ?? [])), late: l.filter(r => r.late).length, over: vs.length, missed: vs.filter(v => v.status === 'noshow').length })
+  const people = [...ADMINS, ...TEAM.filter(m => !ADMINS.includes(m))]
+  return {
+    all: sum(recs, over),
+    rows: people.map(m => ({ m, ...sum(recs.filter(r => r.by === m.id), over.filter(v => v.by === m.id)) })).filter(r => r.n || r.over).sort((a, b) => b.booked - a.booked),
+    sources: (['site', ...Object.keys(CHAT_VIA)] as LeadVia[]).map(via => ({ via, ...share(recs.filter(r => r.via === via)) })).filter(r => r.n).sort((a, b) => b.n - a.n),
+  }
 }

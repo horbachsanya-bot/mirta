@@ -628,6 +628,14 @@ export const W: Record<string, string> = {
   'I am away': 'Я на перерві', 'New chats go to other managers meanwhile': 'Нові чати поки йдуть іншим менеджерам', 'You see the app as {0}, {1}': 'Ви переглядаєте як {0}, {1}', 'Back to {0}': 'Назад: {0}',
   'This section is closed for you': 'Цей розділ для вас закритий', 'The owner opens sections for each role in Settings, Team.': 'Власник відкриває розділи для кожної ролі в налаштуваннях, вкладка «Команда».',
   'Search proposals': 'Пошук пропозицій', 'Search invoices': 'Пошук рахунків', 'Search payments': 'Пошук оплат',
+  'Source': 'Джерело', 'Where the buyer came from': 'Звідки прийшов покупець', 'Not set': 'Не вказано', 'Ad': 'Реклама', 'Post or reel': 'Допис або Reels', 'Story': 'Сторіз', 'Blogger': 'Блогер', 'Recommendation': 'Рекомендація', 'Bought before': 'Купували раніше', 'Search or website': 'Пошук або сайт', 'Marketplace': 'Маркетплейс',
+  'Where requests come from': 'Звідки приходять заявки', 'No requests in this period.': 'За цей період заявок немає.', 'Sales chats': 'Чати про продаж',
+  'Most requests: {0}. Most often ends in an order: {1}, {2}%.': 'Найбільше заявок: {0}. Найчастіше доходять до замовлення: {1}, {2}%.',
+  'A manager picks the source in the chat, next to the buyer’s contacts. Marketplace and store chats get it by themselves.': 'Джерело вказує менеджер у чаті, поруч із контактами покупця. Для чатів із маркетплейсів і магазинів воно ставиться саме.',
+  'Administrator': 'Адміністратор', 'How administrators handle requests': 'Як адміністратори працюють із заявками', 'Ended in a visit': 'Частка записів', 'Requests that ended in a visit, 30 days': 'Заявки, що завершилися записом, за 30 днів',
+  '{0} of {1} requests': '{0} із {1} заявок', '{0} late': 'із запізненням: {0}', 'Website and messages': 'Сайт і повідомлення', 'Clinic website': 'Сайт клініки',
+  'Demo history of the period plus what you do here. Reply or book, and the figures move.': 'Демо-історія за період і те, що ви робите тут. Відповідайте або записуйте, і цифри зміняться.',
+  'First reply is the median. Late means over {0} minutes in a messenger or {1} on a website request. Questions that are not about booking do not lower the share of visits. No-shows are counted over the visits in the calendar, by who booked them.': 'Перша відповідь — це медіана. «Із запізненням» означає понад {0} хв у месенджері або понад {1} хв для заявки із сайту. Питання не про запис частку візитів не знижують. Неявки рахуються за візитами в календарі: за тим, хто записав пацієнта.',
   '{0} is already packed in full.': '{0} уже спаковано повністю.',
 }
 export const WP: Record<string, [string, string, string]> = { buyer: ['покупець', 'покупці', 'покупців'], 'open chat': ['відкритий чат', 'відкриті чати', 'відкритих чатів'], message: ['повідомлення', 'повідомлення', 'повідомлень'], deal: ['угода', 'угоди', 'угод'] }

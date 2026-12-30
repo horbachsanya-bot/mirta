@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react'
-import { C_CHATS, C_NOW, DEFAULTS, PATIENTS, REQUESTS, VISITS, WAITING, CANCELLED_TEXT, bookingError, confirmedText, isUpcoming, movedText, offerText, reminderText, samePhone, type Msg, type Patient, type Request, type Via, type Visit, type VisitStatus, type Waiting } from './clinic'
+import { C_CHATS, C_NOW, DEFAULTS, PATIENTS, REQUESTS, VISITS, WAITING, CANCELLED_TEXT, bookingError, confirmedText, isUpcoming, movedText, offerText, askedToBook, reminderText, samePhone, type Msg, type Patient, type Request, type Via, type Visit, type VisitStatus, type Waiting } from './clinic'
+import { ME } from './data'
 import { t, tn } from './i18n'
 
 export interface NewPatient { name: string; phone: string; consent: boolean; via: Via }
@@ -36,12 +37,14 @@ export function useClinicState(toast: (text: string) => void) {
     return known ? { ...known, consent: who.consent, via: who.via } : { ...who, id: 'pt' + Date.now(), hue: (patients.length * 47) % 360 }
   }
   const savePatient = (p: Patient) => setPatients(ps => ps.some(x => x.id === p.id) ? ps.map(x => x.id === p.id ? p : x) : [...ps, p])
-  const closeRequest = (id: string | undefined, status: Request['status']) => { if (id) setRequests(rs => rs.map(r => r.id === id ? { ...r, status } : r)) }
+  const closeRequest = (id: string | undefined, status: Request['status']) => { if (id) setRequests(rs => rs.map(r => r.id === id ? { ...r, status, by: ME.id, doneAt: C_NOW } : r)) }
+  // the patient's own chat about booking ends with this too, whichever form was used
+  const closeChat = (patientId: string, end: 'booked' | 'waiting') => setChats(cs => cs.map(c => c.patientId === patientId && c.end !== 'booked' && askedToBook(cfg, c) ? { ...c, end, by: c.by ?? ME.id } : c))
 
   return {
     cfg, setCfg, doctor, service, waiting, requestsTab, setRequestsTab,
     chats, chatFocus, setChatFocus,
-    sayInChat: (id: string, text: string) => setChats(cs => cs.map(c => c.id === id ? { ...c, unread: 0, msgs: [...c.msgs, say('us', text)] } : c)),
+    sayInChat: (id: string, text: string) => setChats(cs => cs.map(c => c.id === id ? { ...c, unread: 0, by: c.by ?? ME.id, msgs: [...c.msgs, say('us', text)] } : c)),
     readChat: (id: string) => setChats(cs => cs.map(c => c.id === id && c.unread ? { ...c, unread: 0 } : c)),
     /** Saves the person who wrote as a patient, or finds one by phone, and ties the chat to them. */
     linkChat: (id: string, who: NewPatient) => {
@@ -64,8 +67,8 @@ export function useClinicState(toast: (text: string) => void) {
       const err = bookingError(cfg, visits, slot)
       if (err) return err
       savePatient(p)
-      setVisits(vs => [...vs, { ...slot, id: 'v' + Date.now(), status: 'booked', msgs: [] }])
-      closeRequest(b.requestId, 'booked')
+      setVisits(vs => [...vs, { ...slot, id: 'v' + Date.now(), status: 'booked', msgs: [], by: ME.id }])
+      closeRequest(b.requestId, 'booked'); closeChat(p.id, 'booked')
       toast(t('{0} is booked', p.name))
       return null
     },
@@ -73,7 +76,7 @@ export function useClinicState(toast: (text: string) => void) {
       const p = resolve(who)
       savePatient(p)
       setWaiting(ws => [...ws, { ...w, id: 'w' + Date.now(), at: C_NOW, patientId: p.id }])
-      closeRequest(requestId, 'waiting')
+      closeRequest(requestId, 'waiting'); closeChat(p.id, 'waiting')
       toast(t('{0} is on the waiting list', p.name))
     },
     /** Holds a free time for someone from the waiting list: an unconfirmed visit plus a message. */
@@ -81,9 +84,10 @@ export function useClinicState(toast: (text: string) => void) {
       const p = patient(w.patientId), slot = { ...at, serviceId: w.serviceId, patientId: p.id, mins: service(w.serviceId).mins }
       const err = bookingError(cfg, visits, slot)
       if (err) { toast(err); return }
-      const v: Visit = { ...slot, id: 'v' + Date.now(), status: 'booked', msgs: [] }
+      const v: Visit = { ...slot, id: 'v' + Date.now(), status: 'booked', msgs: [], by: ME.id }
       setVisits(vs => [...vs, p.consent ? { ...v, msgs: [say('us', offerText(v, p))] } : v])
-      setWaiting(ws => ws.filter(x => x.id !== w.id))
+      setWaiting(ws => ws.filter(x => x.id !== w.id)); closeChat(p.id, 'booked')
+      setRequests(rs => rs.map(r => r.status === 'waiting' && r.serviceId === w.serviceId && samePhone(r.phone, p.phone) ? { ...r, status: 'booked' } : r))
       toast(p.consent ? t('Offered to {0} (demo)', p.name) : t('Time held. Call {0}: no consent for messages', p.name))
     },
     stopWaiting: (id: string) => { setWaiting(ws => ws.filter(w => w.id !== id)); toast(t('Removed from the waiting list')) },

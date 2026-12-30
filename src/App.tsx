@@ -16,6 +16,7 @@ import { ClinicCtx, useClinicState } from './clinicStore'
 import ClinicCalendar, { BookVisit, VisitDrawer } from './screens/ClinicCalendar'
 import { ClinicToday, ClinicRequests, ClinicReminders, ClinicPatients } from './screens/Clinic'
 import ClinicSettings from './screens/ClinicSettings'
+import ClinicAnalytics from './screens/ClinicAnalytics'
 import ClinicChats from './screens/ClinicChats'
 import { countImported } from './importer'
 import { AWAY, OWNER, can, canOpen } from './team'
@@ -26,7 +27,7 @@ import { ROAD, keptForOrders, arriveTransfer, returnTransfer, splitStock, stockF
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
-const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products', stock: 'Stock levels', warehouses: 'Warehouses', stocktake: 'Stock-taking', transfers: 'Transfers', promos: 'Promotions', finance: 'Money', analytics: 'Analytics', settings: 'Settings', tasks: 'Tasks', calendar: 'Calendar', companies: 'Companies', sequences: 'Message sequences', proposals: 'Proposals', contracts: 'Contracts', invoices: 'Invoices', payments: 'Payments', services: 'Services', forecast: 'Forecast', activity: 'Activity', 'c-home': 'Today', 'c-chats': 'Messages', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-settings': 'Settings' }
+const TITLES: Record<Route, string> = { home: 'Today', orders: 'Orders', pipeline: 'Pipeline', chats: 'Chats', customers: 'Customers', products: 'Products', stock: 'Stock levels', warehouses: 'Warehouses', stocktake: 'Stock-taking', transfers: 'Transfers', promos: 'Promotions', finance: 'Money', analytics: 'Analytics', settings: 'Settings', tasks: 'Tasks', calendar: 'Calendar', companies: 'Companies', sequences: 'Message sequences', proposals: 'Proposals', contracts: 'Contracts', invoices: 'Invoices', payments: 'Payments', services: 'Services', forecast: 'Forecast', activity: 'Activity', 'c-home': 'Today', 'c-chats': 'Messages', 'c-requests': 'Requests', 'c-calendar': 'Calendar', 'c-reminders': 'Reminders', 'c-patients': 'Patients', 'c-analytics': 'Analytics', 'c-settings': 'Settings' }
 
 function readTheme(): 'dark' | 'light' {
   // the key changed with the new look, so the light theme is what everyone sees first
@@ -287,7 +288,7 @@ export default function App() {
   const mute = (k: NoteKind) => setMuted(m => { const next = m.includes(k) ? m.filter(x => x !== k) : [...m, k]; try { localStorage.setItem('mirta-notify-off', JSON.stringify(next)) } catch { /* storage may be blocked */ } return next })
   const visit = clinic.visits.find(v => v.id === clinic.openVisit)
   const open = openId ? orders.find(o => o.id === openId) : null
-  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, tasks: Tasks, calendar: Calendar, companies: Companies, sequences: Sequences, proposals: Proposals, contracts: Contracts, invoices: Invoices, payments: Payments, services: Services, forecast: Forecast, activity: Activity, stock: Stock, warehouses: Warehouses, stocktake: Stocktake, transfers: Transfers, promos: Promos, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-settings': ClinicSettings }[route]
+  const Screen = { home: Dashboard, orders: Orders, pipeline: Pipeline, chats: Chats, customers: Customers, products: Products, finance: Finance, analytics: Analytics, settings: Settings, tasks: Tasks, calendar: Calendar, companies: Companies, sequences: Sequences, proposals: Proposals, contracts: Contracts, invoices: Invoices, payments: Payments, services: Services, forecast: Forecast, activity: Activity, stock: Stock, warehouses: Warehouses, stocktake: Stocktake, transfers: Transfers, promos: Promos, 'c-home': ClinicToday, 'c-chats': ClinicChats, 'c-requests': ClinicRequests, 'c-calendar': ClinicCalendar, 'c-reminders': ClinicReminders, 'c-patients': ClinicPatients, 'c-analytics': ClinicAnalytics, 'c-settings': ClinicSettings }[route]
   const settings: Route = inClinic ? 'c-settings' : 'settings'
 
   return (

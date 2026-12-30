@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Plus } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
+import { CHANNELS, CHANNEL_IDS, TEAM, STAGES, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
 import { useStore, useQuick, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
@@ -80,6 +80,7 @@ export function Analytics() {
   const { orders, deals, chats, go } = useStore()
   const [days, setDays] = useState<'7' | '30'>('30'), [tab, setTab] = useState<'sales' | 'sources' | 'products' | 'chats' | 'money'>('sales'), [chan, setChan] = useState<ChannelId | null>(null)
   const cs = chatStats(chats, orders, Number(days)), waiting = chats.filter(c => waitingSince(c) !== null)
+  const srcs = sourceStats(chats, orders, Number(days)), named = srcs.filter(x => x.id), best = named.filter(x => x.chats >= 5 && x.orders).sort((a, b) => b.orders / b.chats - a.orders / a.chats)[0]
   const pct = (a: number, b: number) => b ? Math.round((a / b) * 100) + '%' : '—'
   const inDays = orders.filter(o => NOW - o.createdAt < Number(days) * DAY), ok = (o: typeof orders[0]) => o.status !== 'cancelled' && o.status !== 'returned'
   const period = inDays.filter(o => !chan || o.channel === chan)   // the channel filter narrows the figures, the managers and the products; the channel list itself stays whole
@@ -150,7 +151,17 @@ export function Analytics() {
           {cs.lost.map(x => <div key={x.id} className="hbar" style={{ gridTemplateColumns: 'minmax(96px, 150px) 1fr 70px' }}><span className="ellipsis">{t(x.label)[0].toUpperCase() + t(x.label).slice(1)}</span><span className="bar"><i style={{ width: (x.n / cs.lost[0].n) * 100 + '%', background: 'var(--tone-red)', opacity: .75 }} /></span><span className="right num">{x.n} <span className="small muted">{pct(x.n, cs.lostTotal)}</span></span></div>)}
           {cs.lost.length ? <p className="small muted" style={{ marginTop: 10 }}>{t('{0} of {1} sales chats were lost.', cs.lostTotal, cs.sales)} {t('The most common reason: {0}.', t(cs.lost[0].label))}</p> : <p className="small muted">{t('No lost chats in this period.')}</p>}
         </div></section>
-      </div></>}
+      </div>
+      <section className="card" data-testid="lead-sources"><div className="card-h"><h2>{t('Where requests come from')}</h2></div>
+        <Rows<typeof srcs[0]> rows={srcs} id={x => x.id} none="No requests in this period." cols={[
+          { h: 'Source', c: x => <span className={x.id ? '' : 'muted'}>{t(x.label)}</span>, s: x => t(x.label) },
+          { h: 'Sales chats', right: true, lab: true, c: x => x.chats, s: x => x.chats },
+          { h: 'To order', right: true, lab: true, c: x => pct(x.orders, x.chats), s: x => x.orders / x.chats },
+          { h: 'Lost', right: true, lab: true, c: x => pct(x.lost, x.chats), s: x => x.lost / x.chats },
+          { h: 'Average order', right: true, lab: true, c: x => x.orders ? money(x.revenue / x.orders) : '—', s: x => x.orders ? x.revenue / x.orders : 0 },
+          { h: 'Revenue', right: true, c: x => <b style={{ fontWeight: 550 }}>{money(x.revenue)}</b>, s: x => x.revenue },
+        ]} />
+        <p className="small muted" style={{ padding: '10px 16px 14px' }}>{best && <>{t('Most requests: {0}. Most often ends in an order: {1}, {2}%.', t(named[0].label), t(best.label), Math.round(best.orders / best.chats * 100))} </>}{t('A manager picks the source in the chat, next to the buyer’s contacts. Marketplace and store chats get it by themselves.')}</p></section></>}
     </div>
   )
 }

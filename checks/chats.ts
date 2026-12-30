@@ -1,5 +1,5 @@
 // Run with `npm run check`. Rules of the Direct manager's day in src/data.ts.
-import { CHANNELS, FEES, SHOP_IDS, kindOf, CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, parseProductRows, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, chatRecord, chatStats, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
+import { CHANNELS, FEES, SHOP_IDS, kindOf, CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, parseProductRows, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, chatRecord, chatStats, sourceStats, sourceOf, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const MIN = 60e3
@@ -52,6 +52,17 @@ const demo = chatStats(CHATS, ORDERS, 30), week = chatStats(CHATS, ORDERS, 7)
 ok(demo.rows.length === MANAGERS.length && demo.rows.every(r => r.replyMin !== null && r.late <= r.chats && r.orders <= r.sales), 'the demo has sane figures for every manager')
 ok(week.rows.every(r => r.chats < demo.rows.find(x => x.m.id === r.m.id)!.chats) && demo.lostTotal > 10, 'a week holds fewer chats than a month')
 ok(PAST_CHATS.every(r => r.at < NOW && !(r.lost && r.revenue !== undefined)), 'a past chat is never both lost and paid')
+
+// where buyers come from
+{
+  const l = [chat('q1', [m('them', 9)], { source: 'ad' }), chat('q2', [m('them', 9)], { managerId: 'm2', source: 'ad', saleOrderId: ORDERS[0].id }), chat('q3', [m('them', 9)], { stage: 'none', source: 'ad' }), chat('q4', [m('them', 9)], {})]
+  const s = sourceStats(l, ORDERS.map((o, i) => i ? o : { ...o, status: 'delivered' as const }), 30, []), ad = s.find(x => x.id === 'ad')!
+  ok(ad.chats === 2 && ad.orders === 1 && ad.revenue === ORDERS[0].total, 'a source counts sales chats, also those nobody owns yet')
+  ok(s.find(x => x.id === '')?.chats === 1, 'a chat without a source is shown as not set')
+  ok(sourceOf({ ...l[3], channel: 'olx' }) === 'market' && sourceOf({ ...l[3], channel: 'olx', source: '' }) === '' && sourceOf({ ...l[3], channel: 'olx', source: 'ad' }) === 'ad', 'a marketplace chat names its source until a manager changes it')
+  const d = sourceStats(CHATS, ORDERS, 30), sum = (k: 'orders' | 'revenue') => d.reduce((n, x) => n + x[k], 0)
+  ok(d.length === 9 && sum('orders') === demo.rows.reduce((n, r) => n + r.orders, 0) && sum('revenue') === demo.rows.reduce((n, r) => n + r.revenue, 0), 'orders by source add up to orders by manager')
+}
 
 // customer card
 {

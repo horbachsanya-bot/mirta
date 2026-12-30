@@ -9,7 +9,7 @@ import type { Task } from './work'
 import type { CostChange, Extra, Transfer, Promo, PromoCode, StockCount, Line, CountLine, Incoming } from './stock'
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
   | 'tasks' | 'calendar' | 'companies' | 'sequences' | 'proposals' | 'contracts' | 'invoices' | 'payments' | 'services' | 'forecast' | 'activity' | 'stock' | 'warehouses' | 'stocktake' | 'transfers' | 'promos'   // src/work.ts
-  | 'c-home' | 'c-chats' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients' | 'c-settings'   // clinic workspace
+  | 'c-home' | 'c-chats' | 'c-requests' | 'c-calendar' | 'c-reminders' | 'c-patients' | 'c-analytics' | 'c-settings'   // clinic workspace
 
 /** Pre-filled order, e.g. one drafted from a chat. */
 export interface OrderPreset { items: OrderItem[]; chatId?: string; note?: string; address?: string; carrier?: string }
