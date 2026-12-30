@@ -42,7 +42,7 @@ export interface Store {
   txns: Txn[]; /** Writes a line into the ledger by hand. */ addTxn: (x: Omit<Txn, 'id' | 'at'>) => void
   /** Changes such a line, or deletes it when there is no patch. */ editTxn: (id: string, patch: Partial<Txn> | null) => void
   /** Sends the pay link to the buyer's chat, in the buyer's language. */
-  /** `ask`: only a part of what is due, in dollars. False when the amount does not fit. */ sendPayLink: (orderId: string, ask?: number) => boolean
+  /** `ask`: only a part of what is due, in dollars. False when the amount does not fit. */ sendPayLink: (order: Order, ask?: number, /** the chat to send it to; the chat of the order or of the buyer without it */ chatId?: string) => boolean
   /** The buyer opened the pay page. */
   openPayLink: (orderId: string) => void
   /** Marks the order paid: by the buyer on the pay page (`byLink`) or by hand. */

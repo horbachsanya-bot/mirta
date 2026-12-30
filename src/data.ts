@@ -107,7 +107,7 @@ export interface Order {
   promoCode?: string
   /** The pay link sent to the buyer: when it went out, was opened and was paid. */
   /** `ask`: the part the link asks for, in dollars; without it the link asks for all that is due. Kept after the payment: the link brought a prepayment. */
-  payLink?: { sentAt: number; openedAt?: number; paidAt?: number; ask?: number }
+  payLink?: { sentAt: number; openedAt?: number; paidAt?: number; ask?: number; /** the chat it went to */ chatId?: string }
   /** Money given back so far; the order is 'refunded' once it reaches the total. */
   refunded?: number
   /** Money taken in advance while the order still waits for the rest (`pay` stays unpaid or cod); cleared once it is paid in full. */

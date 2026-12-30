@@ -250,12 +250,12 @@ function EditItems({ o, onClose }: { o: Order; onClose: () => void }) {
 }
 
 export function NewOrder({ customerId, preset, onClose }: { customerId?: string; preset?: OrderPreset; onClose: () => void }) {
-  const { addOrder, orders, openOrder, go, sendMessage, chats, promos, codes } = useStore()
+  const { addOrder, orders, openOrder, go, sendMessage, sendPayLink, chats, promos, codes } = useStore()
   const priceOf = (id: string) => priceNow(promos, product(id))   // the promo price while a promotion is on
   const [cust, setCust] = useState(customerId ?? CUSTOMERS[0].id)
   const [chan, setChan] = useState<ChannelId>(chats.find(c => c.id === preset?.chatId)?.channel ?? (customerId ? customer(customerId).channel : 'instagram'))
   const [items, setItems] = useState<OrderItem[]>(preset?.items ?? [{ productId: PRODUCTS[0].id, qty: 1, price: priceOf(PRODUCTS[0].id) }])
-  const [pay, setPay] = useState<PayStatus>('unpaid'), [pre, setPre] = useState(''), [method, setMethod] = useState(HAND_METHODS[0]), [status, setStatus] = useState('new')
+  const [pay, setPay] = useState<PayStatus>('unpaid'), [pre, setPre] = useState(''), [method, setMethod] = useState(preset?.chatId ? 'link' : HAND_METHODS[0]), [status, setStatus] = useState('new')
   const [note, setNote] = useState(preset?.note ?? '')
   const [recipient, setRecipient] = useState(customer(cust).name)
   const [phone, setPhone] = useState(customer(cust).phone)
@@ -266,21 +266,23 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   // a promo code takes its percent off the goods, on top of promo prices
   const [codeText, setCodeText] = useState(''), [code, setCode] = useState<PromoCode | null>(null), [codeErr, setCodeErr] = useState('')
   const taken = !!code && codeTaken(code, cust, orders), live = code && !taken && codeFits(code, sub) ? code : null, off = live ? codeOff(sub, live.pct) : 0, total = Math.round((sub - off) * 100) / 100
-  // a prepayment is typed in the shown currency; it must leave something to pay
-  const prepaid = pay === 'paid' || !pre.trim() ? 0 : Math.round(fromShown(Number(pre.replace(/\s/g, '').replace(',', '.'))) * 1e4) / 1e4, badPre = !(prepaid >= 0 && prepaid < total)
+  // a prepayment is typed in the shown currency; it must leave something to pay. It has come already, or (`link`) the buyer is asked for it
+  const part = pay === 'paid' || !pre.trim() ? 0 : Math.round(fromShown(Number(pre.replace(/\s/g, '').replace(',', '.'))) * 1e4) / 1e4, badPre = !(part >= 0 && part < total)
+  const byLink = method === 'link' && pay !== 'paid', ask = byLink ? part : 0, prepaid = byLink ? 0 : part, how = method === 'link' ? HAND_METHODS[0] : method
   const applyCode = () => { const r = readCode(codes, codeText); if (typeof r === 'string') { setCode(null); setCodeErr(r) } else { setCode(r); setCodeErr(''); setCodeText('') } }
   const save = () => {
     const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: readStatus(status)[0], sub: readStatus(status)[1] === 'prepay' && (prepaid || pay === 'paid') ? undefined : readStatus(status)[1], pay, items, shipping: 0, discount: off, total, promoCode: live?.code, prepaid: prepaid || undefined,
-      carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : []), ...(prepaid ? [{ at: NOW, text: `Prepayment received: $${prepaid.toFixed(2)}, ${method}`, by: ME.name }] : [])] }
+      carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' && !ask ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : []), ...(prepaid ? [{ at: NOW, text: `Prepayment received: $${prepaid.toFixed(2)}, ${how}`, by: ME.name }] : [])] }
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
-    addOrder(o, preset?.chatId, pay === 'paid' || prepaid ? method : undefined); onClose()
+    addOrder(o, preset?.chatId, pay === 'paid' || prepaid ? how : undefined); onClose()
     if (preset?.chatId) {
       // order drafted from a chat: stay in the conversation and confirm to the buyer
       const uk = chats.find(c => c.id === preset.chatId)?.lang === 'uk', list = () => items.map(it => `${uk ? t(product(it.productId).name) : product(it.productId).name} × ${it.qty}`).join(', ')
-      const text = uk ? forBuyer(() => `Готово! Замовлення #${o.num} створено: ${list()}. Разом ${money(total, 2)}.` + (prepaid ? ` Передоплату ${money(prepaid, 2)} отримали, лишилось ${money(total - prepaid, 2)}.` : '') + ` Відклала його для вас.` + (pay === 'unpaid' ? ` Оплатити можна тут: pay.mirta.example/${o.num}` : '') + ` Доставка: ${carrier}, очікуємо ${dayLabel(etaOf(carrier)).replace(/\.$/, '')}.`, 'uk')
-        : forBuyer(() => `Done! Order #${o.num} is created: ${items.map(it => `${product(it.productId).name} × ${it.qty}`).join(', ')}. Total ${money(total, 2)}.` + (prepaid ? ` We received ${money(prepaid, 2)} in advance, ${money(total - prepaid, 2)} is left.` : '') + ` I’ve reserved it for you.` + (pay === 'unpaid' ? ` You can pay here: pay.mirta.example/${o.num}` : '') + ` Delivery with ${carrier}, expected ${dayLabel(etaOf(carrier))}.`)
+      const text = uk ? forBuyer(() => `Готово! Замовлення #${o.num} створено: ${list()}. Разом ${money(total, 2)}.` + (prepaid ? ` Передоплату ${money(prepaid, 2)} отримали, лишилось ${money(total - prepaid, 2)}.` : '') + ` Відклала його для вас.` + (pay === 'unpaid' && !ask ? ` Оплатити можна тут: pay.mirta.example/${o.num}` : '') + ` Доставка: ${carrier}, очікуємо ${dayLabel(etaOf(carrier)).replace(/\.$/, '')}.`, 'uk')
+        : forBuyer(() => `Done! Order #${o.num} is created: ${items.map(it => `${product(it.productId).name} × ${it.qty}`).join(', ')}. Total ${money(total, 2)}.` + (prepaid ? ` We received ${money(prepaid, 2)} in advance, ${money(total - prepaid, 2)} is left.` : '') + ` I’ve reserved it for you.` + (pay === 'unpaid' && !ask ? ` You can pay here: pay.mirta.example/${o.num}` : '') + ` Delivery with ${carrier}, expected ${dayLabel(etaOf(carrier))}.`)
       if (chats.some(c => c.id === preset.chatId) && fire('When an order is created from a chat', `Confirmation of order #${o.num} sent to the buyer`, '#' + o.num)) sendMessage(preset.chatId, text)
     } else { go('orders'); openOrder(o.id) }
+    if (ask) sendPayLink(o, ask, preset?.chatId)
   }
   return (
     <Modal onClose={onClose} title={preset?.chatId ? t('New order from chat') : t('New order')}>
@@ -296,8 +298,9 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
         </div>
         <div className="row" style={{ alignItems: 'flex-end' }}>
           {pay !== 'paid' && <label className="grow"><span className="label">{t('Prepayment, {0}', cur())}</span><span className="field"><input inputMode="decimal" value={pre} onChange={e => setPre(e.target.value)} placeholder={t('Optional')} aria-invalid={badPre} data-testid="new-prepay" /></span></label>}
-          {(pay === 'paid' || !!pre.trim()) && <label className="grow"><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={method} onChange={e => setMethod(e.target.value)}>{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>}</div>
+          {(pay === 'paid' || !!pre.trim()) && <label className="grow"><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={byLink ? 'link' : how} onChange={e => setMethod(e.target.value)} data-testid="new-method">{pay !== 'paid' && <option value="link">{t('Ask by a pay link')}</option>}{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>}</div>
         {badPre && <p className="small" role="alert" style={{ color: 'var(--tone-red)', marginTop: -8 }}>{t('A prepayment must be less than the total, {0}', money(total, 2))}</p>}
+        {ask > 0 && !badPre && <p className="small muted" style={{ marginTop: -8 }} data-testid="new-ask">{t(pay === 'cod' ? 'The buyer gets a link for {0} and pays {1} on delivery.' : 'The buyer gets a link for {0}, {1} is left for later.', money(ask, 2), money(total - ask, 2))}</p>}
         <div><span className="label">{t('Items')}</span>
           <ItemLines items={items} setItems={setItems} /></div>
         <div><span className="label">{t('Delivery')}</span>

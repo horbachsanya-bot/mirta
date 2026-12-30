@@ -644,6 +644,8 @@ export const W: Record<string, string> = {
   'Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.': 'Сім груп, зверху вниз, а всередині точні статуси. Склад і гроші залежать від групи; у кожну можна додати свої статуси.',
   'Demo: your own statuses are kept while the app is open.': 'Демо: власні статуси зберігаються, доки відкрито застосунок.',
   // a part by the pay link
+  'The link for #{0} asks for {1}, not paid yet.': 'У посиланні для #{0} {1}, ще не сплачено.', 'Ask for a part for #{0}': 'Попросити частину за #{0}', 'Ask by a pay link': 'Попросити за посиланням',
+  'The buyer gets a link for {0} and pays {1} on delivery.': 'Покупець отримає посилання на {0}, а {1} сплатить при отриманні.', 'The buyer gets a link for {0}, {1} is left for later.': 'Покупець отримає посилання на {0}, ще {1} лишиться на потім.',
   'Prepayment link sent in the chat: {0}': 'Посилання на передоплату надіслано в чат: {0}', 'Prepayment link created: {0}': 'Посилання на передоплату створено: {0}', 'Prepayment received by the pay link: {0}, {1}': 'Передоплату отримано за посиланням: {0}, {1}',
   'Prepayment received, {0} left to pay': 'Передоплату отримано, лишилося {0}', 'Prepayment for order #{0} came by the link': 'Передоплата за замовлення #{0} надійшла за посиланням',
   'The buyer pays on delivery. A link can take a part of it in advance.': 'Покупець платить при отриманні. Частину можна взяти наперед за посиланням.', 'Prepayment of {0} came by the pay link {1} at {2}.': 'Передоплату {0} отримано за посиланням {1} о {2}.', 'It asks for {0} out of {1}.': 'У ньому {0} із {1}.',

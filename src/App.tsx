@@ -122,7 +122,7 @@ export default function App() {
     const stock = (o: Order, to: OrderStatus) => { const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
     const custom = (next: Order) => { let moved = true; const st = runCustom(next, x => moved = stock(next, x)); if (!st) return
       setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
-    const chatOf = (o: Order) => chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
+    const chatOf = (o: Order) => chats.find(c => c.id === o.payLink?.chatId) ?? chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => { const id = 'x' + ++booked; setTxns(l => [{ ...t, id, at: NOW }, ...l]) }
     const usd = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })   // history keeps dollars, t() shows them in the currency of the interface
     const store: Store = {
@@ -134,10 +134,10 @@ export default function App() {
       setListings(all => ({ ...all, ...Object.fromEntries(made.map(p => [p.id, Object.fromEntries(channels.map(c => [c, { state: 'draft' as const }]))])) }))
       setToast(made.length === 1 ? t('{0} added as a draft', t(made[0].name)) : t('{0} {1} added as drafts', made.length, tn(made.length, 'product', 'products')))
     },
-    sendPayLink: (id, amount) => {
-      const o = orders.find(x => x.id === id), ask = o && askFor(o, amount); if (!o || ask === null) return false
-      const chat = chatOf(o), left = ask === undefined ? 0 : dueOf({ ...o, ...prepayPatch(o, ask) })
-      store.patchOrder(id, { payLink: { sentAt: NOW, ask } }, ask === undefined ? (chat ? 'Pay link sent in the chat' : 'Pay link created') : `${chat ? 'Prepayment link sent in the chat' : 'Prepayment link created'}: ${usd(ask)}`)
+    sendPayLink: (o, amount, chatId) => {   // takes the order itself: a new one is not in `orders` yet
+      const ask = askFor(o, amount); if (ask === null) return false
+      const chat = chats.find(c => c.id === chatId) ?? chatOf(o), left = ask === undefined ? 0 : dueOf({ ...o, ...prepayPatch(o, ask) })
+      store.patchOrder(o.id, { payLink: { sentAt: NOW, ask, chatId: chat?.id } }, ask === undefined ? (chat ? 'Pay link sent in the chat' : 'Pay link created') : `${chat ? 'Prepayment link sent in the chat' : 'Prepayment link created'}: ${usd(ask)}`)
       if (chat) say(chat, l => ask === undefined ? PAY_LINK_TEXT[l](o.num, money(dueOf(o), 2), payUrl(o)) : PART_LINK_TEXT[l](o.num, money(ask, 2), money(left, 2), payUrl(o), o.pay === 'cod'))
       setToast(chat ? t('Pay link sent to {0}', customer(o.customerId).name.split(' ')[0]) : t('Pay link created. This buyer has no chat: copy the link')); return true
     },

@@ -1,14 +1,16 @@
 import { atWork, canPassChat } from '../team'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow } from '../stock'
-import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap } from 'lucide-react'
-import { canSendPayLink, TAG_PRESETS, TEMPLATE_GROUPS, CHANNELS, LANGS, FOLLOW_UPS, LEAD_SOURCES, sourceOf, LOST_REASONS, MANAGERS, ME, NOW, STAGES, stageById, pipeOf, customer, product, money, ago, agoText, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
+import { Search, Send, Paperclip, ArrowLeft, Plus, ShoppingBag, Sparkles, Languages, X, AlarmClock, UserRound, StickyNote, Zap, Coins } from 'lucide-react'
+import { canSendPayLink, canAskPart, linkSum, type Order, TAG_PRESETS, TEMPLATE_GROUPS, CHANNELS, LANGS, FOLLOW_UPS, LEAD_SOURCES, sourceOf, LOST_REASONS, MANAGERS, ME, NOW, STAGES, stageById, pipeOf, customer, product, money, ago, agoText, clock, dayLabel, draftFromChat, suggestReply, etaOf, beforeNewYear,
   chatQueue, fillTemplate, followUpDue, followUpReply, followUpSet, igWindowEnd, isLate, span, stageOf, waitingSince, place } from '../data'
 import { useStore, Avatar, Badge, Channel, Seg, StatusBadge, Tag, TemplatePanel } from '../ui'
+import { PrepayForm } from './OrderMoney'
 import { t, getLocale, forBuyer } from '../i18n'
 
 export default function Chats() {
   const { chats, orders, deals, go, focusChat, custEdits, promos, templates, setTemplates, sendMessage, readChat, patchChat, openOrder, newOrder, toast, sendPayLink } = useStore()
+  const [asking, setAsking] = useState<Order | null>(null)   // a pay link for a part of this order
   const [info, setInfo] = useState(false)   // the buyer panel on a screen too narrow for the third column
   const [id, setId] = useState<string | null>(() => focusChat ?? (window.matchMedia('(max-width: 860px)').matches ? null : chats[0].id))
   const [owner, setOwner] = useState<'all' | 'mine' | 'none'>('all')
@@ -33,6 +35,8 @@ export default function Chats() {
   const theirDeals = cu ? deals.filter(d => d.customerId === cu.id) : [], otherChats = cu ? chats.filter(c => c.customerId === cu.id && c.id !== chat!.id) : []
   const stageName = (st: string) => stageById(st)?.label ?? (st === 'lost' ? 'Lost' : st), stageTone = (st: string) => stageById(st)?.tone ?? (st === 'lost' ? 'red' : 'gray')
   const theirOrders = cu ? orders.filter(o => o.customerId === cu.id).slice(0, 3) : []
+  // the order to ask money for: first one without a link that waits for the buyer, then the one with it
+  const askable = theirOrders.filter(canAskPart), waitsLink = (o: Order) => !!o.payLink && !o.payLink.paidAt, toPay = askable.find(o => !waitsLink(o)) ?? askable[0]
 
   // Killer features 1 and 6: an order drafted from the conversation, and a reply in the buyer's language
   const draft = useMemo(() => chat && !dismissed.includes(chat.id) ? draftFromChat(chat, p => priceNow(promos, p)) : null, [chat, dismissed, promos])
@@ -146,7 +150,10 @@ export default function Chats() {
           <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('Recent orders')}</h3>
             {theirOrders.length ? <div className="col" style={{ gap: 8 }}>{theirOrders.map(o => <button key={o.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => openOrder(o.id)}><ShoppingBag size={15} className="faint" /><span className="grow"><b className="num" style={{ fontWeight: 550 }}>#{o.num}</b><span className="small muted" style={{ display: 'block' }}>{money(o.total, 2)}</span></span><StatusBadge s={o.status} sub={o.sub} /></button>)}</div>
               : <p className="small muted">{t('No orders yet. Create one right from this chat.')}</p>}
-            {may && theirOrders.filter(o => canSendPayLink(o) && (!o.payLink || o.payLink.paidAt)).slice(0, 1).map(o => <button key={o.id} className="btn sm" style={{ marginTop: 10, width: '100%' }} onClick={() => sendPayLink(o.id)}><Send size={14} />{t('Send pay link for #{0}', o.num)}</button>)}</div>
+            {may && toPay && <div className="col" style={{ gap: 6, marginTop: 10 }} data-testid="c-pay">
+              {waitsLink(toPay) ? <p className="small muted">{t('The link for #{0} asks for {1}, not paid yet.', toPay.num, money(linkSum(toPay), 2))}</p>
+                : canSendPayLink(toPay) && <button className="btn sm" style={{ width: '100%' }} onClick={() => sendPayLink(toPay, undefined, chat!.id)}><Send size={14} />{t('Send pay link for #{0}', toPay.num)}</button>}
+              <button className="btn sm" style={{ width: '100%' }} onClick={() => setAsking(toPay)}><Coins size={14} />{waitsLink(toPay) ? t('Change the amount') : t('Ask for a part for #{0}', toPay.num)}</button></div>}</div>
           <div className="sec" data-testid="c-deals"><h3 style={{ marginBottom: 10 }}>{t('In the pipeline')}</h3>
             {theirDeals.length ? <div className="col" style={{ gap: 8 }}>{theirDeals.map(d => <button key={d.id} className="card row" style={{ padding: 10, width: '100%' }} onClick={() => { localStorage.setItem('mirta-pipe', pipeOf(d).id); go('pipeline') }}><span className="grow" style={{ minWidth: 0 }}><b className="ellipsis" style={{ fontWeight: 550, display: 'block' }}>{t(d.title)}</b><span className="small muted num">{d.value ? money(d.value) : t('No amount yet')}, {agoText(d.createdAt)}</span></span><Badge tone={stageTone(d.stage)} dot={false}>{t(stageName(d.stage))}</Badge></button>)}</div>
               : <p className="small muted">{t('This buyer has no deals.')}</p>}</div>
@@ -155,6 +162,7 @@ export default function Chats() {
               : <p className="small muted">{t('This is the buyer’s only chat.')}</p>}</div>
         </div>}
       </div>
+      {asking && <PrepayForm order={asking} byLink chatId={chat?.id} onClose={() => setAsking(null)} />}
     </div>
   )
 }
