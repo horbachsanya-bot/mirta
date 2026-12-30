@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, withItems, MAIN, type PromoCode } from '../stock'
-import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal } from 'lucide-react'
+import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal, Kanban, List } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
 import { useStore, Filters, Seg, Spark, Tag, QUICK, Channel, Mark, StatusSelect, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
@@ -16,6 +16,28 @@ type SortKey = 'createdAt' | 'total' | 'profit'
 const sortVal = (o: Order, k: SortKey) => k === 'profit' ? orderProfit(o).profit : o[k]
 export const ProfitText = ({ o }: { o: Order }) => { const p = orderProfit(o); return <span style={{ color: p.profit < 0 ? 'var(--tone-red)' : p.margin < 0.1 ? 'var(--tone-amber)' : 'var(--tone-green)', fontWeight: 550 }} title={t('{0}% of the order total', Math.round(p.margin * 100))}>{p.profit < 0 ? '−' : ''}{money(Math.abs(p.profit), 2)}</span> }
 
+/** The same orders in columns by status: drag a card, or pick the status on it (a finger cannot drag). */
+function OrderBoard({ rows, tab, more, onMore }: { rows: Order[]; tab: OrderStatus | 'all'; more: number; onMore: () => void }) {
+  const { setStatus, openOrder } = useStore()
+  const [drag, setDrag] = useState<Order | null>(null), [over, setOver] = useState<OrderStatus | null>(null), box = useRef<HTMLDivElement>(null)
+  // a status tab brings its column into view
+  useEffect(() => { const b = box.current, el = b?.children[STATUS_IDS.indexOf(tab as OrderStatus)] as HTMLElement | undefined; b?.scrollTo({ left: el ? el.offsetLeft - (b.children[0] as HTMLElement).offsetLeft : 0 }) }, [tab])
+  const drop = (s: OrderStatus) => { if (drag && drag.status !== s) setStatus([drag.id], s); setDrag(null); setOver(null) }
+  return <div className="board seven" ref={box} data-testid="order-board">{STATUS_IDS.map(s => { const all = rows.filter(o => o.status === s), list = all.slice(0, more); return (
+    <section key={s} className={'stage' + (over === s ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(s) }} onDragLeave={() => setOver(x => x === s ? null : x)} onDrop={() => drop(s)}>
+      <div className="stage-h"><Badge tone={STATUSES[s].tone}>{t(STATUSES[s].label)}</Badge><span className="small muted num">{all.length}</span><span className="grow" />{can('money') && <span className="small num" style={{ fontWeight: 550, whiteSpace: 'nowrap' }}>{money(all.reduce((n, o) => n + o.total, 0))}</span>}</div>
+      <div className="stage-b">{list.map(o => { const c = customer(o.customerId), m = member(o.managerId); return (
+        <article key={o.id} className={'deal' + (drag?.id === o.id ? ' drag' : '')} draggable onClick={() => openOrder(o.id)} onDragStart={e => { setDrag(o); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDrag(null); setOver(null) }}>
+          <div className="row" style={{ gap: 9 }}><Channel id={o.channel} label={false} /><span className="o-cell grow"><button className="ellipsis" style={{ textAlign: 'left', fontWeight: 550 }} onClick={e => { e.stopPropagation(); openOrder(o.id) }}>{c.name}</button><span className="small muted num ellipsis">#{o.num}, {ago(o.createdAt)}</span></span></div>
+          <div className="small ellipsis" title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}>{t(product(o.items[0].productId).name)}<span className="muted">{o.items.length > 1 ? ', ' + t('and {0} more', o.items.length - 1) : ''}</span></div>
+          <div className="row between"><b className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(o.total, 2)}</b><span title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></span></div>
+          <div className="row between" style={{ gap: 6 }}><PayBadge p={o.pay} /><span className="row" style={{ gap: 6 }}><Mark name={o.carrier} /><span className="only-m"><StatusSelect value={o.status} onChange={x => setStatus([o.id], x)} /></span></span></div>
+        </article>) })}
+        {all.length > list.length && <button className="btn sm ghost" onClick={onMore}>{t('Show more, {0} left', all.length - list.length)}</button>}
+        {all.length === 0 && <p className="small faint" style={{ padding: 12, textAlign: 'center' }}>{t('No orders here')}</p>}</div>
+    </section>) })}</div>
+}
+
 export default function Orders() {
   const { orders, setStatus, openOrder, toast } = useStore()
   const [tab, setTab] = useState<OrderStatus | 'all'>('all')
@@ -25,14 +47,14 @@ export default function Orders() {
   const [mgr, setMgr] = useState(''), [wh, setWh] = useState(''), [car, setCar] = useState(''), [days, setDays] = useState(''), [more, setMore] = useState(60)
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'createdAt', dir: -1 })
   const [sel, setSel] = useState<string[]>([])
-  const [importing, setImporting] = useState(false)
+  const [importing, setImporting] = useState(false), [view, setView] = useState<'list' | 'board'>('list'), board = view === 'board'
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return orders.filter(o => (tab === 'all' || o.status === tab) && (!chan || o.channel === chan) && (!pay || o.pay === pay) && (!mgr || o.managerId === mgr) && (!wh || (o.warehouse ?? MAIN) === wh) && (!car || o.carrier === car) && (!days || NOW - o.createdAt < Number(days) * DAY)
+    return orders.filter(o => (board || tab === 'all' || o.status === tab) && (!chan || o.channel === chan) && (!pay || o.pay === pay) && (!mgr || o.managerId === mgr) && (!wh || (o.warehouse ?? MAIN) === wh) && (!car || o.carrier === car) && (!days || NOW - o.createdAt < Number(days) * DAY)
       && (!s || String(o.num).includes(s) || [customer(o.customerId).name, customer(o.customerId).phone, customer(o.customerId).city, o.tracking].some(x => x.toLowerCase().includes(s)) || o.items.some(i => product(i.productId).name.toLowerCase().includes(s))))
       .sort((a, b) => (sortVal(a, sort.key) - sortVal(b, sort.key)) * sort.dir)
-  }, [orders, tab, q, chan, pay, mgr, wh, car, days, sort])
+  }, [orders, board, tab, q, chan, pay, mgr, wh, car, days, sort])
   const shown = rows.slice(0, more)
   const allSel = shown.length > 0 && shown.every(o => sel.includes(o.id))
   const toggle = (id: string) => setSel(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
@@ -48,10 +70,10 @@ export default function Orders() {
 
   return (
     <div className="col" style={{ height: '100%' }}>
-      <div className="tabs" role="tablist">
+      <div className="o-head"><div className="tabs" role="tablist">
         {(['all', ...STATUS_IDS] as const).map(s => <button key={s} role="tab" aria-selected={tab === s} className={'tab' + (tab === s ? ' on' : '')} onClick={() => { setTab(s); setSel([]) }}>
           {s === 'all' ? t('All orders') : t(STATUSES[s].label)}<span className="count">{s === 'all' ? orders.length : orders.filter(o => o.status === s).length}</span></button>)}
-      </div>
+      </div><Seg value={view} onChange={v => { setView(v); setSel([]); setMore(60) }} options={[{ value: 'list', label: <List size={15} aria-label={t('List')} />, title: t('List') }, { value: 'board', label: <Kanban size={15} aria-label={t('Board')} />, title: t('Board') }]} /></div>
       <div className="toolbar">
         <label className="field grow" style={{ maxWidth: 230, minWidth: 178 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search orders')} title={t('Number, buyer, phone, product or tracking')} aria-label={t('Number, buyer, phone, product or tracking')} /></label>
         <select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label={t('Channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
@@ -70,7 +92,7 @@ export default function Orders() {
         <button className="btn sm only-d" onClick={() => toast(t('{0} {1} sent to the printer', sel.length, tn(sel.length, 'shipping label', 'shipping labels')))}><Printer size={14} />{t('Print labels')}</button>
         <button className="btn sm ghost icon" onClick={() => setSel([])} aria-label={t('Clear selection')}><X size={15} /></button></div>}
 
-      <div className="grow" style={{ overflow: 'auto' }}>
+      {board && rows.length > 0 ? <div className="grow" style={{ minHeight: 0 }}><OrderBoard rows={rows} tab={tab} more={more / 3} onMore={() => setMore(n => n + 60)} /></div> : <div className="grow" style={{ overflow: 'auto' }}>
         {rows.length === 0 ? <div className="empty"><h2>{t('No orders match these filters')}</h2><p style={{ marginTop: 6 }}>{t('Clear the filters or check another status tab.')}</p></div> : <>
           <div className="o-figs" data-testid="order-figs">{figs.map(([l, v, d, c]) => <div key={l}><span className="grow" style={{ minWidth: 0 }}><span className="small muted">{l}</span><b className="num">{v}</b></span><Spark data={d} color={c} /></div>)}</div>
           <table className="table orders-t">
@@ -102,7 +124,7 @@ export default function Orders() {
             </button>) })}</div>
           {rows.length > shown.length && <p className="small muted" style={{ padding: 16, textAlign: 'center' }}>{t('Shown {0} of {1}', shown.length, rows.length)} <button className="btn sm" style={{ marginLeft: 8 }} onClick={() => setMore(n => n + 60)}>{t('Show 60 more')}</button></p>}
         </>}
-      </div>
+      </div>}
       {importing && <ImportData kind="orders" onClose={() => setImporting(false)} />}
     </div>
   )

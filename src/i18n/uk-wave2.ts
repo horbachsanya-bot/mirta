@@ -632,7 +632,7 @@ export const W: Record<string, string> = {
   'Today and the calendar are open to everyone, and so is marking who came. The owner sees everything and is the only one who works in both the shop and the clinic.': '«Сьогодні» й календар відкриті всім, як і позначка, хто прийшов. Власник бачить усе й один працює і в магазині, і в клініці.',
   'Only the hours of doctors change the free times for booking.': 'На вільний час для запису впливають лише години лікарів.', 'The team sees it in Settings, Team': 'Команда бачить це в налаштуваннях, вкладка «Команда»',
   // the order card with tabs, comments and changing the goods
-  'Overview': 'Основне', 'Comment': 'Коментар', 'Change': 'Змінити', 'Any delivery': 'Уся доставка', 'Open the buyer card': 'Картка покупця', 'updated {0}': 'оновлено {0}', 'Save the goods': 'Зберегти товари',
+  'Overview': 'Основне', 'Comment': 'Коментар', 'Change': 'Змінити', 'No orders here': 'Тут порожньо', 'Show more, {0} left': 'Показати ще, лишилось {0}', 'Any delivery': 'Уся доставка', 'Open the buyer card': 'Картка покупця', 'updated {0}': 'оновлено {0}', 'Save the goods': 'Зберегти товари',
   'Comment for your team': 'Коментар для команди', 'Save the comment': 'Зберегти коментар', 'Comment saved. The buyer does not see it': 'Коментар збережено. Покупець його не бачить', 'This buyer has no chat yet.': 'Чату з цим покупцем ще немає.',
   'Not enough free units: {0}': 'Бракує вільних одиниць: {0}', 'The promo code {0} no longer fits this total and is taken off.': 'Промокод {0} не діє для цієї суми, знижку знято.',
   'The goods are changed': 'Товари змінено', 'Goods changed, total {0} → {1}': 'Товари змінено, сума {0} → {1}', 'Leave at least one item': 'Залиште хоча б один товар',

@@ -55,7 +55,7 @@ export default function Pipeline() {
         <div className="grow" style={{ minHeight: 0 }}><div className="board six">
           {COLS.map(st => { const ds = list.filter(d => d.stage === st.id); return (
             <section key={st.id} className={'stage' + (over === st.id ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(st.id) }} onDragLeave={() => setOver(o => o === st.id ? null : o)} onDrop={() => drop(st.id)}>
-              <div className="stage-h"><span className="ellipsis" style={{ minWidth: 0 }}><Badge tone={st.tone}>{t(st.label)}</Badge></span><span className="small muted num">{ds.length}</span><span className="grow" /><span className="small num" style={{ fontWeight: 550, whiteSpace: 'nowrap' }}>{money(ds.reduce((s, d) => s + d.value, 0))}</span></div>
+              <div className="stage-h"><Badge tone={st.tone}>{t(st.label)}</Badge><span className="small muted num">{ds.length}</span><span className="grow" /><span className="small num" style={{ fontWeight: 550, whiteSpace: 'nowrap' }}>{money(ds.reduce((s, d) => s + d.value, 0))}</span></div>
               <div className="stage-b">
                 {ds.map(d => { const c = customer(d.customerId), m = member(d.managerId); return (
                   <article key={d.id} className={'deal' + (drag === d.id ? ' drag' : '')} onClick={() => setOpenId(d.id)} draggable={!locked(d)} onDragStart={e => { setDrag(d.id); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDrag(null); setOver(null) }}>
