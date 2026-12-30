@@ -308,7 +308,9 @@ export function withItems(o: Order, items: OrderItem[], codes: Pick<PromoCode, '
   const sum = (l: OrderItem[]) => l.reduce((s, i) => s + i.qty * i.price, 0), sub = sum(items), was = sum(o.items), code = codes.find(c => c.code === o.promoCode)
   const keeps = !code || !code.min || sub >= code.min
   const discount = !o.promoCode ? Math.min(o.discount, sub) : !keeps ? 0 : codeOff(sub, code?.pct ?? (was ? Math.round(o.discount / was * 100) : 0))
-  return { items, discount, promoCode: keeps ? o.promoCode : undefined, total: Math.round((sub + o.shipping - discount) * 100) / 100 }
+  const total = Math.round((sub + o.shipping - discount) * 100) / 100
+  if (o.prepaid && total <= o.prepaid) return 'The new total must stay above the prepayment. Return a part of it first.'
+  return { items, discount, promoCode: keeps ? o.promoCode : undefined, total }
 }
 /** Units each product gains or loses in the reserve when the goods change; nothing for an imported order. */
 export const reserveShift = (o: Pick<Order, 'id' | 'items'>, items: OrderItem[]): Line[] => imported(o) ? []

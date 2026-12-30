@@ -2,7 +2,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Search, Star, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { t, tn, dateLocale } from '../i18n'
-import { NOW, DAY, TEAM, MANAGERS, customer, money, dayLabel, clock, ago } from '../data'
+import { payKey, dueOf, NOW, DAY, TEAM, MANAGERS, customer, money, dayLabel, clock, ago } from '../data'
 import { Filters, useSort, Avatar, Badge, Seg, Mark, useStore, useQuick } from '../ui'
 import { AUTO_LOG } from '../automations'
 import { TASK_KINDS, taskBucket, calendarItems, COMPANIES, companyStats, SEQUENCES, PROPOSALS, PROPOSAL_STATUS, CONTRACTS, CONTRACT_STATUS, endsSoon, SERVICES, INVOICE_STATUS, invoices, payments, forecast, stageLabel, activity,
@@ -147,7 +147,7 @@ export function Contracts() {
 export function Invoices() {
   const { orders, openOrder } = useStore(), [tab, setTab] = useState<'all' | 'unpaid' | 'overdue' | 'paid'>('all'), [q, setQ] = useState('')
   const all = invoices(orders).filter(x => has(x.no + customer(x.o.customerId).name, q)).sort((a, b) => b.o.createdAt - a.o.createdAt)
-  const pick = (k: typeof tab) => all.filter(x => k === 'all' || (k === 'overdue' ? x.overdue : x.status === k)), wait = pick('unpaid').reduce((s, x) => s + x.o.total, 0)
+  const pick = (k: typeof tab) => all.filter(x => k === 'all' || (k === 'overdue' ? x.overdue : x.status === k)), wait = pick('unpaid').reduce((s, x) => s + dueOf(x.o), 0)
   return <Page>
     <Tabs value={tab} onChange={setTab} items={[['all', 'All invoices', all.length], ['unpaid', 'Waiting for payment', pick('unpaid').length], ['overdue', 'Overdue', pick('overdue').length], ['paid', 'Paid', pick('paid').length]]} />
     <div className="toolbar"><Find q={q} set={setQ} hint="Invoice number or buyer" short="Search invoices" /><span className="grow" /><span className="small muted">{t('Waiting for payment')}: <b className="num" style={{ color: 'var(--text)' }}>{money(wait)}</b></span></div>
@@ -155,7 +155,7 @@ export function Invoices() {
       { h: 'Invoice', c: x => <span className="num" style={{ fontWeight: 550 }}>{x.no}</span>, s: x => x.no },
       { h: 'Buyer', c: x => customer(x.o.customerId).name, s: x => customer(x.o.customerId).name },
       { h: 'Issued', c: x => <span className="muted num">{dayLabel(x.o.createdAt)}</span>, s: x => x.o.createdAt },
-      { h: 'Status', c: x => <span className="row gap6"><Badge tone={INVOICE_STATUS[x.status][1]}>{t(INVOICE_STATUS[x.status][0])}</Badge>{x.overdue && <Badge tone="red" dot={false}>{t('Overdue')}</Badge>}</span>, s: x => t(INVOICE_STATUS[x.status][0]) },
+      { h: 'Status', c: x => <span className="row gap6"><Badge tone={INVOICE_STATUS[x.status][1]}>{t(INVOICE_STATUS[x.status][0])}</Badge>{payKey(x.o) === 'part' && <Badge tone="blue" dot={false}>{t('{0} prepaid', money(x.o.prepaid!))}</Badge>}{x.overdue && <Badge tone="red" dot={false}>{t('Overdue')}</Badge>}</span>, s: x => t(INVOICE_STATUS[x.status][0]) },
       { h: 'Amount', right: true, c: x => <b style={{ fontWeight: 550 }}>{money(x.o.total)}</b>, s: x => x.o.total },
     ]} /></Body>
   </Page>

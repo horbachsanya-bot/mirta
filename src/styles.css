@@ -677,3 +677,5 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
 /* the dense orders table: long statuses and tracking numbers are cut (the whole text is in the title), so nine columns fit */
 @media (max-width: 1180px) { .orders-t select.badge { max-width: 108px; } .orders-t td:nth-child(6) .badge { max-width: 88px; height: auto; padding: 3px 8px; line-height: 1.2; white-space: normal; } .orders-t td:nth-child(5) .o-cell { max-width: 90px !important; } }
 @media (max-width: 1364px) { .app:not(.collapsed) .orders-t select.badge { max-width: 108px; } .app:not(.collapsed) .orders-t td:nth-child(6) .badge { max-width: 88px; height: auto; padding: 3px 8px; line-height: 1.2; white-space: normal; } .app:not(.collapsed) .orders-t td:nth-child(5) .o-cell { max-width: 90px !important; } }
+
+.pay-bar { height: 6px; border-radius: 999px; background: var(--raised); margin-top: 6px; overflow: hidden; } .pay-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tone-green); }

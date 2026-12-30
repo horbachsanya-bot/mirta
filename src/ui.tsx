@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode, type CS
 import { X, Search, Plus, Globe, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
 import { t, getLocale } from './i18n'
-import { CHANNELS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayStatus, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
+import { CHANNELS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayKey, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
 
 import type { Task } from './work'
 import type { CostChange, Extra, Transfer, Promo, PromoCode, StockCount, Line, CountLine, Incoming } from './stock'
@@ -28,7 +28,7 @@ export interface Store {
   focusChat: string | null
   setStatus: (ids: string[], s: OrderStatus, sub?: string) => void
   /** `chatId` links the order to the chat it came from and moves that chat's stage. */
-  addOrder: (o: Order, chatId?: string) => void
+  addOrder: (o: Order, chatId?: string, /** how the money came, when the order is already paid or has a prepayment */ method?: string) => void
   /** Change fields of one order and optionally add a line to its history. */
   patchOrder: (id: string, patch: Partial<Order>, event?: string) => void
   /** Other goods in an order that has not shipped: false when it cannot be done (the reason is shown). */ setItems: (id: string, items: OrderItem[]) => boolean
@@ -46,6 +46,7 @@ export interface Store {
   openPayLink: (orderId: string) => void
   /** Marks the order paid: by the buyer on the pay page (`byLink`) or by hand. */
   payOrder: (orderId: string, byLink: boolean, method?: string) => void
+  /** A part of the money in advance; the whole of what is due makes the order paid. False when the amount does not fit. */ prepay: (orderId: string, amount: number, method: string) => boolean
   /** Sends the invoice to the buyer's chat. */
   sendInvoice: (orderId: string) => void
   /** Gives money back; false when the amount is not allowed. */
@@ -101,7 +102,7 @@ export const freeText = (n: number) => n < 0 ? t('{0} short', -n) : n
 export const Badge = ({ tone, children, dot = true }: { tone: string; children: ReactNode; dot?: boolean }) =>
   <span className={'badge t-' + tone}>{dot && <i />}{children}</span>
 export const StatusBadge = ({ s, sub }: { s: OrderStatus; sub?: string }) => <Badge tone={STATUSES[s].tone}>{t(statusLabel(s, sub))}</Badge>
-export const PayBadge = ({ p }: { p: PayStatus }) => <Badge tone={PAY[p].tone} dot={false}>{t(PAY[p].label)}</Badge>
+export const PayBadge = ({ p }: { p: PayKey }) => <Badge tone={PAY[p].tone} dot={false}>{t(PAY[p].label)}</Badge>
 
 /** Every status as options, by group; read a pick with `readStatus`. */
 export const StatusOptions = ({ groups = STATUS_IDS }: { groups?: OrderStatus[] }) => <>{groups.map(g => <optgroup key={g} label={t(STATUSES[g].label)}><option value={g}>{t(STATUSES[g].label)}</option>{subsOf(g).map(x => <option key={x.id} value={g + ':' + x.id}>{t(x.label)}</option>)}</optgroup>)}</>

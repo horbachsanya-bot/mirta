@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react'
-import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check } from 'lucide-react'
-import { NOW, PAY, PAY_METHODS, REFUND_REASONS, SELLER, canSendPayLink, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order, place } from '../data'
+import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check, Coins } from 'lucide-react'
+import { NOW, PAY, PAY_METHODS, REFUND_REASONS, HAND_METHODS, SELLER, canSendPayLink, dueOf, payKey, isFull, prepayPatch, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order, place } from '../data'
 import { Modal, Mark, useStore } from '../ui'
 import { can } from '../team'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 
-type Open = 'pay' | 'invoice' | 'packing' | 'refund' | null
+type Open = 'pay' | 'invoice' | 'packing' | 'refund' | 'prepay' | null
 
 /** Pay link, documents and refund of one order: a section for the order card. */
 export function OrderMoney({ order: o }: { order: Order }) {
   const { sendPayLink, toast, chats } = useStore()
   const [open, setOpen] = useState<Open>(null)
-  const link = payLinkState(o), left = refundLeft(o)
+  const link = payLinkState(o), left = refundLeft(o), part = payKey(o) === 'part', due = dueOf(o), open_ = due > 0 && o.status !== 'cancelled' && o.status !== 'returned'
   return (
     <div className="sec" data-testid="order-money"><h3 style={{ marginBottom: 12 }}>{t('Payment and documents')}</h3>
+      {part && <div style={{ marginBottom: 12 }} data-testid="part-paid"><div className="row between small"><span>{t('Prepaid {0}', money(o.prepaid!, 2))}</span><b style={{ fontWeight: 600 }}>{o.status === 'cancelled' || o.status === 'returned' ? t('Not returned to the buyer yet') : t('{0} left to pay', money(due, 2))}</b></div>
+        <div className="pay-bar" role="img" aria-label={t('{0}% paid', Math.round(o.prepaid! / o.total * 100))}><i style={{ width: o.prepaid! / o.total * 100 + '%' }} /></div></div>}
       {(link !== 'none' || canSendPayLink(o)) && <div className={'hint' + (link === 'paid' ? ' t-green' : '')} style={{ marginBottom: 12, flexWrap: 'wrap' }} data-testid="pay-link">
         {link === 'paid' ? <Check size={16} /> : <Link2 size={16} />}
         <span className="grow" style={{ minWidth: 160 }}>
@@ -28,6 +30,7 @@ export function OrderMoney({ order: o }: { order: Order }) {
           <button className="btn sm" onClick={() => setOpen('pay')}><Eye size={14} />{t('Open as the buyer')}</button></>}
       </div>}
       <div className="row wrap gap6">
+        {open_ && <button className="btn" onClick={() => setOpen('prepay')}><Coins size={15} />{t(part ? 'Take more money' : 'Take a prepayment')}</button>}
         <button className="btn" onClick={() => setOpen('invoice')}><FileText size={15} />{t('Invoice')}</button>
         <button className="btn" onClick={() => setOpen('packing')}><PackageCheck size={15} />{t('Packing slip')}</button>
         {left > 0 && can('refund') && <button className="btn" onClick={() => setOpen('refund')}><Undo2 size={15} />{t('Refund')}</button>}
@@ -35,6 +38,7 @@ export function OrderMoney({ order: o }: { order: Order }) {
       {!!o.refunded && <p className="small muted" style={{ marginTop: 10 }}>{t('{0} of {1} refunded.', money(o.refunded, 2), money(o.total, 2))}</p>}
       {open === 'pay' && <PayPage order={o} onClose={() => setOpen(null)} />}
       {(open === 'invoice' || open === 'packing') && <OrderDoc order={o} kind={open} onClose={() => setOpen(null)} />}
+      {open === 'prepay' && <PrepayForm order={o} onClose={() => setOpen(null)} />}
       {open === 'refund' && <RefundForm order={o} onClose={() => setOpen(null)} />}
     </div>
   )
@@ -44,7 +48,8 @@ const Lines = ({ o }: { o: Order }) => { const sub = o.items.reduce((s, i) => s 
   <div className="row between"><span>{t('Subtotal')}</span><span className="num">{money(sub, 2)}</span></div>
   <div className="row between"><span>{t('Delivery')}</span><span className="num">{o.shipping ? money(o.shipping, 2) : t('Free')}</span></div>
   {o.discount > 0 && <div className="row between"><span>{t('Discount')}</span><span className="num">−{money(o.discount, 2)}</span></div>}
-  <div className="row between" style={{ fontWeight: 650, fontSize: 16 }}><span>{t('Total')}</span><span className="num">{money(o.total, 2)}</span></div></> }
+  <div className="row between" style={{ fontWeight: 650, fontSize: 16 }}><span>{t('Total')}</span><span className="num">{money(o.total, 2)}</span></div>
+  {payKey(o) === 'part' && <><div className="row between"><span>{t('Prepayment')}</span><span className="num">−{money(o.prepaid!, 2)}</span></div><div className="row between" style={{ fontWeight: 650 }}><span>{t('Left to pay')}</span><span className="num">{money(dueOf(o), 2)}</span></div></>}</> }
 
 /** What the buyer sees behind the pay link. Demo: no card is asked and no money moves. */
 function PayPage({ order: o, onClose }: { order: Order; onClose: () => void }) {
@@ -59,8 +64,8 @@ function PayPage({ order: o, onClose }: { order: Order; onClose: () => void }) {
         <div className="col gap6 paper-sum"><Lines o={o} /></div>
         {o.pay === 'unpaid'
           ? <><div className="pay-methods" role="radiogroup" aria-label={t('Payment method')}>{PAY_METHODS.map(m => <button key={m} className={'opt' + (m === via ? ' on' : '')} role="radio" aria-checked={m === via} onClick={() => setVia(m)}>{m === 'Card' ? <><Mark name="Visa" /><Mark name="Mastercard" /></> : <Mark name={m} />}<span>{m === 'Card' ? t(m) : m}</span></button>)}</div>
-            <button className="btn primary" style={{ width: '100%', marginTop: 12 }} onClick={() => payOrder(o.id, true, via)}>{t('Pay {0}', money(o.total, 2))}</button></>
-          : <p className="row gap6" style={{ marginTop: 16, justifyContent: 'center', fontWeight: 600 }}><Check size={16} />{o.pay === 'paid' ? t('Paid. Thank you!') : t(PAY[o.pay].label)}</p>}
+            <button className="btn primary" style={{ width: '100%', marginTop: 12 }} onClick={() => payOrder(o.id, true, via)}>{t('Pay {0}', money(dueOf(o), 2))}</button></>
+          : <p className="row gap6" style={{ marginTop: 16, justifyContent: 'center', fontWeight: 600 }}><Check size={16} />{o.pay === 'paid' ? t('Paid. Thank you!') : t(PAY[payKey(o)].label)}</p>}
       </div>
         <p className="small muted" style={{ marginTop: 10 }}>{t('Demo page. No card is asked and no real payment is made.')}</p></div>
     </Modal>
@@ -84,13 +89,34 @@ function OrderDoc({ order: o, kind, onClose }: { order: Order; kind: 'invoice' |
           <tbody>{o.items.map((it, i) => { const p = product(it.productId); return <tr key={i}><td>{t(p.name)}</td><td className="num">{p.sku}</td><td className="num right">{it.qty}</td>
             {inv && <><td className="num right">{money(it.price, 2)}</td><td className="num right">{money(it.qty * it.price, 2)}</td></>}</tr> })}</tbody></table>
         {inv ? <div className="col gap6 paper-sum" style={{ marginLeft: 'auto', maxWidth: 260 }}><Lines o={o} />
-          <div className="row between small"><span>{t('Payment')}</span><span>{t(PAY[o.pay].label)}{o.refunded && o.pay === 'paid' ? ', ' + t('{0} refunded', money(o.refunded, 2)) : ''}</span></div></div>
+          <div className="row between small"><span>{t('Payment')}</span><span>{t(PAY[payKey(o)].label)}{o.refunded && o.pay === 'paid' ? ', ' + t('{0} refunded', money(o.refunded, 2)) : ''}</span></div></div>
           : <p className="small" style={{ marginTop: 12 }}>{t('{0} {1} in this parcel.', pcs, tn(pcs, 'item', 'items'))}{o.note ? ' ' + t('Note: {0}', o.note) : ''}</p>}
         {inv && <p className="small" style={{ marginTop: 14 }}>{t('No tax is shown: this demo does not calculate VAT or sales tax.')}</p>}
       </div></div>
       <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}>
         {inv && hasChat && <button className="btn" onClick={() => { sendInvoice(o.id); onClose() }}><Send size={15} />{t('Send in the chat')}</button>}
         <button className="btn primary" onClick={() => window.print()}><Printer size={15} />{t('Print or save as PDF')}</button></div>
+    </Modal>
+  )
+}
+
+/** Money taken in advance, written down by hand; the whole of what is due makes the order paid. */
+function PrepayForm({ order: o, onClose }: { order: Order; onClose: () => void }) {
+  const { prepay } = useStore(), due = dueOf(o)
+  const [amount, setAmount] = useState(''), [method, setMethod] = useState(HAND_METHODS[0]), [err, setErr] = useState(false)
+  const n = fromShown(Number(amount.replace(/\s/g, '').replace(',', '.'))), full = isFull(o, n), next = prepayPatch(o, n)
+  return (
+    <Modal onClose={onClose} title={t('Payment for order #{0}', o.num)} top>
+      <form className="sec col" style={{ gap: 12 }} onSubmit={e => { e.preventDefault(); prepay(o.id, n, method) ? onClose() : setErr(true) }} data-testid="prepay">
+        <p className="small muted">{t('Left to pay')}: <b className="num" style={{ color: 'var(--text)' }}>{money(due, 2)}</b></p>
+        <label><span className="label">{t('Amount, {0}', cur())}</span><span className="field"><input autoFocus inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setErr(false) }} aria-invalid={err} /></span></label>
+        <div className="row gap6 wrap">{[10, 30, 50, 100].map(p => <button key={p} type="button" className="btn sm" onClick={() => { setAmount(toShown(p === 100 ? due : due * p / 100).toFixed(2)); setErr(false) }}>{p === 100 ? t('All of it') : p + '%'}</button>)}</div>
+        <label><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={method} onChange={e => setMethod(e.target.value)}>{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>
+        {err ? <p className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter an amount from {0} to {1}', money(0.01, 2), money(due, 2))}</p>
+          : (full || next) && <p className="small">{full ? t('The order will be marked paid.') : t('After that {0} is left to pay', money(dueOf({ ...o, ...next }), 2))}</p>}
+        <p className="small muted">{t('Demo: the payment is written to Money and to the order, no money moves.')}</p>
+        <div className="row"><span className="grow" /><button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary">{t('Write down')}</button></div>
+      </form>
     </Modal>
   )
 }
@@ -105,7 +131,7 @@ function RefundForm({ order: o, onClose }: { order: Order; onClose: () => void }
   return (
     <Modal onClose={onClose} title={t('Refund for order #{0}', o.num)} top>
       <form className="sec col" style={{ gap: 12 }} onSubmit={e => { e.preventDefault(); submit() }} data-testid="refund">
-        <p className="small muted">{o.refunded ? t('Paid {0}, already refunded {1}. Up to {2} can go back.', money(o.total, 2), money(o.refunded, 2), money(left, 2)) : t('Paid {0}. Up to {1} can go back.', money(o.total, 2), money(left, 2))}</p>
+        <p className="small muted">{o.refunded ? t('Paid {0}, already refunded {1}. Up to {2} can go back.', money(o.total, 2), money(o.refunded, 2), money(left, 2)) : t('Paid {0}. Up to {1} can go back.', money(o.pay === 'paid' ? o.total : left, 2), money(left, 2))}</p>
         <label><span className="label">{t('Amount, {0}', cur())}</span><span className="field"><input inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setErr('') }} aria-label={t('Refund amount')} aria-invalid={!!err} /></span></label>
         <label><span className="label">{t('Reason')}</span><select className="btn" style={{ width: '100%' }} value={reason} onChange={e => setReason(e.target.value)}>{REFUND_REASONS.map(r => <option key={r} value={r}>{t(r)}</option>)}</select></label>
         {err && <p className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{err}</p>}

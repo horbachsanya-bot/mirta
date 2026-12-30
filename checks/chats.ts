@@ -453,6 +453,19 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(k.withStatus({ id: 'o', status: 'new', sub: 'noanswer', items: [] } as never, 'packing').sub === undefined && k.withStatus({ id: 'o', status: 'new', sub: 'noanswer', items: [] } as never, 'new').sub === 'noanswer', 'a new group clears the exact status')
     ok(d.statusLabel('new', 'noanswer') === 'No answer' && d.statusLabel('packing', 'noanswer') === 'Packing', 'a foreign exact status is not shown')
     ok(d.addSub('new', ' ') !== '' && d.addSub('new', 'no ANSWER') !== '' && d.addSub('new', 'VIP') === '' && d.statusLabel('new', 'own1') === 'VIP' && d.SUB_STATUSES.pop().own, 'own status: a name is needed and does not repeat in the group') }
+  { // Prepayment and what is left
+    const k = await import('../src/stock.ts'), o = { ...d.ORDERS[0], pay: 'unpaid', status: 'confirmed', total: 100, prepaid: undefined, refunded: undefined }
+    ok(d.dueOf(o) === 100 && d.payKey(o) === 'unpaid' && [0, -5, 100, 101, NaN].every(n => d.prepayPatch(o, n) === null), 'a prepayment is above zero and below the total')
+    const p = { ...o, ...d.prepayPatch(o, 30) }, p2 = { ...p, ...d.prepayPatch(p, 20.5) }
+    ok(d.payKey(p) === 'part' && d.dueOf(p) === 70 && p2.prepaid === 50.5 && d.dueOf(p2) === 49.5 && d.isFull(p2, 49.5) && !d.isFull(p2, 49), 'prepayments add up, the rest closes the order')
+    const paid = { ...p, ...d.paidPatch(p) }
+    ok(paid.pay === 'paid' && paid.prepaid === undefined && d.dueOf(paid) === 0 && d.refundLeft(paid) === 100, 'a paid order can be refunded in full')
+    ok(d.refundLeft(p) === 30 && d.refundPatch(p, 31) === null && d.refundPatch(p, 10).prepaid === 20 && 'prepaid' in d.refundPatch(p, 30) && d.refundPatch(p, 30).prepaid === undefined && d.refundPatch(p, 30).pay === undefined, 'a prepayment goes back in part or in full, the order stays unpaid')
+    ok(d.payKey({ ...p, pay: 'cod' }) === 'part' && d.dueOf({ ...p, pay: 'cod' }) === 70, 'a prepayment lowers the cash on delivery')
+    ok(typeof k.withItems({ ...p, items: [{ productId: 'a', qty: 1, price: 100 }], shipping: 0, discount: 0, promoCode: undefined } as never, [{ productId: 'a', qty: 1, price: 25 }], []) === 'string', 'the total cannot fall below the prepayment')
+    const part = d.ORDERS.filter((x: { prepaid?: number }) => x.prepaid)
+    ok(part.length > 2 && part.every((x: { num: number; prepaid: number; total: number }) => x.prepaid < x.total && d.TXNS.filter((y: { ref: string; category: string; amount: number }) => y.ref === '#' + x.num && y.category === 'Prepayment' && y.amount === x.prepaid).length === 1), 'demo prepayments are in the ledger: ' + part.length)
+    ok(['Prepayment received: $12.50, monobank', 'Rest of the payment received: $20.00, confirmed automatically', 'Prepayment', 'Prepaid'].every(x => !/[a-z]{5,}/i.test(L.t(x).replace('monobank', ''))), 'prepayment texts are translated') }
   { // Changing the goods of an order
     const k = await import('../src/stock.ts')
     const o = { ...d.ORDERS[0], id: 'o1', status: 'new', pay: 'unpaid', items: [{ productId: 'a', qty: 2, price: 50 }], shipping: 5, discount: 10, total: 95, promoCode: 'TEN' }, codes = [{ code: 'TEN', pct: 10, min: 80 }]

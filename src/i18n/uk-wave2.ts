@@ -643,6 +643,14 @@ export const W: Record<string, string> = {
   'Remove the status {0}': 'Прибрати статус «{0}»', 'Some orders have this status. Change it in them first.': 'Є замовлення з цим статусом. Спершу змініть його в них.',
   'Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.': 'Сім груп, зверху вниз, а всередині точні статуси. Склад і гроші залежать від групи; у кожну можна додати свої статуси.',
   'Demo: your own statuses are kept while the app is open.': 'Демо: власні статуси зберігаються, доки відкрито застосунок.',
+  // prepayment and what is left to pay
+  'Prepaid': 'Передоплата', 'Prepaid {0}': 'Передоплата {0}', 'Prepayment': 'Передоплата', 'Prepayment, {0}': 'Передоплата, {0}', 'Left to pay': 'Лишилося сплатити',
+  '{0} left to pay': 'лишилося {0}', 'After that {0} is left to pay': 'Після цього лишиться {0}', '{0} on delivery': '{0} при отриманні', '{0} prepaid': 'сплачено {0}', '{0}% paid': 'Сплачено {0}%', 'Not returned to the buyer yet': 'Ще не повернуто покупцеві',
+  'Take a prepayment': 'Внести передоплату', 'Take more money': 'Внести ще', 'Payment for order #{0}': 'Оплата замовлення #{0}', 'All of it': 'Уся сума', 'Cash received': 'Гроші отримано',
+  'The order will be marked paid.': 'Замовлення стане оплаченим.', 'Demo: the payment is written to Money and to the order, no money moves.': 'Демо: оплата записується в Гроші й у замовлення, справжні гроші не рухаються.',
+  'Prepayment written down, {0} left to pay': 'Передоплату записано, лишилося {0}', 'Prepayment received: {0}, {1}': 'Передоплату отримано: {0}, {1}', 'Rest of the payment received: {0}': 'Решту оплати отримано: {0}',
+  'Rest of the payment received: {0}, confirmed automatically': 'Решту оплати отримано: {0}, підтверджено автоматично',
+  'A prepayment must be less than the total, {0}': 'Передоплата має бути меншою за суму замовлення, {0}', 'The new total must stay above the prepayment. Return a part of it first.': 'Нова сума має бути більшою за передоплату. Спершу поверніть частину передоплати.',
   // the order card with tabs, comments and changing the goods
   'Overview': 'Основне', 'Comment': 'Коментар', 'Change': 'Змінити', 'No orders here': 'Тут порожньо', 'Show more, {0} left': 'Показати ще, лишилось {0}', 'Any delivery': 'Уся доставка', 'Open the buyer card': 'Картка покупця', 'updated {0}': 'оновлено {0}', 'Save the goods': 'Зберегти товари',
   'Comment for your team': 'Коментар для команди', 'Save the comment': 'Зберегти коментар', 'Comment saved. The buyer does not see it': 'Коментар збережено. Покупець його не бачить', 'This buyer has no chat yet.': 'Чату з цим покупцем ще немає.',

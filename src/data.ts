@@ -66,9 +66,13 @@ export function addSub(group: OrderStatus, name: string): string {
   SUB_STATUSES.push({ id: 'own' + (SUB_STATUSES.reduce((n, x) => Math.max(n, Number(x.id.slice(3)) || 0), 0) + 1), group, label, own: true }); return ''
 }
 export type PayStatus = 'paid' | 'unpaid' | 'cod' | 'refunded'
-export const PAY: Record<PayStatus, { label: string; tone: string }> = {
+/** What the badge shows: an order that waits for money but has a prepayment is 'part'. */
+export type PayKey = PayStatus | 'part'
+export const payKey = (o: Pick<Order, 'pay' | 'prepaid'>): PayKey => o.prepaid && (o.pay === 'unpaid' || o.pay === 'cod') ? 'part' : o.pay
+export const PAY: Record<PayKey, { label: string; tone: string }> = {
   paid: { label: 'Paid', tone: 'green' },
   unpaid: { label: 'Awaiting payment', tone: 'amber' },
+  part: { label: 'Prepaid', tone: 'blue' },
   cod: { label: 'Cash on delivery', tone: 'gray' },
   refunded: { label: 'Refunded', tone: 'red' },
 }
@@ -105,6 +109,8 @@ export interface Order {
   payLink?: { sentAt: number; openedAt?: number; paidAt?: number }
   /** Money given back so far; the order is 'refunded' once it reaches the total. */
   refunded?: number
+  /** Money taken in advance while the order still waits for the rest (`pay` stays unpaid or cod); cleared once it is paid in full. */
+  prepaid?: number
 }
 export interface Deal { id: string; title: string; customerId: string; channel: ChannelId; value: number; stage: string; managerId: string; createdAt: number; next: string; chatId?: string; /** Why a hand-made deal was lost; a chat keeps its own reason. */ lostReason?: string }
 export interface Message { id: string; from: 'them' | 'us'; text: string; at: number; tr?: string }
@@ -326,6 +332,8 @@ export const TXNS: Txn[] = [
 ].sort((a, b) => b.at - a.at)
 /** What a buyer can pick on the pay page. Demo: nothing is charged. */
 export const PAY_METHODS = ['Card', 'Apple Pay', 'Google Pay', 'monobank', 'Privat24', 'PayPal'] as const
+/** How money comes when a manager writes it down. */
+export const HAND_METHODS = ['Card', 'Cash', 'Bank transfer', 'monobank', 'Privat24', 'PayPal']
 export const PAY_SERVICES = [['Stripe', 'Card payments and payouts'], ['PayPal', 'Payments from buyers'], ['monobank', 'Cards and pay by link'], ['PrivatBank', 'Privat24 and cards'], ['LiqPay', 'Cards, Apple Pay and Google Pay'], ['WayForPay', 'Cards and invoices'], ['NovaPay', 'Cash on delivery at Nova Poshta']] as const
 // Ukrainian payment services take over part of the generated card payments, so the seed is untouched
 TXNS.forEach((t, i) => { if (t.kind === 'income' && t.method === 'Card' && i % 2) t.method = ['monobank', 'Privat24', 'LiqPay', 'WayForPay', 'Apple Pay'][(i >> 1) % 5] })
@@ -757,7 +765,7 @@ export const payLinkState = (o: Order): PayLinkState => !o.payLink ? 'none' : o.
 /** A link can be sent while the order waits for money and is not cancelled. */
 export const canSendPayLink = (o: Order) => o.pay === 'unpaid' && o.status !== 'cancelled'
 /** A paid new order is confirmed without a click. */
-export const paidPatch = (o: Order): Partial<Order> => ({ pay: 'paid', status: o.status === 'new' ? 'confirmed' : o.status })
+export const paidPatch = (o: Order): Partial<Order> => ({ pay: 'paid', prepaid: undefined, status: o.status === 'new' ? 'confirmed' : o.status })
 
 export const REFUND_TEXT: Record<Lang, (n: number, sum: string) => string> = {
   en: (n, sum) => `We have refunded ${sum} for order #${n}. The money usually arrives within a few days.`,
@@ -771,11 +779,17 @@ export const REFUND_REASONS = ['Item returned', 'Arrived damaged', 'Wrong item s
 // Refunds are counted in the smallest coin of the shown currency (a cent, or a kopiyka in the Ukrainian interface), so 1000 ₴ stays 1000 ₴.
 const cents = (n: number) => Math.round(toShown(n) * 100), back = (c: number) => fromShown(c / 100)
 /** What can still be given back: only money that was paid, minus earlier refunds. */
-export const refundLeft = (o: Order) => o.pay === 'paid' ? back(cents(o.total) - cents(o.refunded ?? 0)) : 0
+export const refundLeft = (o: Order) => o.pay === 'paid' ? back(cents(o.total) - cents(o.refunded ?? 0)) : payKey(o) === 'part' ? o.prepaid! : 0
+/** What the buyer still has to pay. */
+export const dueOf = (o: Pick<Order, 'pay' | 'prepaid' | 'total'>) => o.pay === 'paid' || o.pay === 'refunded' ? 0 : back(cents(o.total) - cents(o.prepaid ?? 0))
+/** The change a prepayment makes, or null when it is not above zero and below what is due (all of it is a full payment). A second one adds up. */
+export const prepayPatch = (o: Order, amount: number): Partial<Order> | null => { const a = cents(amount); return a > 0 && a < cents(dueOf(o)) ? { prepaid: back(cents(o.prepaid ?? 0) + a) } : null }
+export const isFull = (o: Order, amount: number) => cents(amount) > 0 && cents(amount) === cents(dueOf(o))
 /** The change a refund makes, or null when the amount is not positive or is more than what is left. */
 export function refundPatch(o: Order, amount: number): Partial<Order> | null {
   const left = cents(refundLeft(o)), a = cents(amount)
   if (!(a > 0) || a > left) return null
+  if (o.pay !== 'paid') return { prepaid: a === left ? undefined : back(left - a) }   // a prepayment given back: the order waits for the whole sum again
   return { refunded: back(cents(o.refunded ?? 0) + a), pay: a === left ? 'refunded' : 'paid' }
 }
 
@@ -1025,7 +1039,7 @@ export function ledger(txns: Txn[], f: { kind?: 'all' | Txn['kind']; days?: numb
 }
 /** Damaged units of returned orders at cost, a line per order. Read from the orders, so a return that is taken back takes its loss away. */
 export const lossTxns = (orders: Order[]): Txn[] => orders.filter(o => o.status === 'returned' && o.received).map((o): Txn => ({ id: 'loss' + o.id, at: o.received!.at ?? NOW, kind: 'loss', category: 'Damaged goods', amount: orderProfit(o).goods, method: 'Write-off', ref: '#' + o.num })).filter(x => x.amount > 0.005)
-export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Other income']
+export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Prepayment', 'Other income']
 
 /** A buyer card made by hand, or the reason as text. Ids are `i…`, like imported buyers, so the card shows in the list without orders. */
 export function newCustomer(existing: Customer[], x: { name: string; phone: string; email: string; city: string; channel: ChannelId }): Customer | string {
@@ -1055,3 +1069,8 @@ for (const p of PRODUCTS) p.reserved = Math.max(p.reserved, ORDERS.reduce((n, o)
 
 // Exact statuses of the seeded orders, picked by the order number so the generators stay as they were.
 for (const o of ORDERS) { const l = subsOf(o.status).filter(x => (x.id !== 'prepay' || o.pay === 'unpaid') && (x.id !== 'codwait' || o.pay === 'cod')); o.sub = l[(o.num % (l.length + 1)) - 1]?.id }
+// Some open orders come with a prepayment, 30% of the total, and its line in the ledger.
+for (const o of ORDERS) if ((o.pay === 'unpaid' || o.pay === 'cod') && o.sub !== 'prepay' && (o.status === 'confirmed' || o.status === 'packing' || o.status === 'shipped') && o.num % 2 === 0) {
+  o.prepaid = Math.round(o.total * 30) / 100; const at = Math.min(NOW, o.createdAt + 0.5 * H)
+  o.events.push({ at, text: `Prepayment received: $${o.prepaid.toFixed(2)}, monobank` }); TXNS.push({ id: 'pp' + o.num, at, kind: 'income', category: 'Prepayment', amount: o.prepaid, method: 'monobank', ref: '#' + o.num }) }
+TXNS.sort((a, b) => b.at - a.at)

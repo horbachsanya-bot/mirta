@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { X, GripHorizontal, ChevronsLeftRight, ChevronsRightLeft } from 'lucide-react'
 import { t, tn } from '../i18n'
-import { NOW, DAY, CUSTOMERS, PRODUCTS, STAGES, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
+import { dueOf, NOW, DAY, CUSTOMERS, PRODUCTS, STAGES, TEAM, customer, product, money, dayLabel, clock, ledger } from '../data'
 import { useStore, useQuick, Badge, freeText, Drawer, type Route } from '../ui'
 import { GAP, arrange, lay, type Plan } from '../board'
 import { AUTO_LOG } from '../automations'
@@ -123,7 +123,7 @@ export function SectionWidget({ id, title }: { id: Section; title: string }) {
     proposals: () => [t('Waiting for an answer: {0}', PROPOSALS.filter(p => p.status === 'sent').length), PROPOSALS.filter(p => p.status === 'sent' || p.status === 'draft').map(p => ({ id: p.id, title: t(p.title), sub: customer(p.customerId).name + ', ' + t(PROPOSAL_STATUS[p.status][0]), right: money(p.amount) }))],
     contracts: () => [t('In force: {0}', CONTRACTS.filter(c => c.status === 'signed').length), CONTRACTS.filter(c => c.status !== 'ended').map(c => ({ id: c.id, title: t(c.title), sub: COMPANIES.find(x => x.id === c.companyId)!.name, right: endsSoon(c) ? <Badge tone="amber">{t('Ends soon')}</Badge> : <Badge tone={CONTRACT_STATUS[c.status][1]}>{t(CONTRACT_STATUS[c.status][0])}</Badge> }))],
     invoices: () => { const l = invoices(s.orders).filter(x => x.status === 'unpaid').sort((a, b) => a.o.createdAt - b.o.createdAt)
-      return [t('Waiting for payment') + ': ' + money(l.reduce((n, x) => n + x.o.total, 0)), l.map(x => ({ id: x.o.id, title: customer(x.o.customerId).name, sub: x.no + (x.overdue ? ', ' + t('Overdue').toLowerCase() : ''), right: money(x.o.total), open: () => s.openOrder(x.o.id) }))] },
+      return [t('Waiting for payment') + ': ' + money(l.reduce((n, x) => n + dueOf(x.o), 0)), l.map(x => ({ id: x.o.id, title: customer(x.o.customerId).name, sub: x.no + (x.overdue ? ', ' + t('Overdue').toLowerCase() : ''), right: money(dueOf(x.o)), open: () => s.openOrder(x.o.id) }))] },
     payments: () => [t('The latest payments and refunds'), payments(s.txns).slice(0, 5).map(x => ({ id: x.id, title: t(x.kind === 'income' ? 'Payment for {0}' : 'Refund for {0}', x.ref), sub: t(x.method) + ', ' + dayLabel(x.at), right: (x.kind === 'income' ? '' : '−') + money(x.amount) }))],
     services: () => [t('Offered now'), SERVICES.filter(x => x.on).map(x => ({ id: x.id, title: t(x.name), sub: t(x.unit), right: x.price ? money(x.price) : t('Free') }))],
     forecast: () => { const f = forecast(s.deals); return [t('Weighted forecast') + ': ' + money(f.weighted), f.weeks.map(x => ({ id: String(x.i), title: t(['This week', 'Next week', 'In two weeks', 'Later'][x.i]), sub: x.count + ' ' + tn(x.count, 'deal', 'deals'), right: money(x.weighted) }))] },
