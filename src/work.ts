@@ -1,6 +1,6 @@
 // Sections added from the reference menu: tasks, calendar, companies, message sequences, proposals, contracts, invoices, payments, services, forecast, activity.
 // Demo data is fixed (no rnd()), so the seeded generators in data.ts do not shift. No React.
-import { comingIn, isOverdue, type Incoming } from './stock.ts'
+import { comingIn, isOverdue, type Incoming, onRoad, type Transfer } from './stock.ts'
 import { CUSTOMERS, DEALS, NOW, DAY, TEAM, STAGES, PRODUCTS, customer, etaOf, invoiceNo, waitingSince, followUpDue, isLate, restockList, type Chat, type Deal, type Order, type Txn } from './data.ts'
 
 const at = (days: number, hour = 12) => { const d = new Date(NOW + days * DAY); d.setHours(hour, 0, 0, 0); return d.getTime() }
@@ -32,14 +32,15 @@ const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Dat
 export const taskBucket = (t: Task, now = NOW): TaskBucket => t.done ? 'done' : sameDay(t.due, now) ? 'today' : t.due < now ? 'overdue' : 'upcoming'
 
 // --- Calendar: everything that has a date
-export interface CalItem { at: number; kind: 'task' | 'follow' | 'delivery' | 'supply'; /** supply: the number of units */ text: string; /** order id of a delivery, chat id of a reminder */ ref?: string; late?: boolean; done?: boolean }
-/** Tasks, reminders to write again in chats and expected deliveries of shipped orders, goods expected from suppliers. */
-export function calendarItems(tasks: Task[], chats: Chat[], orders: Order[], now = NOW, incoming: Incoming[] = []): CalItem[] {
+export interface CalItem { at: number; kind: 'task' | 'follow' | 'delivery' | 'supply' | 'move'; /** supply: the number of units, move: the number of the transfer */ text: string; /** order id of a delivery, chat id of a reminder */ ref?: string; late?: boolean; done?: boolean }
+/** Tasks, reminders to write again in chats and expected deliveries of shipped orders, goods expected from suppliers and from other warehouses. */
+export function calendarItems(tasks: Task[], chats: Chat[], orders: Order[], now = NOW, incoming: Incoming[] = [], transfers: Transfer[] = []): CalItem[] {
   return [
     ...tasks.map((t): CalItem => ({ at: t.due, kind: 'task', text: t.title, late: taskBucket(t, now) === 'overdue', done: !!t.done })),
     ...chats.filter(ch => ch.followUpAt !== undefined).map((ch): CalItem => ({ at: ch.followUpAt!, kind: 'follow', text: customer(ch.customerId).name, ref: ch.id, late: ch.followUpAt! < now })),
     ...orders.filter(o => o.status === 'shipped').map((o): CalItem => ({ at: o.eta ?? etaOf(o.carrier, o.createdAt + DAY), kind: 'delivery', text: '#' + o.num, ref: o.id })),
     ...incoming.filter(x => x.due !== undefined).map((x): CalItem => ({ at: x.due!, kind: 'supply', text: String(x.lines.reduce((s, l) => s + l.qty, 0)), late: isOverdue(x, now) })),
+    ...onRoad(transfers).filter(x => x.due !== undefined).map((x): CalItem => ({ at: x.due!, kind: 'move', text: String(x.num), late: isOverdue(x, now) })),
   ].sort((a, b) => a.at - b.at)
 }
 
@@ -150,7 +151,7 @@ export type NoteKind = 'order' | 'chat' | 'follow' | 'paid' | 'task' | 'stock' |
 /** Kind: the name of its switch and the colour of its mark. `request` is the clinic's. */
 export const NOTE_KINDS: Record<NoteKind, [label: string, tone: string]> = {
   order: ['New orders', 'blue'], chat: ['Messages from buyers', 'violet'], follow: ['Reminders to write again', 'amber'], paid: ['Payments by the pay link', 'green'],
-  task: ['Overdue tasks', 'red'], stock: ['Goods running out', 'red'], supply: ['Late deliveries from suppliers', 'amber'], auto: ['Automations that ran', 'teal'], request: ['New requests', 'blue'],
+  task: ['Overdue tasks', 'red'], stock: ['Goods running out', 'red'], supply: ['Late deliveries and transfers', 'amber'], auto: ['Automations that ran', 'teal'], request: ['New requests', 'blue'],
 }
 export const SHOP_NOTES: NoteKind[] = ['order', 'chat', 'follow', 'paid', 'task', 'stock', 'supply', 'auto'], CLINIC_NOTES: NoteKind[] = ['request', 'chat']
 /** `text` is a pattern for t() with `args`; `open` says where a click leads; `late` marks a buyer who waits past the reply time. */
@@ -162,7 +163,7 @@ export function groupChats(ns: Note[], text: string, route: string): Note[] {
   return [{ id: 'chats:' + ns.map(n => n.id).sort().join(), kind: 'chat', at: Math.max(...at), since: Math.min(...at), text, args: [String(ns.length)], open: { route }, late: ns.some(n => n.late) }]
 }
 
-export function notifications(orders: Order[], chats: Chat[], tasks: Task[], auto: { at: number; what: string; ref?: string }[], now = NOW, incoming: Incoming[] = []): Note[] {
+export function notifications(orders: Order[], chats: Chat[], tasks: Task[], auto: { at: number; what: string; ref?: string }[], now = NOW, incoming: Incoming[] = [], transfers: Transfer[] = []): Note[] {
   const name = (id: string) => customer(id).name
   return [
     ...orders.filter(o => o.status === 'new').map((o): Note => ({ id: 'order:' + o.id, kind: 'order', at: o.createdAt, text: 'New order #{0} from {1}', args: [String(o.num), name(o.customerId)], open: { order: o.id } })),
@@ -172,6 +173,7 @@ export function notifications(orders: Order[], chats: Chat[], tasks: Task[], aut
     ...tasks.filter(x => taskBucket(x, now) === 'overdue').map((x): Note => ({ id: 'task:' + x.id, kind: 'task', at: x.due, text: 'Task is overdue: {0}', args: [x.title], open: { route: 'tasks' } })),
     ...restockList(PRODUCTS, undefined, undefined, comingIn(incoming)).filter(x => x.r.level !== 'soon').slice(0, 3).map((x): Note => ({ id: 'stock:' + x.p.id, kind: 'stock', at: now, text: x.r.level === 'out' ? 'Out of stock: {0}' : 'Running out: {0}', args: [x.p.name], open: { route: 'products' } })),
     ...incoming.filter(x => isOverdue(x, now)).map((x): Note => ({ id: 'supply:' + x.id + ':' + x.due, kind: 'supply', at: x.due!, text: 'Goods from the supplier are late: {0} units', args: [String(x.lines.reduce((s, l) => s + l.qty, 0))], open: { route: 'transfers' } })),
+    ...onRoad(transfers).filter(x => isOverdue(x, now)).map((x): Note => ({ id: 'move:' + x.id + ':' + x.due, kind: 'supply', at: x.due!, text: 'Transfer No. {0} is late', args: [String(x.num)], open: { route: 'transfers' } })),
     ...auto.filter(a => a.what).map((a, i): Note => ({ id: 'auto:' + (auto.length - i), kind: 'auto', at: a.at, text: a.what, args: [], open: { route: 'settings' } })),
   ].sort((a, b) => b.at - a.at).slice(0, 40)
 }

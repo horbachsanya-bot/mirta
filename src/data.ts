@@ -1001,3 +1001,6 @@ export function customerMatches(c: Customer, text: string): boolean {
   const q = text.trim().toLowerCase()
   return !q || (c.name + c.email + c.city).toLowerCase().includes(q) || phoneMatches(c.phone, q)
 }
+
+// The seeded reserve knows nothing of the seeded orders: it holds at least what the open ones need, so it can be split between warehouses (`reservedAt` in stock.ts).
+for (const p of PRODUCTS) p.reserved = Math.max(p.reserved, ORDERS.reduce((n, o) => o.status === 'new' || o.status === 'confirmed' || o.status === 'packing' ? o.items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, n) : n, 0))

@@ -22,7 +22,7 @@ import { AWAY, OWNER, can, canOpen } from './team'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { ROAD, keptForOrders, arriveTransfer, returnTransfer, splitStock, stockFor, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -42,6 +42,7 @@ const C_MAKE: typeof MAKE = [['visit', 'Visit', CalendarDays, 'c-calendar'], ['p
 const MAKE_SAY: Record<string, string> = { deal: 'New deal', customer: 'New customer', task: 'New task', product: 'New product', expense: 'New expense', patient: 'New patient' }
 const initialRoute = (): Route => { const raw = location.hash.slice(1); const h = (raw === 'store-settings' ? 'settings' : raw) as Route; return h in TITLES ? h : 'home' }
 
+const KEPT = 'Some of these units are kept for orders that ship from that warehouse'
 let booked = 0   // ids of the lines written to Money while the app is open
 export default function App() {
   const [theme, setTheme] = useState(readTheme)
@@ -235,12 +236,21 @@ export default function App() {
     removeCode: code => setCodes(l => l.filter(c => c.code !== code)),
     moveStock: (from, to, lines, order) => { const costs = from === 'purchase' ? lines.flatMap(l => { const p = PRODUCTS.find(x => x.id === l.productId); return p ? [{ p, was: p.cost, now: averageCost(p, l.qty, l.cost ?? p.cost) }] : [] }) : []
       const r = from in SOURCES ? receiveStock(PRODUCTS, extra, to, lines) : moveStock(PRODUCTS, extra, from, to, lines); if (typeof r === 'string') return r
+      if (!(from in SOURCES) && keptForOrders(lines, from, PRODUCTS, extra, orders)) return KEPT
       if (from === 'purchase') purchaseTxns(PRODUCTS, transfers.length + 1, lines).forEach(x => book({ ...x, transfer: 'tr' + (transfers.length + 1) }))
       const moved = costs.filter(c => c.now !== c.was); moved.forEach(({ p, was, now }) => { setOrders(os => keepCost(os, { id: p.id, cost: was })); p.cost = now })
       if (moved.length) setCostLog(l => [...moved.map(({ p, was, now }) => ({ productId: p.id, at: NOW, by: ME.name, was, now, why: 'purchase' as const, num: transfers.length + 1 })), ...l])
       setExtra(r); setTransfers(l => [{ id: 'tr' + (l.length + 1), num: l.length + 1, at: NOW, from, to, lines: costs.length ? lines.map((x, i) => ({ ...x, was: costs[i]?.was })) : lines, by: ME.name, order: incoming.find(x => x.id === order) }, ...l])
       if (order) setIncoming(l => l.flatMap(x => x.id === order ? afterArrival(x, lines) ?? [] : [x])); return null },
-    incoming, setDue: (id, due) => setIncoming(l => l.map(x => x.id === id ? { ...x, due } : x)), dropIncoming: id => setIncoming(l => l.filter(x => x.id !== id)),
+    sendStock: (from, to, lines) => { if (from === to) return 'Pick two different warehouses'
+      const r = moveStock(PRODUCTS, extra, from, ROAD, lines); if (typeof r === 'string') return r
+      if (keptForOrders(lines, from, PRODUCTS, extra, orders)) return KEPT
+      setExtra(r); setTransfers(l => [{ id: 'tr' + (l.length + 1), num: l.length + 1, at: NOW, due: new Date(NOW + 2 * DAY).setHours(23, 59, 59, 999), from, to, lines, road: lines, by: ME.name }, ...l]); return null },
+    arriveStock: (id, got) => { const x = transfers.find(y => y.id === id), r = x ? arriveTransfer(PRODUCTS, extra, x, got) : 'Enter what has come, not more than was on the way'; if (typeof r === 'string') return r
+      setExtra(r.extra); setTransfers(l => l.map(y => y.id === id ? r.transfer : y)); return null },
+    returnStock: id => { const x = transfers.find(y => y.id === id), r = x && returnTransfer(PRODUCTS, extra, x); if (!r || typeof r === 'string') return r || null
+      setExtra(r.extra); setTransfers(l => l.map(y => y.id === id ? r.transfer : y)); return null },
+    incoming, setDue: (id, due) => { const set = <T extends { id: string }>(l: T[]) => l.map(x => x.id === id ? { ...x, due } : x); setIncoming(set); setTransfers(set) }, dropIncoming: id => setIncoming(l => l.filter(x => x.id !== id)),
     orderGoods: (to, lines) => { if (!lines.length || lines.some(l => !Number.isInteger(l.qty) || l.qty <= 0)) return 'Enter a whole number of units'
       const id = 'in' + ++booked; setIncoming(l => [{ id, at: NOW, due: new Date(NOW + 14 * DAY).setHours(23, 59, 59, 999), to, lines, by: ME.name }, ...l]); return null },
     undoPurchase: () => { const x = lastPurchase(transfers); if (!x) return 'There is no purchase to undo'
@@ -271,7 +281,7 @@ export default function App() {
   const notes = (inClinic ? [
     ...clinic.requests.filter(r => r.status === 'new').map((r): Note => ({ id: 'req:' + r.id, kind: 'request', at: r.at, text: 'New request from {0}', args: [r.name], open: { route: 'c-requests' } })),
     ...groupChats(clinic.chats.filter(c => waitsSince(c) !== null).map((c): Note => ({ id: 'cchat:' + c.id + ':' + c.msgs.length, kind: 'chat', at: waitsSince(c)!, text: 'Message from {0}', args: [c.name], open: { route: 'c-chats' } })), 'Patients waiting for a reply: {0}', 'c-chats'),
-  ].sort((a, b) => b.at - a.at) : notifications(orders, chats, tasks, AUTO_LOG, NOW, incoming)).filter(n => !muted.includes(n.kind) && (!!n.open.order || canOpen(n.open.chat ? 'chats' : n.open.route ?? '')))
+  ].sort((a, b) => b.at - a.at) : notifications(orders, chats, tasks, AUTO_LOG, NOW, incoming, transfers)).filter(n => !muted.includes(n.kind) && (!!n.open.order || canOpen(n.open.chat ? 'chats' : n.open.route ?? '')))
   const unread = notes.filter(n => !seen.includes(n.id)).length
   const openNote = (n: Note) => { setSeen(s => [...s, n.id]); setBell(false); if (n.open.order) setOpenId(n.open.order); else if (n.open.chat) store.openChat(n.open.chat); else go(n.open.route as Route) }
   const mute = (k: NoteKind) => setMuted(m => { const next = m.includes(k) ? m.filter(x => x !== k) : [...m, k]; try { localStorage.setItem('mirta-notify-off', JSON.stringify(next)) } catch { /* storage may be blocked */ } return next })

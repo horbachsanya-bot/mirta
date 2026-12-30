@@ -1,5 +1,5 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
-// Demo only: three warehouses at the start, a new one is kept while the app is open, a transfer arrives at once, nothing is sent to a carrier or to an accounting system.
+// Demo only: three warehouses at the start, a new one is kept while the app is open, a person marks when a transfer has come, nothing is sent to a carrier or to an accounting system.
 import { t } from './i18n.ts'
 import { PRODUCTS, NOW, DAY, type Txn, type Order, type OrderItem, type OrderStatus, type Product } from './data.ts'
 
@@ -76,15 +76,36 @@ export function stockFor(o: StockOrder, to: OrderStatus, products: Product[], ex
     if (d && wh !== MAIN) next[p.id] = { ...next[p.id], [wh]: (next[p.id]?.[wh] ?? 0) + d } }
   return next
 }
+// --- Reserve by warehouse: read from the orders, never stored, so it cannot drift from `product.reserved`
+const reserves = (o: StockOrder) => !imported(o) && !o.received && holds(o.held ?? o.status) === 'reserve'
+/** Units of a product kept for orders that ship from this warehouse. The main one holds the rest of `product.reserved`, as with the stock. */
+export function reservedAt(p: Product, wh: string, orders: StockOrder[]): number {
+  let there = 0, side = 0
+  for (const o of orders) { const w = o.warehouse ?? MAIN; if (w === MAIN || !reserves(o) || whOf(w).removed) continue
+    for (const i of o.items) if (i.productId === p.id) { side += i.qty; if (w === wh) there += i.qty } }
+  return wh === MAIN ? Math.max(0, p.reserved - side) : there
+}
+/** Units of the warehouse no order waits for; below zero when more is promised than there is. */
+export const freeAt = (p: Product, wh: string, extra: Extra, orders: StockOrder[]) => qtyAt(p, wh, extra) - reservedAt(p, wh, orders)
+/** The goods are there, but some of them are kept for orders. */
+export const keptForOrders = (lines: Line[], wh: string, products: Product[], extra: Extra, orders: StockOrder[]) =>
+  !shortAt(lines, wh, products, extra).length && products.some(p => { const n = lines.reduce((s, l) => l.productId === p.id ? s + l.qty : s, 0); return n > 0 && n > freeAt(p, wh, extra, orders) })
+/** Goods of an order that its warehouse has too few of for all its orders while the shop has enough in total: a transfer would help. */
+export const overPromised = (o: StockOrder, products: Product[], extra: Extra, orders: StockOrder[]) => { const wh = o.warehouse ?? MAIN, short = lacking(o, products, extra)
+  return reserves(o) ? products.filter(p => o.items.some(i => i.productId === p.id) && !short.includes(p) && p.stock >= p.reserved && freeAt(p, wh, extra, orders) < 0) : [] }
+
 /** Why the warehouse cannot be removed, or '' when it can. */
-export const whyKeep = (w: Warehouse, products: Product[], extra: Extra, orders: Pick<Order, 'status' | 'warehouse'>[], incoming: Incoming[] = []) => w.id === MAIN ? 'Orders ship from this warehouse by default, so it cannot be removed.'
+export const whyKeep = (w: Warehouse, products: Product[], extra: Extra, orders: Pick<Order, 'status' | 'warehouse'>[], incoming: Incoming[] = [], transfers: Transfer[] = []) => w.id === MAIN ? 'Orders ship from this warehouse by default, so it cannot be removed.'
   : products.some(p => qtyAt(p, w.id, extra) !== 0) ? 'To remove this warehouse, move its goods to another one first.'
   : orders.some(o => o.warehouse === w.id && notShipped(o)) ? 'Some orders are still to ship from this warehouse. Pick another one for them first.'
-  : incoming.some(x => x.to === w.id) ? 'Goods from a supplier are on the way to this warehouse. Receive or cancel them first.' : ''
+  : incoming.some(x => x.to === w.id) ? 'Goods from a supplier are on the way to this warehouse. Receive or cancel them first.'
+  : onRoad(transfers).some(x => x.to === w.id || x.from === w.id) ? 'A transfer to or from this warehouse is still on the way. Receive it or send it back first.' : ''
 
 /** Units outside the main warehouse: product id, warehouse id, units. The main warehouse holds the rest of `product.stock`, so the total cannot drift and a new product starts in the main one. */
 export type Extra = Record<string, Record<string, number>>
-export const splitStock = (products: Product[]): Extra => Object.fromEntries(products.map((p, i) => [p.id, { shop: i % 3 === 0 ? Math.floor(p.stock * 0.2) : 0, ff: i % 4 === 1 ? Math.floor(p.stock * 0.15) : 0 }]))
+/** Units between two warehouses sit in the same map under this id: they stay in the product's total but in no warehouse. */
+export const ROAD = 'road'
+export const splitStock = (products: Product[]): Extra => Object.fromEntries(products.map((p, i) => [p.id, { shop: i % 3 === 0 ? Math.floor(p.stock * 0.2) : 0, ff: i % 4 === 1 ? Math.floor(p.stock * 0.15) : 0, [ROAD]: onRoad(TRANSFERS).reduce((s, x) => s + x.road!.reduce((n, l) => l.productId === p.id ? n + l.qty : n, 0), 0) }]))
 export const qtyAt = (p: Product, wh: string, extra: Extra): number => { const e = extra[p.id] ?? {}; return wh === MAIN ? p.stock - Object.values(e).reduce((s, n) => s + n, 0) : e[wh] ?? 0 }
 export const whStats = (wh: string, products: Product[], extra: Extra) => products.reduce((s, p) => { const n = qtyAt(p, wh, extra); return n > 0 ? { skus: s.skus + 1, units: s.units + n, value: s.value + n * p.cost } : s }, { skus: 0, units: 0, value: 0 })
 
@@ -151,15 +172,30 @@ export function applyCount(products: Product[], extra: Extra, wh: string, lines:
 }
 export const countDiff = (lines: CountLine[]) => ({ changed: lines.filter(l => l.counted !== l.was).length, net: lines.reduce((s, l) => s + l.counted - l.was, 0) })
 
-export interface Transfer { id: string; num: number; at: number; from: string; to: string; lines: Line[]; by: string; /** Undone: stays in the list, moved nothing in the end. */ undone?: boolean; /** The supplier order it came from, as it was before: undoing puts it back. */ order?: Incoming }
+export interface Transfer { id: string; num: number; at: number; from: string; to: string; lines: Line[]; by: string; /** Undone: stays in the list, moved nothing in the end. */ undone?: boolean; /** The supplier order it came from, as it was before: undoing puts it back. */ order?: Incoming; /** What of it is still between the warehouses; none: it has all come. */ road?: Line[]; /** the end of the day it should come */ due?: number }
+/** Transfers that have not come in full yet. */
+export const onRoad = (list: Transfer[]) => list.filter(x => !!x.road?.length)
+const minus = (lines: Line[], got: Line[]) => lines.map(l => ({ ...l, qty: l.qty - got.reduce((s, g) => g.productId === l.productId ? s + g.qty : s, 0) })).filter(l => l.qty > 0)
+/** A transfer comes, whole or in part: what did not come stays on the way. The new map and the transfer, or the reason as text. */
+export function arriveTransfer(products: Product[], extra: Extra, x: Transfer, got: Line[]): { extra: Extra; transfer: Transfer } | string {
+  const road = x.road ?? []
+  if (!got.length || got.some(g => g.qty > (road.find(l => l.productId === g.productId)?.qty ?? 0))) return 'Enter what has come, not more than was on the way'
+  const r = moveStock(products, extra, ROAD, x.to, got); if (typeof r === 'string') return r
+  const rest = minus(road, got); return { extra: r, transfer: { ...x, road: rest.length ? rest : undefined } }
+}
+/** What is still on the way goes back to the warehouse it left. If nothing had come, the transfer is marked undone. */
+export function returnTransfer(products: Product[], extra: Extra, x: Transfer): { extra: Extra; transfer: Transfer } | string {
+  const r = moveStock(products, extra, ROAD, x.from, x.road ?? []); if (typeof r === 'string') return r
+  const came = minus(x.lines, x.road ?? []); return { extra: r, transfer: { ...x, road: undefined, ...(came.length ? { lines: came } : { undone: true }) } }
+}
 /** Goods ordered from a supplier that have not come yet. They are not in stock; the restock forecast counts them. */
 export interface Incoming { id: string; at: number; /** the end of the day it should come; none: not known */ due?: number; to: string; lines: Line[]; by: string }
-export const isOverdue = (x: Incoming, now = NOW) => x.due !== undefined && x.due < now
+export const isOverdue = (x: { due?: number }, now = NOW) => x.due !== undefined && x.due < now
 /** Units on the way: product id, units. */
 export const comingIn = (list: Incoming[]) => list.reduce<Record<string, number>>((m, x) => { x.lines.forEach(l => { m[l.productId] = (m[l.productId] ?? 0) + l.qty }); return m }, {})
 /** What is still on the way after `got` came; nothing left: null. */
 export function afterArrival(x: Incoming, got: Line[]): Incoming | null {
-  const lines = x.lines.map(l => ({ ...l, qty: l.qty - got.reduce((s, g) => g.productId === l.productId ? s + g.qty : s, 0) })).filter(l => l.qty > 0)
+  const lines = minus(x.lines, got)
   return lines.length ? { ...x, lines } : null
 }
 /** The purchase that can still be undone: only when nothing was moved or received after it. */
@@ -183,7 +219,9 @@ export function shortTxns(counts: StockCount[]): Txn[] {
   }
   return out.filter(s => s.qty > 0 && s.l.cost > 0).map(({ x, l, qty }): Txn => ({ id: 'short' + x.id + l.productId, at: x.at, kind: 'loss', category: 'Stock shortage', amount: qty * l.cost, method: 'Write-off', ref: `Count No. ${x.num}: ${PRODUCTS.find(p => p.id === l.productId)?.name ?? ''} × ${qty}` }))
 }
+const sent = [{ productId: P(14), qty: 10 }, { productId: P(17), qty: 8 }]
 export const TRANSFERS: Transfer[] = [
+  { id: 'tr4', num: 4, at: NOW - DAY, from: MAIN, to: 'ff', lines: sent, road: sent, due: new Date(NOW + DAY).setHours(23, 59, 59, 999), by: 'Leon Fischer' },
   { id: 'tr3', num: 3, at: NOW - 2 * DAY, from: MAIN, to: 'shop', lines: [{ productId: P(0), qty: 6 }, { productId: P(6), qty: 4 }], by: 'Leon Fischer' },
   { id: 'tr2', num: 2, at: NOW - 9 * DAY, from: MAIN, to: 'ff', lines: [{ productId: P(1), qty: 20 }, { productId: P(5), qty: 12 }], by: 'Leon Fischer' },
   { id: 'tr1', num: 1, at: NOW - 16 * DAY, from: 'shop', to: MAIN, lines: [{ productId: P(3), qty: 3 }], by: 'Dana Whitlock' },

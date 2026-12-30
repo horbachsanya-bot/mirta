@@ -5,7 +5,7 @@ import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percen
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Filters, Badge, freeText, Seg, Modal } from '../ui'
-import { WAREHOUSES, MAIN, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, lastPurchase, comingIn, isOverdue, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
+import { WAREHOUSES, MAIN, ROAD, onRoad, reservedAt, freeAt, goodUnits, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, lastPurchase, comingIn, isOverdue, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const prod = (id: string) => PRODUCTS.find(p => p.id === id)
@@ -17,8 +17,9 @@ const WhSelect = ({ v, set, label, all, sources }: { v: string; set: (s: string)
   <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t(label)}>{all && <option value="">{t('All warehouses')}</option>}{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}{sources && Object.keys(SOURCES).map(k => <option key={k} value={k}>{t(SOURCES[k])}</option>)}</select>
 
 export function Stock() {
-  const { extra, go, incoming } = useStore(), coming = comingIn(incoming), [q, setQ] = useState(''), [w, setW] = useState(''), [low, setLow] = useState(false)
-  const free = (p: Product) => p.stock - p.reserved
+  const { extra, orders, go, incoming } = useStore(), coming = comingIn(incoming), [q, setQ] = useState(''), [w, setW] = useState(''), [low, setLow] = useState(false)
+  // one warehouse picked: its own reserve and free units, otherwise those of the shop
+  const kept = (p: Product, x = w) => x ? reservedAt(p, x, orders) : p.reserved, free = (p: Product) => w ? freeAt(p, w, extra, orders) : p.stock - p.reserved
   const shown = openWh().filter(x => !w || x.id === w)
   const list = PRODUCTS.filter(p => has(t(p.name) + p.name + p.sku, q) && (!low || free(p) < 8) && (!w || qtyAt(p, w, extra) > 0))
   const units = list.reduce((s, p) => s + shown.reduce((a, x) => a + qtyAt(p, x.id, extra), 0), 0)
@@ -27,18 +28,18 @@ export function Stock() {
     <span className="grow" /><span className="small muted num only-d">{t('{0} units, {1} products', units, list.length)}</span>
     <button className="btn primary" onClick={() => { QUICK.open = 'receive'; go('transfers') }}><PackagePlus size={15} />{t('Receive goods')}</button></div>
     <Body><Rows<Product> rows={list} id={p => p.id} none="No product matches" cols={[
-      { h: 'Product', c: p => <><Name p={p} />{coming[p.id] > 0 && <span className="small num" style={{ color: 'var(--accent)', display: 'block' }}>{t('{0} on the way', coming[p.id])}</span>}</>, s: p => t(p.name) },
-      ...shown.map(x => ({ h: x.name, right: true, lab: true, c: (p: Product) => qtyAt(p, x.id, extra) || <span className="faint">0</span>, s: (p: Product) => qtyAt(p, x.id, extra) })),
-      { h: 'In all warehouses', right: true, lab: true, c: p => <b style={{ fontWeight: 550 }}>{p.stock}</b>, s: p => p.stock },
-      { h: 'Reserved', right: true, lab: true, c: p => p.reserved, s: p => p.reserved },
+      { h: 'Product', c: p => <><Name p={p} />{coming[p.id] > 0 && <span className="small num" style={{ color: 'var(--accent)', display: 'block' }}>{t('{0} on the way', coming[p.id])}</span>}{qtyAt(p, ROAD, extra) > 0 && <span className="small num muted" style={{ display: 'block' }}>{t('{0} between warehouses', qtyAt(p, ROAD, extra))}</span>}</>, s: p => t(p.name) },
+      ...shown.map(x => ({ h: x.name, right: true, lab: true, c: (p: Product) => <>{qtyAt(p, x.id, extra) || <span className="faint">0</span>}{!w && kept(p, x.id) > 0 && <span className="small muted" style={{ display: 'block' }}>{t('{0} reserved', kept(p, x.id))}</span>}</>, s: (p: Product) => qtyAt(p, x.id, extra) })),
+      ...(w ? [] : [{ h: 'In all warehouses', right: true, lab: true, c: (p: Product) => <b style={{ fontWeight: 550 }}>{p.stock}</b>, s: (p: Product) => p.stock }]),
+      { h: 'Reserved', right: true, lab: true, c: p => kept(p), s: p => kept(p) },
       { h: 'Free to sell', right: true, lab: true, c: p => free(p) <= 0 ? <Badge tone="red" dot={false}>{freeText(free(p))}</Badge> : free(p) < 8 ? <Badge tone="amber" dot={false}>{free(p)}</Badge> : free(p), s: free },
     ]} /></Body></Page>
 }
 
 function WarehouseForm({ w, onClose }: { w?: Warehouse; onClose: () => void }) {
-  const { extra, orders, incoming, toast } = useStore()
+  const { extra, orders, incoming, transfers, toast } = useStore()
   const [name, setName] = useState(w ? t(w.name) : ''), [city, setCity] = useState(w ? t(w.city) : ''), [note, setNote] = useState(w?.note ? t(w.note) : ''), [err, setErr] = useState('')
-  const stays = w && whyKeep(w, PRODUCTS, extra, orders, incoming)
+  const stays = w && whyKeep(w, PRODUCTS, extra, orders, incoming, transfers)
   // WAREHOUSES is the shared demo list, like PRODUCTS: changed in place
   const save = () => { const x = { name, city, note }, r = w ? editWarehouse(WAREHOUSES, w, x) : newWarehouse(WAREHOUSES, x); if (typeof r === 'string') return setErr(r)
     if (w) { Object.assign(w, r); toast(t('Warehouse saved: {0}', t(r.name))) } else { WAREHOUSES.push(r); toast(t('Warehouse added: {0}', r.name)) }
@@ -60,67 +61,81 @@ function WarehouseForm({ w, onClose }: { w?: Warehouse; onClose: () => void }) {
 }
 
 export function Warehouses() {
-  const { extra, go } = useStore()
+  const { extra, orders, go } = useStore()
   const [form, setForm] = useState<Warehouse | 'new' | null>(null)
-  const rows = openWh().map(w => ({ w, s: whStats(w.id, PRODUCTS, extra) }))
+  const rows = openWh().map(w => ({ w, s: whStats(w.id, PRODUCTS, extra), kept: PRODUCTS.reduce((n, p) => n + reservedAt(p, w.id, orders), 0) }))
   return <Page><div className="toolbar"><Demo>Demo: warehouses are kept while the app is open. Click one to edit it.</Demo><span className="grow" />
     <button className="btn" onClick={() => setForm('new')}><Plus size={15} />{t('New warehouse')}</button>
     <button className="btn" onClick={() => go('stocktake')}><ClipboardCheck size={15} />{t('Count the stock')}</button>
     <button className="btn primary" onClick={() => go('transfers')}><ArrowLeftRight size={15} />{t('Move goods')}</button></div>
-    <Body><Rows<{ w: Warehouse; s: ReturnType<typeof whStats> }> rows={rows} id={r => r.w.id} onOpen={r => setForm(r.w)} none="No warehouses yet" cols={[
+    <Body><Rows<{ w: Warehouse; s: ReturnType<typeof whStats>; kept: number }> rows={rows} id={r => r.w.id} onOpen={r => setForm(r.w)} none="No warehouses yet" cols={[
       { h: 'Warehouse', c: r => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(r.w.name)}{r.w.id === MAIN && <span style={{ marginLeft: 8 }}><Badge tone="blue" dot={false}>{t('Ships by default')}</Badge></span>}</span><span className="small muted">{t(r.w.note)}</span></span>, s: r => t(r.w.name) },
       { h: 'City', c: r => <span className="muted">{t(r.w.city)}</span>, s: r => t(r.w.city) },
       { h: 'Products', right: true, lab: true, c: r => r.s.skus, s: r => r.s.skus },
       { h: 'Units', right: true, lab: true, c: r => r.s.units, s: r => r.s.units },
-      { h: 'Value at cost', right: true, c: r => <b style={{ fontWeight: 550 }}>{money(r.s.value)}</b>, s: r => r.s.value },
+      { h: 'Reserved', right: true, lab: true, c: r => r.kept, s: r => r.kept },
+      ...(can('money') ? [{ h: 'Value at cost', right: true, c: (r: typeof rows[0]) => <b style={{ fontWeight: 550 }}>{money(r.s.value)}</b>, s: (r: typeof rows[0]) => r.s.value }] : []),
     ]} /></Body>{form && <WarehouseForm w={form === 'new' ? undefined : form} onClose={() => setForm(null)} />}</Page>
 }
 
 export function Transfers() {
-  const { extra, transfers, moveStock, incoming, orderGoods, setDue, dropIncoming, toast } = useStore(), last = lastPurchase(transfers)
+  const { extra, orders, transfers, moveStock, sendStock, arriveStock, returnStock, incoming, orderGoods, setDue, dropIncoming, toast } = useStore(), last = lastPurchase(transfers)
   const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState(''), [price, setPrice] = useState('')
   const [undoing, setUndoing] = useState(false)
   const [draft, setDraft] = useState<Line[]>([])   // goods already added; the fields hold one more
   const [arrived, setArrived] = useState('')   // the supplier order being received in the form
-  const receive = from in SOURCES
+  const receive = from in SOURCES, road = onRoad(transfers)
+  const [part, setPart] = useState<{ id: string; n: string[] } | null>(null)   // the transfer that came in part and what came of each product
+  const left = (x: Product) => receive ? qtyAt(x, to, extra) : freeAt(x, from, extra, orders)   // what orders wait for does not leave
   useQuick('receive', () => { setFrom('purchase'); setTo(MAIN); setPid(''); setArrived(''); setDraft(QUICK.lines); QUICK.lines = [] })
   // goods from outside may be of any product, also one that has run out; a product is picked once
-  const p = prod(pid), there = (receive ? PRODUCTS : PRODUCTS.filter(x => qtyAt(x, from, extra) > 0)).filter(x => !draft.some(l => l.productId === x.id))
+  const p = prod(pid), there = (receive ? PRODUCTS : PRODUCTS.filter(x => left(x) > 0)).filter(x => !draft.some(l => l.productId === x.id))
   const buy = from === 'purchase', n = Number(qty), cost = fromShown(Number(price.replace(/\s/g, '').replace(',', '.')))
   const filled = !!pid && !!qty && (!buy || cost >= 0), all: Line[] = filled ? [...draft, { productId: pid, qty: n, ...(buy ? { cost } : {}) }] : draft
   const ready = !!to && all.length > 0 && (filled || !pid), nextCost = p ? averageCost(p, n, cost) : 0, total = all.reduce((s, l) => s + l.qty * (l.cost ?? 0), 0)
   const pick = (id: string) => { setPid(id); setQty(''); const c = prod(id)?.cost; setPrice(c ? String(+toShown(c).toFixed(2)) : '') }
   const add = () => { if (!Number.isInteger(n) || n <= 0) return toast(t('Enter a whole number of units'))
-    if (!receive && n > qtyAt(p!, from, extra)) return toast(t('Not enough units in that warehouse'))
+    if (!receive && n > left(p!)) return toast(t(n > qtyAt(p!, from, extra) ? 'Not enough units in that warehouse' : 'Some of these units are kept for orders that ship from that warehouse'))
     setDraft(all); pick('') }
   // an added product goes back into the fields; what was in them joins the list
   const edit = (l: Line) => { setDraft((filled && Number.isInteger(n) && n > 0 ? all : draft).filter(y => y !== l)); setPid(l.productId); setQty(String(l.qty)); setPrice(l.cost ? String(+toShown(l.cost).toFixed(2)) : '') }
   const move = () => { const err = moveStock(from, to, all, arrived || undefined); if (err) return toast(t(err))
     toast(t(receive ? 'Received at {0}: {1}' : 'Moved to {0}: {1}', t(wh(to).name), all.length > 3 ? t('{0} units, {1} products', all.reduce((k, l) => k + l.qty, 0), all.length) : goods(all))); clear() }
+  const send = () => { const err = sendStock(from, to, all); if (err) return toast(t(err)); toast(t('Sent. It waits below until it comes.')); clear() }
+  const come = (x: Transfer, got: Line[] | null) => { const err = got ? arriveStock(x.id, got) : 'Enter what has come, not more than was on the way'; if (err) return toast(t(err))
+    toast(t('Received at {0}: {1}', t(wh(x.to).name), goods(got!))); setPart(null) }
   const clear = () => { setArrived(''); setDraft([]); pick('') }
   const order = () => { const err = orderGoods(to, all); if (err) return toast(t(err)); toast(t('Marked as ordered. It waits below until it comes.')); clear() }
   const arrive = (x: Incoming) => { setFrom('purchase'); setTo(x.to); pick(''); setDraft(x.lines); setArrived(x.id) }
   return <Page><div className="toolbar form"><WhSelect v={from} set={v => { setFrom(v); clear() }} label="Where from" sources /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
-    <select className="btn long" style={{ maxWidth: 260 }} value={pid} onChange={e => pick(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({qtyAt(x, receive ? to : from, extra)})</option>)}</select>
-    <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Units')} aria-label={t('Units')} /></label>
+    <select className="btn long" style={{ maxWidth: 260 }} value={pid} onChange={e => pick(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({left(x)})</option>)}</select>
+    <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && (receive ? move() : send())} placeholder={t('Units')} aria-label={t('Units')} /></label>
     {buy && p && can('money') && <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><span className="small muted">{t('{0} each', cur())}</span></label>}
     <button className="btn" onClick={add} disabled={!filled}><Plus size={15} />{t('One more product')}</button>
     {buy && !arrived && <button className="btn" onClick={order} disabled={!ready}><Truck size={15} />{t('Mark as ordered')}</button>}
-    <button className="btn primary" onClick={move} disabled={!ready}>{receive ? <PackagePlus size={15} /> : <ArrowLeftRight size={15} />}{t(receive ? 'Receive the goods' : 'Move the goods')}</button>
+    {receive ? <button className="btn primary" onClick={move} disabled={!ready}><PackagePlus size={15} />{t('Receive the goods')}</button>
+      : <><button className="btn primary" onClick={send} disabled={!ready}><Truck size={15} />{t('Send the goods')}</button><button className="btn" onClick={move} disabled={!ready}><ArrowLeftRight size={15} />{t('Move at once')}</button></>}
     {draft.length > 0 && <div style={{ flexBasis: '100%', display: 'grid', gap: 6 }} data-testid="draft">{draft.map(l => { const x = prod(l.productId)!; return <div key={l.productId} className="row gap6 small"><button className="btn ghost icon sm" onClick={() => setDraft(d => d.filter(y => y !== l))} aria-label={t('Remove {0}', t(x.name))}><Trash2 size={14} /></button><button className="btn ghost icon sm" onClick={() => edit(l)} aria-label={t('Change {0}', t(x.name))}><Pencil size={14} /></button>
       <span>{t(x.name)} <span className="num">× {l.qty}</span></span>{buy && can('money') && <span className="muted num">{l.cost ? t('{0} each', money(l.cost, 2)) + ' = ' + money(l.cost * l.qty, 2) : t('no price')}</span>}</div> })}</div>}
     {buy && can('money') && (p ? n > 0 : draft.length > 0) && <span className="small muted num">{!(cost >= 0) ? t('Enter the price as a number') : (total > 0 ? t('Goes to expenses: {0}', money(total, 2)) : t('No price, so no expense is written')) + (p && nextCost !== p.cost ? '. ' + t('Average cost: {0} → {1}', money(p.cost, 2), money(nextCost, 2)) : '')}</span>}
-    <span className="grow" /><Demo>Demo: goods arrive at once, without a waybill.</Demo></div>
-    {incoming.length > 0 && <div style={{ display: 'grid', gap: 8, padding: '0 20px 14px', flex: 'none' }} data-testid="incoming"><b style={{ fontWeight: 550 }}>{t('On the way')}</b>
+    <span className="grow" /><Demo>Demo: without a waybill or a carrier, you mark yourself that the goods have come.</Demo></div>
+    {incoming.length + road.length > 0 && <div style={{ display: 'grid', gap: 8, padding: '0 20px 14px', flex: 'none' }} data-testid="incoming"><b style={{ fontWeight: 550 }}>{t('On the way')}</b>
       {incoming.map(x => { const sum = x.lines.reduce((s, l) => s + l.qty * (l.cost ?? 0), 0); return <div key={x.id} className="card row wrap" style={{ padding: '10px 12px', gap: '8px 12px' }}><Truck size={16} className="faint" />
         <span className="grow" style={{ minWidth: 200, flexBasis: 200 }}>{goods(x.lines)}<span className="small muted num" style={{ display: 'block' }}>{t('Ordered {0}, to: {1}', dayLabel(x.at), t(wh(x.to).name))}{sum > 0 && can('money') && ', ' + money(sum, 2)}</span></span>
         <label className="row gap6 small muted">{isOverdue(x) ? <Badge tone="red">{t('Late')}</Badge> : t('Expected')}<span className="field" style={{ width: 150 }}><input type="date" value={x.due ? iso(x.due) : ''} onChange={e => setDue(x.id, e.target.value ? dayStart(e.target.value) + DAY - 1 : undefined)} aria-label={t('Expected on')} /></span></label>
         {x.id === arrived ? <><span className="small muted">{t('Check the quantity and the price in the form above')}</span><button className="btn sm" onClick={clear}>{t('Not yet')}</button></>
-          : <span className="row gap6"><button className="btn sm" onClick={() => { dropIncoming(x.id); toast(t('The order to the supplier is cancelled')) }}>{t('Cancel')}</button><button className="btn sm primary" onClick={() => arrive(x)}><PackagePlus size={14} />{t('It has come')}</button></span>}</div> })}</div>}
+          : <span className="row gap6"><button className="btn sm" onClick={() => { dropIncoming(x.id); toast(t('The order to the supplier is cancelled')) }}>{t('Cancel')}</button><button className="btn sm primary" onClick={() => arrive(x)}><PackagePlus size={14} />{t('It has come')}</button></span>}</div> })}
+      {road.map(x => <div key={x.id} className="card row wrap" style={{ padding: '10px 12px', gap: '8px 12px' }} data-testid="on-road"><ArrowLeftRight size={16} className="faint" />
+        <span className="grow" style={{ minWidth: 200, flexBasis: 200 }}>{goods(x.road!)}<span className="small muted num" style={{ display: 'block' }}>{t('Transfer No. {0}', x.num)}: {t(wh(x.from).name)} → {t(wh(x.to).name)}, {dayLabel(x.at)}</span></span>
+        <label className="row gap6 small muted">{isOverdue(x) ? <Badge tone="red">{t('Late')}</Badge> : t('Expected')}<span className="field" style={{ width: 150 }}><input type="date" value={x.due ? iso(x.due) : ''} onChange={e => setDue(x.id, e.target.value ? dayStart(e.target.value) + DAY - 1 : undefined)} aria-label={t('Expected on')} /></span></label>
+        {part?.id !== x.id ? <span className="row wrap gap6"><button className="btn sm" onClick={() => { const err = returnStock(x.id); toast(t(err ?? 'The goods are back in the warehouse they left')) }}><Undo2 size={14} />{t('Send back')}</button><button className="btn sm" onClick={() => setPart({ id: x.id, n: x.road!.map(l => String(l.qty)) })}>{t('Not all has come')}</button><button className="btn sm primary" onClick={() => come(x, x.road!)}><PackagePlus size={14} />{t('It has come')}</button></span>
+          : <form className="col" style={{ flexBasis: '100%', gap: 8 }} onSubmit={e => { e.preventDefault(); come(x, goodUnits(x.road!, part.n)) }}>{x.road!.map((l, i) => { const name = t(prod(l.productId)!.name); return <label key={l.productId} className="row gap6"><span className="grow ellipsis">{name}</span>
+              <span className="field" style={{ width: 80 }}><input type="number" min={0} max={l.qty} value={part.n[i]} onChange={e => setPart({ ...part, n: part.n.map((v, j) => j === i ? e.target.value : v) })} aria-label={t('Came: {0}', name)} /></span><span className="small muted num" style={{ minWidth: 40 }}>{t('of {0}', l.qty)}</span></label> })}
+            <span className="row wrap gap6"><span className="small muted grow">{t('What has not come stays on the way.')}</span><button type="button" className="btn sm" onClick={() => setPart(null)}>{t('Not yet')}</button><button className="btn sm primary">{t('Receive the goods')}</button></span></form>}</div>)}</div>}
     <Body><Rows<Transfer> rows={transfers} id={x => x.id} none="No transfers yet" cols={[
       { h: 'Transfer', c: x => <span className="num" style={{ fontWeight: 550 }}>{t('No. {0}', x.num)}</span>, s: x => x.num },
       { h: 'Date', c: x => when(x.at), s: x => x.at },
-      { h: 'Route', c: x => <span className="row gap6">{fromName(x.from)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}{x.undone && <Badge tone="gray">{t('Cancelled')}</Badge>}
+      { h: 'Route', c: x => <span className="row gap6">{fromName(x.from)}<ArrowRight size={13} className="faint" />{t(wh(x.to).name)}{x.undone && <Badge tone="gray">{t('Cancelled')}</Badge>}{x.road && <Badge tone="blue">{t('On the way')}</Badge>}
         {x === last && can('money') && <button className="btn sm" onClick={() => setUndoing(true)}><Undo2 size={13} />{t('Cancel the purchase')}</button>}</span>, s: x => fromName(x.from) },
       { h: 'Goods', c: x => <span className="muted">{goods(x.lines)}</span> },
       { h: 'Moved by', c: x => <span className="muted">{x.by}</span>, s: x => x.by },

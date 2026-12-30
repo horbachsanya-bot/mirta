@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, toReceive, goodUnits, openWh, MAIN, type PromoCode } from '../stock'
+import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, PAY, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
@@ -113,7 +113,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
     const n = goodLines.reduce((s, l) => s + l.qty, 0), err = n ? moveStock('return', back, goodLines) : null; if (err) return toast(t(err))
     patchOrder(o.id, { received: { at: NOW, wh: back, units: n, lines: goodLines } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
     toast(n ? t('Goods taken back: {0}, {1} of {2}', t(whOf(back).name), n, units) : t('Return closed: no good units')) }
-  const from = o.warehouse ?? MAIN, short = lacking(o, PRODUCTS, extra)
+  const from = o.warehouse ?? MAIN, short = lacking(o, PRODUCTS, extra), tight = overPromised(o, PRODUCTS, extra, orders)
   return (
     <Drawer onClose={onClose}>
       <div className="sec row">
@@ -152,7 +152,8 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
           <div className="kv">{o.delivery && <><span>{t('Recipient')}</span><span>{o.delivery.name}, {o.delivery.phone}</span></>}
             <span>{t('Address')}</span><span>{o.delivery?.address ?? place(c)}</span>
             <span>{t('Ships from')}</span>{notShipped(o) ? <span className="col gap4" style={{ alignItems: 'flex-start' }}><select className="btn sm" style={{ maxWidth: '100%' }} value={from} onChange={e => patchOrder(o.id, { warehouse: e.target.value }, `Ships from: ${whOf(e.target.value).name}`)} aria-label={t('Ships from')}>{WAREHOUSES.filter(w => !w.removed || w.id === from).map(w => <option key={w.id} value={w.id}>{t(w.name)}, {t(w.city)}</option>)}</select>
-              {short.length > 0 && <span className="small" style={{ color: 'var(--tone-red)' }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}</span>}</span> : <span>{t(whOf(from).name)}, {t(whOf(from).city)}</span>}
+              {short.length > 0 && <span className="small" style={{ color: 'var(--tone-red)' }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}</span>}
+              {tight.length > 0 && <span className="small" style={{ color: 'var(--tone-amber)' }}>{t('Not enough there for all its orders, other warehouses have some: {0}', tight.map(p => t(p.name)).join(', '))}</span>}</span> : <span>{t(whOf(from).name)}, {t(whOf(from).city)}</span>}
             {o.received && <><span>{t('Goods taken back')}</span><span>{o.received.units ? t('{0}, {1} of {2}', t(whOf(o.received.wh).name), o.received.units, units) : t('no good units')}{lost > 0.005 && can('money') && <span className="small" style={{ color: 'var(--tone-red)', display: 'block' }}>{t('Loss: {0}', money(lost, 2))}</span>}</span></>}
             <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{o.carrier}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
             <span>{t('Tracking')}</span><span className="num">{o.tracking || <span className="faint">{t('Added when the parcel ships')}</span>}</span>

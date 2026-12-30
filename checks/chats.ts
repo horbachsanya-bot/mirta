@@ -372,7 +372,20 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     const ps = [{ id: 'a', stock: 10, cost: 2 }, { id: 'b', stock: 5, cost: 1 }] as never[]
     const sum = (e: never, id: string) => k.WAREHOUSES.reduce((n: number, x: { id: string }) => n + k.qtyAt((ps as { id: string }[]).find(p => p.id === id) as never, x.id, e), 0)
     const ex = k.splitStock(d.PRODUCTS)
-    ok(d.PRODUCTS.every((p: never) => k.WAREHOUSES.reduce((n: number, x: { id: string }) => n + k.qtyAt(p, x.id, ex), 0) === (p as { stock: number }).stock && k.qtyAt(p, k.MAIN, ex) >= 0), 'stock of every product is split between warehouses without loss')
+    ok(d.PRODUCTS.every((p: never) => k.WAREHOUSES.reduce((n: number, x: { id: string }) => n + k.qtyAt(p, x.id, ex), k.qtyAt(p, k.ROAD, ex)) === (p as { stock: number }).stock && k.qtyAt(p, k.MAIN, ex) >= 0), 'stock of every product is split between warehouses without loss')
+    { // a transfer on the way and the reserve of each warehouse
+      const p = { id: 'r', stock: 10, reserved: 5, cost: 1 }, g = [p] as never[], L1 = (qty: number) => [{ productId: 'r', qty }], q = (e: unknown) => [k.MAIN, 'shop', k.ROAD].map(w => k.qtyAt(p as never, w, e as never)).join()
+      const x = { id: 't', num: 1, at: 0, from: k.MAIN, to: 'shop', lines: L1(4), road: L1(4), by: '' }, e1 = k.moveStock(g, {}, k.MAIN, k.ROAD, L1(4)) as never
+      ok(q(e1) === '6,0,4' && p.stock === 10, 'goods on the way are in no warehouse, the total stays')
+      const a = k.arriveTransfer(g, e1, x, L1(3)), b = typeof a === 'string' ? a : k.returnTransfer(g, a.extra, a.transfer)
+      ok(typeof a !== 'string' && q(a.extra) === '6,3,1' && a.transfer.road?.[0].qty === 1 && typeof b !== 'string' && q(b.extra) === '7,3,0' && !b.transfer.road && !b.transfer.undone && b.transfer.lines[0].qty === 3, 'a part comes, the rest stays on the way and can go back')
+      const all = k.arriveTransfer(g, e1, x, L1(4)), none = k.returnTransfer(g, e1, x)
+      ok(typeof all !== 'string' && !all.transfer.road && typeof none !== 'string' && none.transfer.undone === true && q(none.extra) === '10,0,0' && typeof k.arriveTransfer(g, e1, x, L1(5)) === 'string' && typeof k.arriveTransfer(g, e1, x, []) === 'string', 'all comes or all goes back; more than was sent is refused')
+      const o = (id: string, status: string, warehouse?: string) => ({ id, status, warehouse, items: [{ productId: 'r', qty: 2 }] }), os = [o('1', 'new', 'shop'), o('2', 'shipped', 'shop'), o('3', 'packing'), o('imp1', 'new', 'shop')] as never[], e2 = { r: { shop: 1 } }
+      ok(k.reservedAt(p as never, 'shop', os) === 2 && k.reservedAt(p as never, k.MAIN, os) === 3 && k.freeAt(p as never, k.MAIN, e2, os) === 6 && k.freeAt(p as never, 'shop', e2, os) === -1, 'the reserve is split by the warehouse an order ships from')
+      ok(k.keptForOrders(L1(7), k.MAIN, g, e2, os) && !k.keptForOrders(L1(6), k.MAIN, g, e2, os), 'units kept for orders do not leave the warehouse')
+      ok(k.whyKeep({ id: 'shop' } as never, [], {}, [], [], [x]).startsWith('A transfer'), 'a warehouse with a transfer on the way stays')
+      ok(d.PRODUCTS.every((y: never) => k.WAREHOUSES.reduce((n: number, w: { id: string }) => n + k.reservedAt(y, w.id, d.ORDERS), 0) === (y as { reserved: number }).reserved), 'the reserve of every product is split without loss') }
     const m1 = k.moveStock(ps, {}, k.MAIN, 'shop', [{ productId: 'a', qty: 4 }]) as never
     ok(typeof m1 !== 'string' && k.qtyAt(ps[0], k.MAIN, m1) === 6 && k.qtyAt(ps[0], 'shop', m1) === 4 && sum(m1, 'a') === 10, 'a transfer moves units and keeps the total')
     const m2 = k.moveStock(ps, m1, 'shop', 'ff', [{ productId: 'a', qty: 1 }]) as never
