@@ -341,7 +341,7 @@ export const W: Record<string, string> = {
   'No price, so no expense is written': 'Ціни немає, тому витрату не буде записано', 'Enter the price as a number': 'Вкажіть ціну числом', '{0} each': '{0} за шт.',
   'Received at {0}: {1}': 'Прийнято на «{0}»: {1}',
   'Where from': 'Звідки', 'To warehouse': 'На склад',
-  'Pick a product': 'Оберіть товар',
+  'Pick a product': 'Оберіть товар', 'The product is not clear from the conversation: pick it yourself.': 'З розмови не видно, який товар потрібен: оберіть його самі.',
   'Move the goods': 'Перемістити',
   'Moved to {0}: {1}': 'Переміщено на «{0}»: {1}',
   'Demo: goods arrive at once, without a waybill.': 'Демо: товар надходить одразу, без накладної.',

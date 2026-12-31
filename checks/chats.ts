@@ -575,4 +575,12 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   ok(texts.every(x => L.t(x) !== x), 'texts of the new sections are translated: ' + texts.filter(x => L.t(x) === x).join('; '))
   L.setLocale('en')
 }
+{ // a manager presses "Create order": one named product is enough, otherwise nothing is guessed
+  const c = (m: [Message['from'], string][], more: Partial<Chat> = {}) => chat('asked', m.map(([from, text], i) => ({ from, text, at: NOW - 1000 + i })), more), read = (x: Chat, asked: boolean) => draftFromChat(x, undefined, asked)?.items.length ?? 0
+  const mug = c([['them', 'Is the stoneware mug in stock?'], ['us', 'Yes, it is.']])
+  ok(read(mug, true) === 1 && read(mug, false) === 0, 'a named product fills the form only when a manager asks')
+  ok(read({ ...mug, saleOrderId: 'o1' }, true) === 0, 'a product already ordered in this chat is not taken again')
+  ok(read(c([['them', 'Is the stoneware mug or the soy candle in stock?']]), true) === 0, 'two named products are not guessed')
+  ok(read(c([['them', 'I want to return the stoneware mug']]), true) === 0, 'a return is not an order')
+}
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

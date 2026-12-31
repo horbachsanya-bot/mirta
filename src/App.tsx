@@ -295,7 +295,7 @@ export default function App() {
       setCostLog(l => [{ productId: id, at: NOW, by: ME.name, was, now: cost, why: 'hand' }, ...l]) }, costLog,
     countStock: (wh, lines) => { setExtra(applyCount(PRODUCTS, extra, wh, lines)); setStockCounts(l => [{ id: 'sc' + (l.length + 1), num: l.length + 1, at: NOW, wh, lines, by: ME.name }, ...l]) },
     newOrder: (customerId, preset) => {
-      const c = preset && !preset.items && chats.find(x => x.id === preset.chatId), d = c && draftFromChat(c, p => priceNow(promos, p))
+      const c = preset && !preset.items && chats.find(x => x.id === preset.chatId), d = c && draftFromChat(c, p => priceNow(promos, p), true)
       setCreating({ customerId, preset: d ? { ...preset, items: d.items, address: d.address ?? d.place, carrier: d.carrier } : preset })
     },
     }

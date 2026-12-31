@@ -63,7 +63,7 @@ Off by default: without `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY` in `.env.loc
 - `src/screens/LiveTelegram.tsx`: sign-in and the bot token dialog, shown for the Telegram card instead of the demo dialog.
 - Not deployed yet and not tried against Telegram. Only stage and owner of a live chat are saved; notes, reminders, lost reasons and orders made from a live chat stay in memory. Adding a second team member has no screen (insert into `members`).
 
-Orders from a chat: `newOrder(customerId, { chatId })` ties the order to the chat and fills the form from the conversation when `draftFromChat` finds an order; used by both buttons in a chat and by a chat deal in the pipeline.
+Orders from a chat: `newOrder(customerId, { chatId })` ties the order to the chat and fills the form from the conversation when `draftFromChat(…, asked = true)` finds an order (one named product is enough then, even without “I’ll take it”); used by both buttons in a chat and by a chat deal in the pipeline. When no product can be read, and for each line added in that form, the product is empty (`NO_ITEM`) and the order cannot be created until it is picked.
 
 ## Done so far
 

@@ -224,15 +224,17 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
 }
 
 /** The goods of an order as fields: a product, how many, one more line. A line already there keeps its price. */
-function ItemLines({ items, setItems }: { items: OrderItem[]; setItems: (f: (l: OrderItem[]) => OrderItem[]) => void }) {
+const NO_ITEM: OrderItem = { productId: '', qty: 1, price: 0 }
+/** With `blank` a new line waits for a product to be picked; the form that asks for it must not save a line without `productId`. */
+function ItemLines({ items, setItems, blank }: { items: OrderItem[]; setItems: (f: (l: OrderItem[]) => OrderItem[]) => void; blank?: boolean }) {
   const { promos } = useStore(), priceOf = (id: string) => priceNow(promos, product(id))
   const setItem = (n: number, patch: Partial<OrderItem>) => setItems(l => l.map((it, i) => i === n ? { ...it, ...patch } : it))
   const label = (id: string, price: number) => price === priceOf(id) && price < product(id).price ? money(price, 2) + ' (' + t('promo') + ')' : money(price)
   return <><div className="col" style={{ gap: 8 }}>{items.map((it, n) => <div key={n} className="row wrap">
-      <select className="btn grow" style={{ minWidth: 0, flex: '1 1 230px' }} value={it.productId} aria-label={t('Product')} onChange={e => setItem(n, { productId: e.target.value, price: priceOf(e.target.value), cost: undefined })}>{PRODUCTS.map(p => <option key={p.id} value={p.id}>{t(p.name)} — {label(p.id, p.id === it.productId ? it.price : priceOf(p.id))}</option>)}</select>
+      <select className="btn grow" style={{ minWidth: 0, flex: '1 1 230px' }} value={it.productId} aria-label={t('Product')} onChange={e => setItem(n, { productId: e.target.value, price: priceOf(e.target.value), cost: undefined })}>{!it.productId && <option value="" disabled>{t('Pick a product')}</option>}{PRODUCTS.map(p => <option key={p.id} value={p.id}>{t(p.name)} — {label(p.id, p.id === it.productId ? it.price : priceOf(p.id))}</option>)}</select>
       <div className="seg"><button type="button" onClick={() => setItem(n, { qty: Math.max(1, it.qty - 1) })} aria-label={t('Less')}><Minus size={13} /></button><span className="num" style={{ minWidth: 24, textAlign: 'center', lineHeight: '26px' }}>{it.qty}</span><button type="button" onClick={() => setItem(n, { qty: it.qty + 1 })} aria-label={t('More')}><Plus size={13} /></button></div>
       {items.length > 1 && <button type="button" className="btn ghost icon" onClick={() => setItems(l => l.filter((_, i) => i !== n))} aria-label={t('Remove item')}><Trash2 size={15} /></button>}</div>)}</div>
-    <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setItems(l => { const p = PRODUCTS.find(x => !l.some(i => i.productId === x.id)) ?? PRODUCTS[0]; return [...l, { productId: p.id, qty: 1, price: priceOf(p.id) }] })}><Plus size={14} />{t('Add another item')}</button></>
+    <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setItems(l => { if (blank) return [...l, NO_ITEM]; const p = PRODUCTS.find(x => !l.some(i => i.productId === x.id)) ?? PRODUCTS[0]; return [...l, { productId: p.id, qty: 1, price: priceOf(p.id) }] })}><Plus size={14} />{t('Add another item')}</button></>
 }
 
 /** Other goods in an order that has not shipped and is not paid yet. */
@@ -254,7 +256,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const priceOf = (id: string) => priceNow(promos, product(id))   // the promo price while a promotion is on
   const [cust, setCust] = useState(customerId ?? CUSTOMERS[0].id)
   const [chan, setChan] = useState<ChannelId>(chats.find(c => c.id === preset?.chatId)?.channel ?? (customerId ? customer(customerId).channel : 'instagram'))
-  const [items, setItems] = useState<OrderItem[]>(preset?.items ?? [{ productId: PRODUCTS[0].id, qty: 1, price: priceOf(PRODUCTS[0].id) }])
+  const [items, setItems] = useState<OrderItem[]>(preset?.items ?? [preset?.chatId ? NO_ITEM : { productId: PRODUCTS[0].id, qty: 1, price: priceOf(PRODUCTS[0].id) }])
   const [pay, setPay] = useState<PayStatus>('unpaid'), [pre, setPre] = useState(''), [method, setMethod] = useState(preset?.chatId ? 'link' : HAND_METHODS[0]), [status, setStatus] = useState('new')
   const [note, setNote] = useState(preset?.note ?? '')
   const [recipient, setRecipient] = useState(customer(cust).name)
@@ -267,7 +269,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const [codeText, setCodeText] = useState(''), [code, setCode] = useState<PromoCode | null>(null), [codeErr, setCodeErr] = useState('')
   const taken = !!code && codeTaken(code, cust, orders), live = code && !taken && codeFits(code, sub) ? code : null, off = live ? codeOff(sub, live.pct) : 0, total = Math.round((sub - off) * 100) / 100
   // a prepayment is typed in the shown currency; it must leave something to pay. It has come already, or (`link`) the buyer is asked for it
-  const part = pay === 'paid' || !pre.trim() ? 0 : Math.round(fromShown(Number(pre.replace(/\s/g, '').replace(',', '.'))) * 1e4) / 1e4, badPre = !(part >= 0 && part < total)
+  const part = pay === 'paid' || !pre.trim() ? 0 : Math.round(fromShown(Number(pre.replace(/\s/g, '').replace(',', '.'))) * 1e4) / 1e4, noItem = items.some(i => !i.productId), badPre = !noItem && !(part >= 0 && part < total)
   const byLink = method === 'link' && pay !== 'paid', ask = byLink ? part : 0, prepaid = byLink ? 0 : part, how = method === 'link' ? HAND_METHODS[0] : method
   const applyCode = () => { const r = readCode(codes, codeText); if (typeof r === 'string') { setCode(null); setCodeErr(r) } else { setCode(r); setCodeErr(''); setCodeText('') } }
   const save = () => {
@@ -286,7 +288,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   }
   return (
     <Modal onClose={onClose} title={preset?.chatId ? t('New order from chat') : t('New order')}>
-      {preset?.chatId && preset.items && <div className="hint" style={{ margin: '14px 20px 0' }}><Sparkles size={15} /><span>{t('Filled in from the conversation. Check the items before you create the order.')}</span></div>}
+      {preset?.chatId && (preset.items || noItem) && <div className="hint" style={{ margin: '14px 20px 0' }}><Sparkles size={15} /><span>{t(preset.items ? 'Filled in from the conversation. Check the items before you create the order.' : 'The product is not clear from the conversation: pick it yourself.')}</span></div>}
       <div className="sec col gap16">
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <label className="grow"><span className="label">{t('Customer')}</span><select className="btn" style={{ width: '100%' }} value={cust} onChange={e => pickCustomer(e.target.value)}>{CUSTOMERS.filter(c => !c.mergedInto || c.id === cust).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
@@ -300,9 +302,9 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
           {pay !== 'paid' && <label style={{ flex: '1 1 130px', minWidth: 0 }}><span className="label">{t('Prepayment, {0}', cur())}</span><span className="field"><input inputMode="decimal" value={pre} onChange={e => setPre(e.target.value)} placeholder={t('Optional')} aria-invalid={badPre} data-testid="new-prepay" /></span></label>}
           {(pay === 'paid' || !!pre.trim()) && <label style={{ flex: '1 1 210px', minWidth: 0 }}><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={byLink ? 'link' : how} onChange={e => setMethod(e.target.value)} data-testid="new-method">{pay !== 'paid' && <option value="link">{t('Ask by a pay link')}</option>}{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>}</div>
         {badPre && <p className="small" role="alert" style={{ color: 'var(--tone-red)', marginTop: -8 }}>{t('A prepayment must be less than the total, {0}', money(total, 2))}</p>}
-        {ask > 0 && !badPre && <p className="small muted" style={{ marginTop: -8 }} data-testid="new-ask">{t(pay === 'cod' ? 'The buyer gets a link for {0} and pays {1} on delivery.' : 'The buyer gets a link for {0}, {1} is left for later.', money(ask, 2), money(total - ask, 2))}</p>}
+        {ask > 0 && !badPre && !noItem && <p className="small muted" style={{ marginTop: -8 }} data-testid="new-ask">{t(pay === 'cod' ? 'The buyer gets a link for {0} and pays {1} on delivery.' : 'The buyer gets a link for {0}, {1} is left for later.', money(ask, 2), money(total - ask, 2))}</p>}
         <div><span className="label">{t('Items')}</span>
-          <ItemLines items={items} setItems={setItems} /></div>
+          <ItemLines items={items} setItems={setItems} blank={!!preset?.chatId} /></div>
         <div><span className="label">{t('Delivery')}</span>
           <div className="col" style={{ gap: 8 }}>
             <div className="row wrap"><label className="field" style={{ flex: '1 1 110px', minWidth: 0 }}><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} placeholder={t('Recipient')} /></label><label className="field" style={{ flex: '1 1 156px', minWidth: 0 }}><input value={phone} onChange={e => setPhone(e.target.value)} aria-label={t('Phone')} placeholder={t('Phone')} /></label></div>
@@ -318,7 +320,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
         {code ? <><Badge tone={live ? 'green' : 'gray'} dot={false}>{code.code}, −{code.pct}%</Badge>{live ? <span className="small muted num">−{money(off, 2)}</span> : <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{taken ? t('This buyer has already used this promo code') : t('Works for goods from {0}', money(code.min ?? 0))}</span>}<button className="btn sm ghost" onClick={() => setCode(null)}>{t('Remove')}</button></>
           : <><label className="field" style={{ width: 170 }}><input value={codeText} onChange={e => { setCodeText(e.target.value); setCodeErr('') }} onKeyDown={e => { if (e.key === 'Enter' && codeText.trim()) applyCode() }} placeholder={t('Promo code')} aria-label={t('Promo code')} autoComplete="off" /></label><button className="btn" disabled={!codeText.trim()} onClick={applyCode}>{t('Apply')}</button></>}
         {codeErr && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(codeErr)}</span>}</div>
-      <div className="sec row" style={{ flexWrap: 'wrap' }}><span className="muted">{t('Total')}</span>{off > 0 && <s className="faint small num" style={{ whiteSpace: 'nowrap' }}>{money(sub, 2)}</s>}<b className="num" style={{ fontSize: 18, whiteSpace: 'nowrap' }}>{money(total, 2)}</b>{prepaid > 0 && !badPre && <span className="small muted">{t('{0} left to pay', money(total - prepaid, 2))}</span>}<span className="row" style={{ marginLeft: 'auto' }}><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={badPre} onClick={save}>{t('Create order')}</button></span></div>
+      <div className="sec row" style={{ flexWrap: 'wrap' }}><span className="muted">{t('Total')}</span>{off > 0 && <s className="faint small num" style={{ whiteSpace: 'nowrap' }}>{money(sub, 2)}</s>}<b className="num" style={{ fontSize: 18, whiteSpace: 'nowrap' }}>{money(total, 2)}</b>{prepaid > 0 && !badPre && !noItem && <span className="small muted">{t('{0} left to pay', money(total - prepaid, 2))}</span>}<span className="row" style={{ marginLeft: 'auto' }}><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={badPre || noItem} title={noItem ? t('Pick a product') : undefined} onClick={save}>{t('Create order')}</button></span></div>
     </Modal>
   )
 }

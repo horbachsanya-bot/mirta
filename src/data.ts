@@ -408,17 +408,18 @@ const NUMWORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, fi
 const matchProducts = (text: string) => { const t = text.toLowerCase(); return PRODUCTS.filter(p => t.includes(p.name.split(',')[0].toLowerCase())) }
 export interface Draft { items: OrderItem[]; place?: string; address?: string; carrier: string }
 /** Reads the buyer's messages and proposes an order: products, quantity, destination. */
+/** `asked`: a manager pressed “Create order”, so one named product is enough, without “I’ll take it” and also after our reply. */
 /** `priceOf` gives the price to charge now (a promo price while a promotion is on); without it the list price is used. */
-export function draftFromChat(chat: Chat, priceOf: (p: Product) => number = p => p.price): Draft | null {
+export function draftFromChat(chat: Chat, priceOf: (p: Product) => number = p => p.price, asked = false): Draft | null {
   const theirs = chat.messages.filter(m => m.from === 'them').map(m => m.tr ?? m.text)
   const all = theirs.join(' \n ')
   if (/return|arrived|refund|delivered/i.test(all)) return null
   const last = chat.messages[chat.messages.length - 1]
-  if (last.from !== 'them') return null
+  if (last.from !== 'them' && (!asked || chat.saleOrderId)) return null
   const found = matchProducts(chat.messages.map(m => m.tr ?? m.text).join(' '))
   if (!found.length) return null
   const wants = /(yes please|i’ll take|i'll take|placing the order|i want|reserve|order)/i.test(all)
-  if (!wants) return null
+  if (!wants && !(asked && found.length === 1)) return null
   const q = all.match(/(\d+)\s*(?:x|pcs|pieces|of)\b/i) ?? all.match(/take (\d+)/i) ?? all.match(/\b(one|two|three|four|five)\b/i)
   const qty = q ? (NUMWORDS[q[1].toLowerCase()] ?? Number(q[1])) : 1
   const place = PLACES.find(pl => all.includes(pl))
