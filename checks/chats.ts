@@ -1,5 +1,5 @@
 // Run with `npm run check`. Rules of the Direct manager's day in src/data.ts.
-import { CHANNELS, FEES, SHOP_IDS, kindOf, CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, parseProductRows, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, chatRecord, chatStats, sourceStats, sourceOf, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
+import { CHANNELS, FEES, SHOP_IDS, kindOf, CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, parseProductRows, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, PAST_ORDERS, TXNS, periodBefore, growth, conversion, chatRecord, chatStats, sourceStats, sourceOf, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const MIN = 60e3
@@ -582,5 +582,16 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   ok(read({ ...mug, saleOrderId: 'o1' }, true) === 0, 'a product already ordered in this chat is not taken again')
   ok(read(c([['them', 'Is the stoneware mug or the soy candle in stock?']]), true) === 0, 'two named products are not guessed')
   ok(read(c([['them', 'I want to return the stoneware mug']]), true) === 0, 'a return is not an order')
+}
+{ // growth and conversion
+  ok(growth(120, 100) === 20 && growth(50, 100) === -50 && growth(5, 0) === undefined && growth(5, -3) === undefined, 'growth is a percent, and nothing without a period before')
+  const H = 3600e3, week = periodBefore(ORDERS, 7)
+  ok(week.length > 0 && week.every(o => NOW - o.createdAt >= 7 * 24 * H && NOW - o.createdAt < 14 * 24 * H && !o.id.startsWith('past')), 'the week before comes from the real list')
+  ok(periodBefore(ORDERS, 30).every(o => o.id.startsWith('past')) && PAST_ORDERS.every(o => !ORDERS.includes(o)), 'the month before is history of its own')
+  const r = (days: number, won: boolean, sale = true) => ({ managerId: 'm2', at: NOW - days * 24 * H, late: false, sale, revenue: won ? 10 : undefined })
+  const c = conversion([], [], 7, [r(1, true), r(2, false), r(3, false, false), r(8, true), r(9, false), r(10, false), r(11, false), r(20, true)])
+  ok(c.chats === 2 && c.won === 1 && c.rate === 50 && c.delta === 25, 'conversion counts sales chats only, the change is in points')
+  ok(conversion([], [], 7, [r(1, true)]).delta === undefined, 'no change without earlier chats')
+  ok(ORDERS.every(o => o.events.every(e => e.at <= NOW)) && TXNS.every(x => x.at <= NOW), 'nothing happens later than the demo clock')
 }
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

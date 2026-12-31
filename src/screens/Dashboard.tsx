@@ -1,8 +1,8 @@
 import { comingIn } from '../stock'
 import { useMemo, useState, type ReactNode } from 'react'
 import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check, ChevronDown, ChevronUp } from 'lucide-react'
-import { dueOf, CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, type PlanPeriod, customer, product, place, followUpDue, chatQueue, waitingSince, isLate, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
-import { useStore, AreaChart, Avatar, Channel, StatusBadge, Seg, Thumb } from '../ui'
+import { dueOf, CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, periodBefore, type PlanPeriod, customer, product, place, followUpDue, chatQueue, waitingSince, isLate, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
+import { useStore, AreaChart, Delta, Avatar, Channel, StatusBadge, Seg, Thumb } from '../ui'
 import { t, tn } from '../i18n'
 import { kfmt, tp } from './Insights'
 import { SHOP_NAV } from '../nav'
@@ -77,7 +77,7 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
   const todo = queue.filter(a => !done.some(d => d.key === a.key))
   const top = [...PRODUCTS].sort((a, b) => b.sold30 * b.price - a.sold30 * a.price).slice(0, 5)
 
-  const prev = live.filter(o => NOW - o.createdAt >= days * DAY && NOW - o.createdAt < 2 * days * DAY && (!chan || o.channel === chan))
+  const prev = periodBefore(orders, days).filter(o => o.status !== 'cancelled' && o.status !== 'returned' && (!chan || o.channel === chan))
   const shown = series.reduce((x, y) => x + y, 0), best = series.indexOf(Math.max(...series))
 
   const planList = <div className="plan-list" data-testid="plan-list">{results.map(r => { const m = TEAM.find(x => x.id === r.id)!; return (
@@ -182,7 +182,6 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
   return <WidgetScreen w={set}>{w => w in cards ? cards[w] : <SectionWidget id={w as Section} title={t(set.names[w])} />}</WidgetScreen>
 }
 
-const Delta = ({ v }: { v: number }) => <span className={'delta ' + (v >= 0 ? 'up' : 'down')}>{v >= 0 ? '+' : ''}{v}%</span>
 function Kpi({ label, value, delta, note, onClick }: { label: string; value: string; delta?: number; note?: string; onClick: () => void }) {
   return <button className="card kpi-card" onClick={onClick}><div className="row between" style={{ minHeight: 22 }}><span className="small muted">{label}</span>{delta !== undefined && <Delta v={delta} />}</div><div className="big num" style={{ margin: '8px 0 2px' }}>{value}</div>
     <span className="small faint">{delta !== undefined ? t('vs yesterday') : note}</span></button>

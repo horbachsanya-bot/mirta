@@ -1,5 +1,5 @@
 import type { ImportResult } from './importer'
-import { createContext, useContext, useEffect, useState, type ReactNode, type CSSProperties } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { X, Search, Plus, Globe, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
 import { t, getLocale } from './i18n'
@@ -161,9 +161,15 @@ export function Modal({ onClose, children, title, className = '', top = false }:
     {title && <div className="row between sec"><h2>{title}</h2><button className="btn ghost icon sm" onClick={onClose} aria-label={t('Close')}><X size={16} /></button></div>}
     {children}</div></>
 }
+// what Escape closes, the newest last: one press takes only the top one, so a question over a card leaves the card open
+const ESC: { current: () => void }[] = []
+window.addEventListener('keydown', e => { if (e.key === 'Escape') ESC[ESC.length - 1]?.current() })
 export function useEsc(fn: () => void) {
-  useEffect(() => { const k = (e: KeyboardEvent) => e.key === 'Escape' && fn(); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) })
+  const ref = useRef(fn); ref.current = fn
+  useEffect(() => { ESC.push(ref); return () => { ESC.splice(ESC.indexOf(ref), 1) } }, [])
 }
+/** Change against the period before; `unit` is points for a share. */
+export const Delta = ({ v, unit = '%', title }: { v: number; unit?: string; title?: string }) => <span className={'delta ' + (v >= 0 ? 'up' : 'down')} title={title}>{v >= 0 ? '+' : '−'}{Math.abs(v)}{unit}</span>
 export function useIsMobile() {
   const q = '(max-width: 860px)'
   const [m, setM] = useState(() => window.matchMedia(q).matches)

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, withItems, imported, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal, Kanban, List } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
+import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
-import { useStore, Filters, Seg, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
+import { useStore, Filters, Seg, Delta, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import { TAG_PRESETS } from '../data'
 import Shipment from './Shipment'
 import ImportData from './ImportData'
@@ -65,11 +65,12 @@ export default function Orders() {
   const [sel, setSel] = useState<string[]>([])
   const [importing, setImporting] = useState(false), [view, setView] = useState(() => localStorage.getItem('mirta-orders-view') === 'board' ? 'board' : 'list'), board = view === 'board'
 
-  const rows = useMemo(() => {
+  const { rows, was } = useMemo(() => {
     const s = q.trim().toLowerCase()
-    return orders.filter(o => (board || tab === 'all' || (o.status === tab && (!sub || (o.sub ?? 'none') === sub))) && (!chan || o.channel === chan) && (!pay || payKey(o) === pay) && (!mgr || o.managerId === mgr) && (!wh || (o.warehouse ?? MAIN) === wh) && (!car || o.carrier === car) && (!days || NOW - o.createdAt < Number(days) * DAY)
-      && (!s || String(o.num).includes(s) || [customer(o.customerId).name, customer(o.customerId).phone, customer(o.customerId).city, o.tracking].some(x => x.toLowerCase().includes(s)) || o.items.some(i => product(i.productId).name.toLowerCase().includes(s))))
-      .sort((a, b) => (sortVal(a, sort.key) - sortVal(b, sort.key)) * sort.dir)
+    const fits = (o: Order) => (board || tab === 'all' || (o.status === tab && (!sub || (o.sub ?? 'none') === sub))) && (!chan || o.channel === chan) && (!pay || payKey(o) === pay) && (!mgr || o.managerId === mgr) && (!wh || (o.warehouse ?? MAIN) === wh) && (!car || o.carrier === car)      && (!s || String(o.num).includes(s) || [customer(o.customerId).name, customer(o.customerId).phone, customer(o.customerId).city, o.tracking].some(x => x.toLowerCase().includes(s)) || o.items.some(i => product(i.productId).name.toLowerCase().includes(s)))
+    // the period before takes the same filters; a status tab is about now, so it is not compared
+    return { rows: orders.filter(o => (!days || NOW - o.createdAt < Number(days) * DAY) && fits(o)).sort((a, b) => (sortVal(a, sort.key) - sortVal(b, sort.key)) * sort.dir),
+      was: days && (board || tab === 'all') ? periodBefore(orders, Number(days)).filter(fits) : [] }
   }, [orders, board, tab, sub, q, chan, pay, mgr, wh, car, days, sort])
   const shown = rows.slice(0, more)
   const allSel = shown.length > 0 && shown.every(o => sel.includes(o.id))
@@ -77,11 +78,12 @@ export default function Orders() {
   const th = (key: SortKey, label: string, right = false) => <th className={'sort' + (right ? ' right' : '')} onClick={() => setSort(s => ({ key, dir: s.key === key ? (s.dir === 1 ? -1 : 1) : -1 }))} aria-sort={sort.key === key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
     {label} {sort.key === key && (sort.dir === 1 ? <ArrowUp size={12} style={{ verticalAlign: -1 }} /> : <ArrowDown size={12} style={{ verticalAlign: -1 }} />)}</th>
   // figures over the orders in the list; cancelled and returned ones bring no money
-  const good = rows.filter(o => o.status !== 'cancelled' && o.status !== 'returned'), span = (Number(days) || 30) * DAY
+  const kept = (o: Order) => o.status !== 'cancelled' && o.status !== 'returned', good = rows.filter(kept), wasGood = was.filter(kept), span = (Number(days) || 30) * DAY
   const line = (l: Order[], v: (o: Order) => number) => { const b = Array(10).fill(0) as number[]; l.forEach(o => { const i = 9 - Math.floor((NOW - o.createdAt) / span * 10); if (i >= 0 && i < 10) b[i] += v(o) }); return b }
   const sum = (v: (o: Order) => number) => good.reduce((s, o) => s + v(o), 0), profitOf = (o: Order) => orderProfit(o).profit, wait = rows.filter(notShipped)
-  const figs: [string, string, number[], string][] = [[t('Orders'), String(rows.length), line(rows, () => 1), 'var(--tone-blue)'], [t('Waiting to ship'), String(wait.length), line(wait, () => 1), 'var(--tone-amber)'],
-    ...(can('money') ? [[t('Revenue'), money(sum(o => o.total)), line(good, o => o.total), 'var(--tone-green)'], [t('What is left'), money(sum(profitOf)), line(good, o => Math.max(0, profitOf(o))), 'var(--tone-violet)']] as [string, string, number[], string][] : [])]
+  const than = (v: (o: Order) => number) => growth(sum(v), wasGood.reduce((s, o) => s + v(o), 0))
+  const figs: [string, string, number[], string, number?][] = [[t('Orders'), String(rows.length), line(rows, () => 1), 'var(--tone-blue)', growth(rows.length, was.length)], [t('Waiting to ship'), String(wait.length), line(wait, () => 1), 'var(--tone-amber)'],
+    ...(can('money') ? [[t('Revenue'), money(sum(o => o.total)), line(good, o => o.total), 'var(--tone-green)', than(o => o.total)], [t('What is left'), money(sum(profitOf)), line(good, o => Math.max(0, profitOf(o))), 'var(--tone-violet)', than(profitOf)]] as [string, string, number[], string, number?][] : [])]
   const filtered = q || chan || pay || mgr || wh || car || days
 
   return (
@@ -112,7 +114,7 @@ export default function Orders() {
 
       {board && rows.length > 0 ? <div className="grow" style={{ minHeight: 0 }}><OrderBoard rows={rows} tab={tab} more={more / 3} onMore={() => setMore(n => n + 60)} /></div> : <div className="grow" style={{ overflow: 'auto' }}>
         {rows.length === 0 ? <div className="empty"><h2>{t('No orders match these filters')}</h2><p style={{ marginTop: 6 }}>{t('Clear the filters or check another status tab.')}</p></div> : <>
-          <div className="o-figs" data-testid="order-figs">{figs.map(([l, v, d, c]) => <div key={l}><span className="grow" style={{ minWidth: 0 }}><span className="small muted">{l}</span><b className="num">{v}</b></span><Spark data={d} color={c} /></div>)}</div>
+          <div className="o-figs" data-testid="order-figs">{figs.map(([l, v, d, c, up]) => <div key={l}><span className="grow" style={{ minWidth: 0 }}><span className="small muted">{l}</span><b className="num">{v}</b></span>{up !== undefined && <Delta v={up} title={days === '1' ? t('vs the day before') : t('change against the {0} days before', days)} />}<Spark data={d} color={c} /></div>)}</div>
           <table className="table orders-t">
             <thead><tr>
               <th style={{ width: 36 }}><button className={'check' + (allSel ? ' on' : '')} onClick={() => setSel(allSel ? [] : shown.map(o => o.id))} aria-label={t('Select all')}><Check size={11} strokeWidth={3} /></button></th>

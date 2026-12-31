@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Pencil, Plus, Trash2 } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, TEAM, PIPELINES, MAIN_PIPE, pipeOf, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
-import { useStore, useQuick, QUICK, Filters, Bars, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
+import { CHANNELS, CHANNEL_IDS, TEAM, PIPELINES, MAIN_PIPE, pipeOf, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, conversion, periodBefore, growth, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
+import { useStore, useQuick, QUICK, Filters, Bars, Delta, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
 /** A whole phrase in the right form for a count: {0} is the count, extra arguments fill {1}, {2}… */
@@ -94,6 +94,8 @@ export function Analytics() {
   const good = period.filter(ok)
   const rev = good.reduce((s, o) => s + o.total, 0)
   const left = good.reduce((s, o) => s + orderProfit(o).profit, 0)
+  const past = periodBefore(orders, Number(days)).filter(o => ok(o) && (!chan || o.channel === chan)), conv = conversion(chats, orders, Number(days)), than = t('change against the {0} days before', days)
+  const up = growth(rev, past.reduce((s, o) => s + o.total, 0)), upLeft = growth(left, past.reduce((s, o) => s + orderProfit(o).profit, 0))
   const chans = CHANNEL_IDS.map(id => { const l = inDays.filter(o => ok(o) && o.channel === id); const rev = l.reduce((s, o) => s + o.total, 0); const profit = l.reduce((s, o) => s + orderProfit(o).profit, 0); return { id, n: l.length, rev, profit, margin: rev ? profit / rev : 0 } }).filter(c => c.n).sort((a, b) => b.rev - a.rev)
   const maxRev = Math.max(...chans.map(c => c.rev), 1)
   const mgrs = TEAM.slice(0, 3).map(m => { const l = good.filter(o => o.managerId === m.id); return { m, n: l.length, rev: l.reduce((s, o) => s + o.total, 0), spark: Array.from({ length: 8 }, (_, i) => l.filter(o => Math.floor((NOW - o.createdAt) / (Number(days) * DAY / 8)) === 7 - i).length) } }).sort((a, b) => b.rev - a.rev)
@@ -111,15 +113,16 @@ export function Analytics() {
       <div className="row between wrap" style={{ gap: 10, minWidth: 0 }}><Seg value={tab} onChange={setTab} options={[{ value: 'sales', label: t('Sales') }, { value: 'sources', label: t('Sources') }, { value: 'products', label: t('Products') }, { value: 'chats', label: t('Chats') }, { value: 'money', label: t('In and out') }]} />
         <span className="row gap6 wrap"><select className="btn" value={chan ?? ''} onChange={e => setChan((e.target.value || null) as ChannelId | null)} aria-label={t('Channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
           <Seg value={days} onChange={setDays} options={[{ value: '7', label: t('7 days') }, { value: '30', label: t('30 days') }]} /></span></div>
-      <div className="kpis">
-        <div className="kpi"><div className="small muted">{t('Revenue')}</div><div className="big num" style={{ marginTop: 6 }}>{money(rev)}</div></div>
-        <div className="kpi"><div className="small muted">{t('Left after all costs')}</div><div className="big num" style={{ marginTop: 6, color: 'var(--tone-green)' }}>{money(left)}</div><span className="small faint">{tp(good.length, '{1}% of revenue, {0} order', '{1}% of revenue, {0} orders', Math.round((left / (rev || 1)) * 100))}</span></div>
+      <div className="kpis k5" data-testid="figures">
+        <div className="kpi"><div className="row between small muted">{t('Revenue')}{up !== undefined && <Delta v={up} title={than} />}</div><div className="big num" style={{ marginTop: 6 }}>{money(rev)}</div><span className="small faint">{than}</span></div>
+        <div className="kpi"><div className="row between small muted">{t('Conversion')}{conv.delta !== undefined && <Delta v={conv.delta} unit={' ' + t('pts')} title={than} />}</div><div className="big num" style={{ marginTop: 6 }}>{conv.rate}%</div><span className="small faint">{t('{0} of {1} sales chats became orders', conv.won, conv.chats)}{chan ? ', ' + t('all channels together') : ''}</span></div>
+        <div className="kpi"><div className="row between small muted">{t('Left after all costs')}{upLeft !== undefined && <Delta v={upLeft} title={than} />}</div><div className="big num" style={{ marginTop: 6, color: 'var(--tone-green)' }}>{money(left)}</div><span className="small faint">{tp(good.length, '{1}% of revenue, {0} order', '{1}% of revenue, {0} orders', Math.round((left / (rev || 1)) * 100))}</span></div>
         <div className="kpi"><div className="small muted">{t('Returned')}</div><div className="big num" style={{ marginTop: 6 }}>{((returned / Math.max(period.length, 1)) * 100).toFixed(1)}%</div><span className="small faint">{tp(period.length, '{1} of {0} order', '{1} of {0} orders', returned)}</span></div>
         <div className="kpi"><div className="small muted">{t('Cancelled')}</div><div className="big num" style={{ marginTop: 6 }}>{((cancelled / Math.max(period.length, 1)) * 100).toFixed(1)}%</div><span className="small faint">{tp(period.length, '{1} of {0} order', '{1} of {0} orders', cancelled)}</span></div>
       </div>
       {(tab === 'sales' || tab === 'sources') && <Dashboard embed={{ show: tab === 'sales' ? 'chart' : 'sources', days, chan, setChan }} />}
       {tab === 'money' && <MoneyCharts days={Number(days)} />}
-      {tab !== 'chats' && tab !== 'money' && <div className="grid a-2">
+      {tab !== 'chats' && tab !== 'money' && <div className={tab === 'sources' ? 'grid a-2' : 'grid'}>
         {tab === 'sources' && <section className="card" data-testid="profit-by-channel"><div className="card-h between"><h2>{t('Profit by channel')}</h2><span className="row small muted gap16"><span className="row gap6"><i className="dot" style={{ background: 'var(--line-strong)' }} />{t('Revenue')}</span><span className="row gap6"><i className="dot" style={{ background: 'var(--tone-green)' }} />{t('What is left')}</span></span></div><div className="card-b">
           {chans.map(c => { const tone = c.margin < 0.1 ? 'var(--tone-red)' : c.margin < 0.2 ? 'var(--tone-amber)' : 'var(--tone-green)'; return (
             <div key={c.id} className="hbar" style={{ gridTemplateColumns: '112px 1fr 118px' }}><Channel id={c.id} />

@@ -223,6 +223,7 @@ export const ORDERS: Order[] = Array.from({ length: 250 }, (_, i) => {
   if (pay === 'paid') events.push({ at: createdAt + 0.6 * H, text: 'Payment received' })
   if (shippedLike) events.push({ at: createdAt + 20 * H, text: 'Handed to the carrier', by: 'Leon Fischer' })
   if (status === 'delivered') events.push({ at: createdAt + 70 * H, text: 'Delivered' })
+  events.forEach(e => { e.at = Math.min(e.at, NOW) })   // nothing in the history is later than the demo clock
   return {
     id: 'o' + (i + 1), num: 0, createdAt, customerId: cust.id, channel, status, pay, items, shipping, discount, total: Math.round((sub + shipping - discount) * 100) / 100,
     carrier: pick(carriers), tracking: shippedLike ? String(int(1e9, 9e9)) + String(int(10, 99)) : '', managerId: manager.id, note: pick(notes), events,
@@ -330,7 +331,7 @@ CHATS.unshift({ id: 'ch0', customerId: CUSTOMERS[0].id, channel: 'instagram', un
 
 const expCats: [string, number, number][] = [['Carrier fees', 120, 480], ['Packaging', 60, 260], ['Ads', 150, 700], ['Marketplace fees', 90, 380], ['Supplier payment', 600, 2400], ['Subscriptions', 20, 90]]
 export const TXNS: Txn[] = [
-  ...ORDERS.filter(o => o.pay === 'paid').map((o, i) => ({ id: 't' + i, at: o.createdAt + 0.6 * H, kind: 'income' as const, category: 'Order payment', amount: o.total, method: pick(['Card', 'Card', 'PayPal', 'Bank transfer', 'Marketplace payout']), ref: '#' + o.num })),
+  ...ORDERS.filter(o => o.pay === 'paid').map((o, i) => ({ id: 't' + i, at: Math.min(o.createdAt + 0.6 * H, NOW), kind: 'income' as const, category: 'Order payment', amount: o.total, method: pick(['Card', 'Card', 'PayPal', 'Bank transfer', 'Marketplace payout']), ref: '#' + o.num })),
   ...Array.from({ length: 30 }, (_, i) => { const [category, a, b] = pick(expCats); return { id: 'e' + i, at: NOW - rnd() * 30 * D, kind: 'expense' as const, category, amount: int(a, b), method: pick(['Card', 'Bank transfer']), ref: pick(['Invoice', 'Receipt', 'Auto-charge']) } }),
 ].sort((a, b) => b.at - a.at)
 /** What a buyer can pick on the pay page. Demo: nothing is charged. */
@@ -1156,3 +1157,21 @@ export function dropPipe(p: Pipe, deals: Deal[]): string {
 }
 // Part of the generated deals sells through the other two pipelines, on the stage in the same place.
 for (const [pipe, ids] of [['wholesale', [1, 4, 6, 10, 12, 13, 18]], ['repeat', [8, 14, 16]]] as const) for (const n of ids) { const d = DEALS[n - 1], i = STAGES.findIndex(s => s.id === d.stage); d.pipe = pipe; d.stage = pipeOf(d).stages[i].id }
+
+// --- Growth: a period against the one before it
+/** Demo history of the month before the orders: the same orders 30 days earlier, every eighth one left out. Only figures compare with it, no list shows it. */
+export const PAST_ORDERS: Order[] = ORDERS.filter((_, i) => i % 8 !== 3).map(o => ({ ...o, id: 'past' + o.id, createdAt: o.createdAt - 30 * D, status: o.status === 'cancelled' || o.status === 'returned' ? o.status : 'delivered',
+  items: o.items.map(i => ({ ...i, cost: i.cost ?? product(i.productId).cost })) }))
+/** Orders of the period before the last `days`. */
+export const periodBefore = (orders: Order[], days: number) => [...orders, ...PAST_ORDERS].filter(o => NOW - o.createdAt >= days * D && NOW - o.createdAt < 2 * days * D)
+/** Change in percent; nothing when there was nothing to compare with. */
+export const growth = (now: number, before: number) => before > 0 ? Math.round((now - before) / before * 100) : undefined
+/** The same for past chats: every ninth one is left out. */
+const OLDER_CHATS: ChatRecord[] = PAST_CHATS.filter((_, i) => i % 9 !== 4).map(r => ({ ...r, at: r.at - 30 * D }))
+/** Sales chats that ended in an order: `rate` in percent, `delta` in points against the period before. */
+export function conversion(chats: Chat[], orders: Order[], days: number, past: ChatRecord[] = [...PAST_CHATS, ...OLDER_CHATS]) {
+  const leads = [...past, ...chats.flatMap(c => chatRecord(c, orders, false) ?? [])].filter(r => r.sale)
+  const part = (from: number) => { const l = leads.filter(r => NOW - r.at >= from * D && NOW - r.at < (from + days) * D), won = l.filter(r => r.revenue !== undefined).length; return { chats: l.length, won, rate: l.length ? Math.round(won / l.length * 100) : 0 } }
+  const now = part(0), was = part(days)
+  return { ...now, delta: now.chats && was.chats ? now.rate - was.rate : undefined }
+}
