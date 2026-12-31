@@ -66,6 +66,10 @@ export function tn(n: number, one: string, many: string): string {
 export function forBuyer<T>(f: () => T, lang = 'en'): T { const l = locale; locale = lang === 'uk' ? 'uk' : 'en'; try { return f() } finally { locale = l } }
 
 // --- money: stored in dollars, shown in the currency of the interface
+export type BuyCur = 'UAH' | 'USD' | 'EUR'
+/** Units of a currency in one dollar, fixed for the demo, for prices of suppliers. */
+export const RATES: Record<BuyCur, number> = { UAH: UAH_RATE, USD: 1, EUR: .925 }, SIGN: Record<BuyCur, string> = { UAH: '₴', USD: '$', EUR: '€' }
+export const homeCur = (): BuyCur => locale === 'uk' ? 'UAH' : 'USD'
 export const cur = () => locale === 'uk' ? '₴' : '$'
 export const toShown = (usd: number) => locale === 'uk' ? usd * UAH_RATE : usd
 export const fromShown = (shown: number) => locale === 'uk' ? shown / UAH_RATE : shown

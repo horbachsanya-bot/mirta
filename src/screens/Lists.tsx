@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react'
 import { priceNow, comingIn } from '../stock'
 import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload, Pencil, RefreshCw, Bookmark, Check, Download } from 'lucide-react'
-import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, SHOP_IDS, SWATCH, families, familyOf, optionsOf, type Family, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, dayLabel, clock, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
+import { P_STATUS, TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, SHOP_IDS, SWATCH, families, familyOf, optionsOf, type Family, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, dayLabel, clock, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts, ShopFeed } from './ProductParts'
 import { hasKept, forgetAll } from '../keep'
 import { ACTS, BulkDialog, type Act } from './Bulk'
@@ -120,7 +120,7 @@ function DupCard({ g, onMerge, onSkip }: { g: DupGroup; onMerge: (keepId: string
 const total = (l: Product[], f: (p: Product) => number) => l.reduce((n, p) => n + f(p), 0)
 
 /** What the card says besides price and stock. */
-const About = ({ p }: { p: Product }) => { const l: [string, string][] = [['Barcode', p.barcode ?? ''], ['Weight, g', String(p.weight ?? '')], ['Dimensions, cm', p.size?.join(' × ') ?? ''], ['Supplier', p.supplier ?? '']]
+const About = ({ p }: { p: Product }) => { const l: [string, string][] = [['Barcode', p.barcode ?? ''], ['Weight, g', String(p.weight ?? '')], ['Dimensions, cm', p.size?.join(' × ') ?? ''], ['Supplier', p.supplier ?? ''], ['Brand', p.brand ?? ''], ['Country of origin', p.country ? t(p.country) : ''], ['UKTZED code', p.uktzed ?? ''], ['Min. price (RRP)', p.minPrice ? money(p.minPrice, 2) : ''], ['Min. stock, pcs', String(p.minStock ?? '')], ['Note for packing', p.packNote ? t(p.packNote) : '']]
   return <div className="col" style={{ gap: 6 }} data-testid="about">{p.desc && <p style={{ maxWidth: 640 }}>{t(p.desc)}</p>}{l.some(x => x[1]) && <span className="row wrap small" style={{ gap: '4px 18px' }}>{l.filter(x => x[1]).map(([k, v]) => <span key={k}><span className="muted">{t(k)}:</span> <span className="num">{v}</span></span>)}</span>}</div> }
 let lastPick: Pick = NO_PICK
 const readSets = (): { name: string; f: Pick }[] => { try { const l = JSON.parse(localStorage.getItem('mirta-product-sets') || '[]'); return Array.isArray(l) ? l : [] } catch { return [] } }
@@ -149,9 +149,10 @@ export function Products() {
   const list = sort.sorted(families(left)), value = total(left, p => p.stock * p.cost)
   const price = (l: Product[]) => { const n = l.map(now), lo = Math.min(...n), hi = Math.max(...n), p = l[0]
     if (lo !== hi) return t('from {0}', money(lo, lo % 1 ? 2 : 0))
-    return l.some(x => now(x) < x.price) ? <><s className="faint small">{money(p.price)}</s> <span style={{ color: 'var(--tone-red)' }} title={t('Promo price')}>{money(lo, 2)}</span></> : money(lo) }
+    return l.some(x => now(x) < x.price) ? <><s className="faint small">{money(p.price)}</s> <span style={{ color: 'var(--tone-red)' }} title={t('Promo price')}>{money(lo, 2)}</span></> : p.oldPrice && p.oldPrice > lo ? <><s className="faint small" title={t('Old price')}>{money(p.oldPrice)}</s> {money(lo)}</> : money(lo) }
   const shops = (l: Product[]) => { const s = l.map(sum), listed = Math.max(...s.map(x => x.listed)), active = Math.max(...s.map(x => x.active)); return <Badge tone={s.some(x => x.attention) ? 'amber' : listed ? 'gray' : 'red'} dot={false}>{listed ? t('Active on {0} of {1}', active, listed) : t('Not listed')}</Badge> }
   const stockBadge = (l: Product[]) => { const free = total(l, p => Math.max(freeOf(p), 0)), few = l.filter(p => stateOf(p) !== 'in').length
+    if (l[0].status) return <Badge tone={P_STATUS[l[0].status].tone}>{t(P_STATUS[l[0].status].label)}</Badge>
     return !free ? <Badge tone="red">{t('Out of stock')}</Badge> : l.length > 1 && few ? <Badge tone="amber">{tp(few, '{0} variant running out', '{0} variants running out')}</Badge> : few ? <Badge tone="amber">{t('Low, {0} left', free)}</Badge> : <Badge tone="green">{t('In stock')}</Badge> }
   const bar = (l: Product[]) => { const n = total(l, p => p.stock); return <span className="row"><span className="bar grow"><i style={{ width: Math.min(100, n / l.length / 2.4) + '%', background: l.every(p => stateOf(p) !== 'in') ? 'var(--tone-amber)' : 'var(--accent)' }} /></span><span className="num" style={{ width: 30, textAlign: 'right' }}>{n}</span></span> }
   const line = (l: Product[]) => l[0].opts ? <OptLine list={l} /> : null
@@ -305,7 +306,7 @@ function RestockPlan({ onClose }: { onClose: () => void }) {
       <div className="sec" style={{ paddingTop: 0 }} data-testid="restock">
         {list.length === 0 ? <p className="muted">{t('Nothing runs out before a new delivery can arrive.')}</p> : <div className="col" style={{ gap: 8 }}>{list.map(({ p, r }) => { const lv = LEVEL[r.level as Exclude<RestockLevel, 'ok'>]; return <div key={p.id} className="card row" style={{ padding: '10px 12px' }}>
           <Thumb p={p} /><span className="grow" style={{ minWidth: 0 }}><b style={{ fontWeight: 550, display: 'block' }} className="ellipsis">{t(p.name)}</b>
-            <span className="small muted">{r.free === 0 ? t('nothing left to sell') : r.days < 1 ? t('{0} left, less than a day', r.free) : t('{0} left, about {1} {2}', r.free, r.days, tn(r.days, 'day', 'days'))}, {t('{0} a day', r.perDay.toFixed(1))}{r.coming > 0 && ', ' + t('{0} on the way', r.coming)}{p.supplier && ', ' + p.supplier}</span>
+            <span className="small muted">{r.free === 0 ? t('nothing left to sell') : r.days === Infinity ? t('{0} free', r.free) : r.days < 1 ? t('{0} left, less than a day', r.free) : t('{0} left, about {1} {2}', r.free, r.days, tn(r.days, 'day', 'days'))}, {t('{0} a day', r.perDay.toFixed(1))}{r.coming > 0 && ', ' + t('{0} on the way', r.coming)}{p.supplier && ', ' + p.supplier}</span>
             <span className="row gap6" style={{ marginTop: 4 }}><Badge tone={lv.tone} dot={false}>{t(lv.label)}</Badge></span></span>
           <span className="col" style={{ alignItems: 'flex-end', flex: 'none' }}><b className="num" style={{ fontWeight: 600 }}>{r.order} {t('pcs')}</b>{can('money') && <span className="small muted num">{money(r.cost)}</span>}</span></div> })}</div>}
       </div>

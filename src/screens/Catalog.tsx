@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Truck, Undo2, X } from 'lucide-react'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 import { tp } from './Insights'
-import { PRODUCTS, GONE, families, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
+import { inUse, lowAt, PRODUCTS, GONE, families, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Filters, Badge, freeText, Seg, Modal } from '../ui'
 import { WAREHOUSES, MAIN, ROAD, onRoad, reservedAt, freeAt, goodUnits, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, lastPurchase, comingIn, isOverdue, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
@@ -22,7 +22,7 @@ export function Stock() {
   // one warehouse picked: its own reserve and free units, otherwise those of the shop
   const kept = (p: Product, x = w) => x ? reservedAt(p, x, orders) : p.reserved, free = (p: Product) => w ? freeAt(p, w, extra, orders) : p.stock - p.reserved
   const shown = openWh().filter(x => !w || x.id === w)
-  const list = PRODUCTS.filter(p => has(t(p.name) + p.name + p.sku, q) && (!low || free(p) < 8) && (!w || qtyAt(p, w, extra) > 0))
+  const list = PRODUCTS.filter(p => has(t(p.name) + p.name + p.sku, q) && (!low || inUse(p) && free(p) < lowAt(p)) && (!w || qtyAt(p, w, extra) > 0))
   const units = list.reduce((s, p) => s + shown.reduce((a, x) => a + qtyAt(p, x.id, extra), 0), 0)
   return <Page><div className="toolbar"><Find q={q} set={setQ} hint="Product name or SKU" short="Search products" /><Filters n={[w, low].filter(Boolean).length}><WhSelect v={w} set={setW} label="Warehouse" all />
     <button className="btn" onClick={() => setLow(v => !v)} aria-pressed={low}><span className={'switch' + (low ? ' on' : '')} style={{ transform: 'scale(.8)' }} />{t('Low stock only')}</button></Filters>

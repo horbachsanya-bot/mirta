@@ -1,7 +1,7 @@
 import { can } from '../team'
 import { useMemo, useState } from 'react'
 import { Store, ImagePlus, Check, RefreshCw, Upload } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, SHOP_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, product, listingStatus, money, productGaps, publishListing,
+import { P_STATUS, CHANNELS, CHANNEL_IDS, SHOP_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, product, listingStatus, money, productGaps, publishListing,
   type ChannelId, type Product, type ProductInput } from '../data'
 import { useStore, Badge, Channel, Modal, MultiSelect, Seg, Thumb, Opts, baseName } from '../ui'
 import { shopFeed, grouped, type FeedLine, type Sent } from '../feed'
@@ -34,9 +34,9 @@ export function Listings({ p, all = [p], buffer, onEdit }: { p: Product; all?: P
         return <div key={ch} className="lst-r lst-s">
           <span className="row gap6" style={{ minWidth: 0 }}><Channel id={ch} label={false} /><span className="ellipsis">{chName(ch)}</span></span>
           <span className="row wrap gap6"><Badge tone={LISTING[st].tone}>{t(LISTING[st].label)}</Badge>
-            <span className="small muted">{st === 'rejected' && l?.reason ? t(l.reason) + '.' : byGuard ? t('By the oversell guard: stock is at the safety buffer.') : told[ch] ? <span className="num" style={{ whiteSpace: 'normal' }}>{t(feed.wait.some(x => x.productId === p.id && x.ch === ch) ? 'Not sent yet: {0}, {1} pcs' : 'Sent to the shop: {0}, {1} pcs', money(told[ch]!.price, 2), told[ch]!.qty)}</span> : t(LISTING[st].hint)}</span></span>
+            <span className="small muted">{st === 'rejected' && l?.reason ? t(l.reason) + '.' : byGuard && p.status ? t('Not on sale: the status on the card is “{0}”.', t(P_STATUS[p.status].label)) : byGuard ? t('By the oversell guard: stock is at the safety buffer.') : told[ch] ? <span className="num" style={{ whiteSpace: 'normal' }}>{t(feed.wait.some(x => x.productId === p.id && x.ch === ch) ? 'Not sent yet: {0}, {1} pcs' : 'Sent to the shop: {0}, {1} pcs', money(told[ch]!.price, 2), told[ch]!.qty)}</span> : t(LISTING[st].hint)}</span></span>
           <span className="row gap6">{l && l.state !== 'archived' && <label className="field lst-p" title={t('Price on {0}', chName(ch))}><span className="faint">{cur()}</span><input inputMode="decimal" defaultValue={shown(l.price ?? p.price)} key={shown(l.price ?? p.price)} aria-label={t('Price on {0}', chName(ch))}
-            onBlur={e => { const v = Number(e.target.value.replace(',', '.')); if (v > 0 && v !== shown(l.price ?? p.price)) { setListing(p.id, ch, { ...l, price: v === shown(p.price) ? undefined : fromShown(v) }); toast(t('Price on {0} is {1}', chName(ch), money(fromShown(v), 2))) } else e.target.value = String(shown(l.price ?? p.price)) }} /></label>}</span>
+            onBlur={e => { const v = Number(e.target.value.replace(',', '.')); if (v > 0 && p.minPrice !== undefined && fromShown(v) < p.minPrice - .001) { e.target.value = String(shown(l.price ?? p.price)); toast(t('The minimum price on the card is {0}', money(p.minPrice, 2))) } else if (v > 0 && v !== shown(l.price ?? p.price)) { setListing(p.id, ch, { ...l, price: v === shown(p.price) ? undefined : fromShown(v) }); toast(t('Price on {0} is {1}', chName(ch), money(fromShown(v), 2))) } else e.target.value = String(shown(l.price ?? p.price)) }} /></label>}</span>
           <span className="row wrap gap6" style={{ justifyContent: 'flex-end' }}>
             {st === 'none' && <button className="btn sm" onClick={() => set(ch, 'draft', t('Draft created for {0}', chName(ch)))}>{t('Add to this shop')}</button>}
             {st === 'draft' && <button className="btn sm primary" onClick={() => publish(ch)}>{t('Publish')}</button>}

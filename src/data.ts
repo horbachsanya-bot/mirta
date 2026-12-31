@@ -1,6 +1,6 @@
 // Demo data. Everything here is generated locally — swap for your API.
 import { artOf } from './photos.ts'
-import { t as t_, money, dateLocale, getLocale, toShown, fromShown, forBuyer } from './i18n.ts'
+import { t as t_, money, dateLocale, getLocale, toShown, fromShown, forBuyer, type BuyCur } from './i18n.ts'
 
 export type ChannelId = 'instagram' | 'amazon' | 'etsy' | 'ebay' | 'shopify' | 'prom' | 'rozetka' | 'site'
   | 'facebook' | 'telegram' | 'viber' | 'whatsapp' | 'tiktok' | 'olx' | 'epicentr' | 'kasta' | 'allo' | 'horoshop'
@@ -79,7 +79,7 @@ export const PAY: Record<PayKey, { label: string; tone: string }> = {
 }
 
 export interface Member { id: string; name: string; role: string; hue: number }
-export interface Product { id: string; name: string; sku: string; category: string; price: number; cost: number; stock: number; reserved: number; sold30: number; hue: number
+export type Product = { id: string; name: string; sku: string; category: string; price: number; cost: number; stock: number; reserved: number; sold30: number; hue: number
   /** A product added without a photo cannot be published until one is added. */
   noPhoto?: boolean
   /** Pictures as addresses for <img>, the main one first. */
@@ -87,7 +87,18 @@ export interface Product { id: string; name: string; sku: string; category: stri
   /** A variant is a product of its own (SKU, price, stock, reserve); `group` ties the variants together, `base` is their common name, `opts` the attributes of this one: { Colour: 'Sand', Size: 'M' }. `name` holds it all. */
   group?: string; base?: string; opts?: Record<string, string>
   /** For the shops and the carriers: the text of the listing, the code on the pack, grams, centimetres (length, width, height), who it is bought from. Each variant has its own; the form fills in one value for all of them. */
-  desc?: string; barcode?: string; weight?: number; size?: number[]; supplier?: string }
+  desc?: string; barcode?: string; weight?: number; size?: number[]; supplier?: string } & CardMore
+/** The rest of the card. Money in dollars; `buyCur` is the currency the cost is typed in, the cost itself is kept in dollars like all money. */
+export interface CardMore {
+  /** missing: on sale */ status?: ProductStatus; /** the price before, shown crossed out */ oldPrice?: number; /** the recommended retail price: never sold below it */ minPrice?: number; /** below this many free units the product is running out */ minStock?: number; buyCur?: BuyCur
+  /** for the receipt; missing: no VAT, pieces */ uktzed?: string; vat?: string; unit?: string
+  brand?: string; country?: string; /** for the team that packs, the buyer never sees it */ packNote?: string }
+export type ProductStatus = 'draft' | 'waiting' | 'archived'
+export const P_STATUS: Record<ProductStatus | 'active', { label: string; tone: 'green' | 'gray' | 'blue' | 'amber' }> = { active: { label: 'On sale', tone: 'green' }, draft: { label: 'Not finished', tone: 'gray' }, waiting: { label: 'Awaited', tone: 'blue' }, archived: { label: 'In the archive', tone: 'gray' } }
+/** Drafts and the archive are not offered in orders and are not ordered from a supplier. */
+export const inUse = (p: Product) => p.status !== 'draft' && p.status !== 'archived'
+export const lowAt = (p: Product) => p.minStock ?? 8
+export const VAT: Record<string, string> = { none: 'No VAT (sole trader)', '20': '20%', '7': '7%', '0': '0%' }, UNITS: Record<string, string> = { pcs: 'pcs', ml: 'ml', g: 'g', pack: 'pack' }
 export interface Customer { id: string; name: string; email: string; phone: string; city: string; country: string; channel: ChannelId; orders: number; spent: number; lastOrder: number; tags: string[]; hue: number
   /** Other channels of the same person, added when cards are merged. */
   also?: ChannelId[]
@@ -284,7 +295,8 @@ PRODUCTS.forEach((p, i) => { const code = '482' + String(100200300 + i * 7919)
   if (i % 7 !== 3) p.barcode = code + eanDigit(code)
   if (i % 6 !== 4) { p.weight = p.group === 'g1' ? 210 : ({ Kitchen: 420, Home: 540, Accessories: 90, Stationery: 260, Seasonal: 110 }[p.category] ?? 300) + i * 5; p.size = p.group === 'g1' ? [30, 24, 3] : p.category === 'Home' ? [24, 18, 16] : p.category === 'Kitchen' ? [30, 20, 8] : [22, 16, 4] }
   p.supplier = ({ Kitchen: 'Polissia Craft', Home: 'Hearth Workshop', Stationery: 'Paper Yard' } as Record<string, string>)[p.category] ?? 'Linen House'
-  p.desc = ({ 'Linen apron, sand': 'Washed linen, two pockets, adjustable neck strap. Machine wash at 40 °C.', 'Stoneware mug, 350 ml': 'Hand-glazed stoneware. Safe for a dishwasher and a microwave.', 'Oak cutting board': 'Solid oak treated with food-grade oil. Wash by hand and dry at once.', 'Linen shirt': 'Loose cut, washed linen, shell buttons. Does not shrink after washing.', 'Reed diffuser': 'Cedar and bergamot. Eight sticks in the box, lasts up to three months.', 'Glass reindeer ornament, hand-blown': 'Blown by hand, so no two are the same. Packed in a gift box.' } as Record<string, string>)[p.base ?? p.name] })
+  p.desc = ({ 'Linen apron, sand': 'Washed linen, two pockets, adjustable neck strap. Machine wash at 40 °C.', 'Stoneware mug, 350 ml': 'Hand-glazed stoneware. Safe for a dishwasher and a microwave.', 'Oak cutting board': 'Solid oak treated with food-grade oil. Wash by hand and dry at once.', 'Linen shirt': 'Loose cut, washed linen, shell buttons. Does not shrink after washing.', 'Reed diffuser': 'Cedar and bergamot. Eight sticks in the box, lasts up to three months.', 'Glass reindeer ornament, hand-blown': 'Blown by hand, so no two are the same. Packed in a gift box.' } as Record<string, string>)[p.base ?? p.name]
+  Object.assign(p, { 'Reed diffuser': { brand: 'Hearth & Loom', country: 'Ukraine', uktzed: '330749', packNote: 'Fragile: wrap in bubble film, keep upright' }, 'Glass reindeer ornament, hand-blown': { brand: 'Hearth & Loom', country: 'Ukraine', uktzed: '950510', packNote: 'Fragile: only in the gift box, with filler on all sides' } }[p.base ?? p.name]) })
 
 /** `prob` is the chance that a deal on this stage ends in money: the forecast is counted from it. */
 export interface Stage { id: string; label: string; tone: string; prob: number }
@@ -436,7 +448,7 @@ export function orderProfit(o: Order): Profit {
 const PLACES = ['Portugal', 'Spain', 'Germany', 'France', 'Italy', 'Poland', ...cities.map(c => c[0])]
 const NUMWORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 }
 /** Products named in the text. Of a product with variants only those whose attributes are named too, or all of them when that does not leave any. */
-const matchProducts = (text: string) => { const t = text.toLowerCase(), hit = PRODUCTS.filter(p => t.includes((p.base ?? p.name).split(',')[0].toLowerCase()))
+const matchProducts = (text: string) => { const t = text.toLowerCase(), hit = PRODUCTS.filter(p => inUse(p) && t.includes((p.base ?? p.name).split(',')[0].toLowerCase()))
   // a size is one capital letter, so short values are looked up as written
   const said = (v: string) => new RegExp(`(^|[^\\w’'])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w])`, v.length < 4 ? '' : 'i').test(text)
   const full = hit.filter(p => p.opts && Object.values(p.opts).every(said))
@@ -892,26 +904,29 @@ export function listingStatus(p: Product, ch: ChannelId, all: Listings, buffer =
   const l = all[p.id]?.[ch]
   if (!l) return 'none'
   if (l.state !== 'active') return l.state
+  if (p.status) return 'paused'
   return freeOf(p) <= 0 ? 'out' : AUTO.includes(ch) && freeOf(p) <= buffer ? 'paused' : 'active'
 }
 /** Channels where the product is meant to sell, whatever the stock says. */
-export const sellingOn = (p: Product, all: Listings) => CHANNEL_IDS.filter(c => all[p.id]?.[c]?.state === 'active')
+export const sellingOn = (p: Product, all: Listings) => p.status ? [] : CHANNEL_IDS.filter(c => all[p.id]?.[c]?.state === 'active')
 export function listingSummary(p: Product, all: Listings, buffer = 3) {
   const st = CHANNEL_IDS.map(c => listingStatus(p, c, all, buffer)).filter(s => s !== 'none' && s !== 'archived')
   return { listed: st.length, active: st.filter(s => s === 'active').length, attention: st.filter(s => s === 'draft' || s === 'rejected' || s === 'out' || s === 'paused').length }
 }
 /** What a product lacks before it can be published anywhere. */
-export const productGaps = (p: Product) => [!p.name.trim() && 'name', !(p.price > 0) && 'price', !p.category.trim() && 'category', p.noPhoto && 'photo'].filter(Boolean) as string[]
+export const productGaps = (p: Product) => [!p.name.trim() && 'name', !(p.price > 0) && 'price', !p.category.trim() && 'category', p.noPhoto && 'photo', p.status && 'the status “On sale”'].filter(Boolean) as string[]
 /** Publishing: null while something is missing; marketplaces go to review first. */
 export const publishListing = (p: Product, ch: ChannelId, old?: Listing): Listing | null => productGaps(p).length ? null : { price: old?.price, state: MODERATED.includes(ch) ? 'review' : 'active' }
 
 // Adding products: by hand, from a pasted list, or from a channel that already has them.
-export interface ProductInput { name: string; sku: string; category: string; price: number; cost: number; stock: number; noPhoto?: boolean; photos?: string[]; group?: string; base?: string; opts?: Record<string, string>; desc?: string; barcode?: string; weight?: number; size?: number[]; supplier?: string }
+export interface ProductInput extends CardMore { name: string; sku: string; category: string; price: number; cost: number; stock: number; noPhoto?: boolean; photos?: string[]; group?: string; base?: string; opts?: Record<string, string>; desc?: string; barcode?: string; weight?: number; size?: number[]; supplier?: string }
 /** The part of a card that a shop, a carrier or a supplier needs. */
-export const cardInfo = (x: Pick<Product, 'desc' | 'barcode' | 'weight' | 'size' | 'supplier'>) => ({ desc: x.desc?.trim() || undefined, barcode: x.barcode?.trim() || undefined, weight: x.weight, size: x.size, supplier: x.supplier?.trim() || undefined })
+export const cardInfo = (x: Pick<Product, 'desc' | 'barcode' | 'weight' | 'size' | 'supplier' | keyof CardMore>) => ({
+  status: x.status, oldPrice: x.oldPrice, minPrice: x.minPrice, minStock: x.minStock, buyCur: x.buyCur, uktzed: x.uktzed?.trim() || undefined, vat: x.vat, unit: x.unit, brand: x.brand?.trim() || undefined, country: x.country?.trim() || undefined, packNote: x.packNote?.trim() || undefined,
+  desc: x.desc?.trim() || undefined, barcode: x.barcode?.trim() || undefined, weight: x.weight, size: x.size, supplier: x.supplier?.trim() || undefined })
 /** The last digit of a factory code (EAN and UPC) is counted from the others; codes of other lengths are the shop's own. */
 export function eanDigit(code: string) { return String((10 - [...code].reverse().reduce((n, d, i) => n + Number(d) * (i % 2 ? 1 : 3), 0) % 10) % 10) }
-export const barcodeOk = (c: string) => /^[\w-]{3,24}$/.test(c) && (!/^(\d{8}|\d{12,14})$/.test(c) || eanDigit(c.slice(0, -1)) === c.slice(-1))
+export const barcodeOk = (c: string) => /^\d{3,24}$/.test(c) && (!/^(\d{8}|\d{12,14})$/.test(c) || eanDigit(c.slice(0, -1)) === c.slice(-1))
 const skuNum = (sku: string) => Number(sku.match(/(\d+)\s*$/)?.[1] ?? 0)
 /** Category letters plus the next free number. */
 export const suggestSku = (category: string, taken: string[]) => `${(category.replace(/[^a-z]/gi, '').slice(0, 2) || 'PR').toUpperCase()}-${Math.max(1000, ...taken.map(skuNum)) + 1}`
@@ -927,6 +942,11 @@ export function productErrors(x: ProductInput, taken: string[], codes: string[] 
   if (code) { if (!barcodeOk(code)) e.push(`barcode ${code} has a mistake`); else if (codes.includes(code)) e.push(`barcode ${code} is already used`) }
   if (x.weight !== undefined && !(x.weight > 0)) e.push('weight must be above 0')
   if (x.size && (x.size.length !== 3 || x.size.some(n => !(n > 0)))) e.push('dimensions are three numbers above 0')
+  if (x.oldPrice !== undefined && !(x.oldPrice > 0)) e.push('old price must be above 0')
+  if (x.minPrice !== undefined && !(x.minPrice > 0)) e.push('minimum price must be above 0')
+  else if (x.minPrice !== undefined && x.price < x.minPrice - .001) e.push('price is below the minimum one')
+  if (x.minStock !== undefined && (!Number.isInteger(x.minStock) || x.minStock < 0)) e.push('minimum stock must be a whole number from 0')
+  if (x.uktzed && !/^\d{4,10}$/.test(x.uktzed.trim())) e.push('UKTZED code is 4 to 10 digits')
   return e
 }
 export const makeProduct = (x: ProductInput, n: number): Product => ({ id: 'n' + n, name: x.name.trim(), sku: x.sku.trim(), category: x.category.trim(), price: x.price, cost: x.cost, stock: x.stock, reserved: 0, sold30: 0,
@@ -1020,8 +1040,9 @@ export function restock(p: Product, lead = 14, cover = 30, coming = 0): Restock 
   const free = Math.max(p.stock - p.reserved, 0), perDay = p.sold30 / 30
   const days = perDay > 0 ? Math.floor(free / perDay) : Infinity
   const have = p.stock - p.reserved + coming, lasts = Math.floor(have / perDay)
-  const level: RestockLevel = perDay === 0 ? 'ok' : have <= 0 ? 'out' : lasts <= lead ? 'now' : lasts <= lead + 7 ? 'soon' : 'ok'
-  const order = level === 'ok' ? 0 : Math.max(Math.ceil(perDay * (lead + cover) - have), 0)   // units sold beyond the stock are ordered too
+  const low = p.minStock !== undefined && have < p.minStock   // the limit set on the card counts also for what sells slowly
+  const level: RestockLevel = !inUse(p) ? 'ok' : (perDay > 0 || low) && have <= 0 ? 'out' : low || perDay > 0 && lasts <= lead ? 'now' : perDay > 0 && lasts <= lead + 7 ? 'soon' : 'ok'
+  const order = level === 'ok' ? 0 : Math.max(Math.ceil(perDay * (lead + cover) - have), low ? p.minStock! - have : 0, 0)   // units sold beyond the stock are ordered too
   return { coming, free, perDay, days, order, cost: order * p.cost, level }
 }
 export const restockList = (products: Product[], lead = 14, cover = 30, coming: Record<string, number> = {}) =>

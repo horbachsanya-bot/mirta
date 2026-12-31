@@ -249,6 +249,7 @@ export function addPromo(promos: Promo[], x: Omit<Promo, 'id'>, now = NOW): Prom
   if (!Number.isInteger(x.pct) || x.pct < 1 || x.pct > 90) return 'The discount is a whole number from 1 to 90'
   if (!(x.to > x.from)) return 'The last day is before the first one'
   if (x.to < now) return 'These days have already passed'
+  if (promoProducts(x).some(p => p.minPrice !== undefined && promoPrice(p.price, x.pct) < p.minPrice - .001)) return 'With this discount a price falls below the minimum one on the card'
   // one product never sits in two promotions at once, so there is no question which discount wins
   const mine = promoProducts(x)
   if (promos.some(p => promoState(p, now) !== 'over' && p.from <= x.to && x.from <= p.to && mine.some(y => covers(p, y)))) return x.category ? 'A product of this category already has a promotion on these days' : x.group ? 'A variant of this product already has a promotion on these days' : 'This product already has a promotion on these days'

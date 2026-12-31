@@ -28,7 +28,7 @@ export function BulkDialog({ act, fams, onClose, onDone }: { act: Act; fams: Fam
   const sh = moveShops(shown, listings, chs, to), touched = new Set(sh.set.map(x => x.id)).size
   // removal: a product that has to stay is left out, the rest go
   const stay = act !== 'remove' ? [] : fams.flatMap(f => { const list = wholeOf([f]), why = list.map(p => whyStays(p, list)).find(Boolean); return why ? [{ f, why }] : [] }), go = whole.filter(p => !stay.some(s => s.f.key === (p.group ?? p.id))), lost = leaves(go), goFams = fams.length - stay.length
-  const ready = act === 'price' ? okPrice : act === 'shops' ? sh.set.length > 0 : act === 'remove' ? go.length > 0 : !!text.trim() || act === 'supplier'
+  const under = okPrice ? prices.filter(x => x.p.minPrice !== undefined && x.now! < x.p.minPrice - .001) : [], ready = act === 'price' ? okPrice && !under.length : act === 'shops' ? sh.set.length > 0 : act === 'remove' ? go.length > 0 : !!text.trim() || act === 'supplier'
   const save = () => {
     if (act === 'price') patch(prices.map(x => ({ p: x.p, patch: { price: x.now! } })), t('Prices changed: {0}', prices.length))
     else if (act === 'category') patch(whole.map(p => ({ p, patch: { category: keyOf(known, text) } })), t('Category changed: {0}', fams.length))
@@ -47,6 +47,7 @@ export function BulkDialog({ act, fams, onClose, onDone }: { act: Act; fams: Fam
         {okPrice && <div className="lst" data-testid="price-preview">{prices.slice(0, 5).map(({ p, now }) => <div key={p.id} className="lst-r" style={{ gridTemplateColumns: 'minmax(0, 1fr) auto' }}><span className="ellipsis">{t(p.name)}</span><span className="num"><span className="muted">{money(p.price, 2)} → </span><b style={{ fontWeight: 600 }}>{money(now!, 2)}</b></span></div>)}</div>}
         {okPrice && prices.length > 5 && <span className="small muted">{t('and {0} more', prices.length - 5)}</span>}
         {low.length > 0 && <div className="hint t-amber" role="alert"><span>{t('At or below cost: {0}.', names(low.map(x => t(x.p.name))))}</span></div>}
+        {under.length > 0 && <div className="hint t-amber" role="alert"><span>{t('Below the minimum price on the card: {0}.', names(under.map(x => t(x.p.name))))}</span></div>}
         {own > 0 && <span className="small muted">{t('A shop with its own price keeps it: {0} here.', own)}</span>}</>}
       {(act === 'category' || act === 'supplier') && <label className="field"><input autoFocus list="bulk-known" value={text} onChange={e => setText(e.target.value)} aria-label={t(act === 'category' ? 'Category' : 'Supplier')} placeholder={t(act === 'category' ? 'Pick one or type a new one' : 'Pick one, type a new one or leave empty')} /><datalist id="bulk-known">{known.map(c => <option key={c} value={t(c)} />)}</datalist></label>}
       {act === 'shops' && <><div className="row wrap"><MultiSelect label={t('Pick shops')} value={chs} onChange={v => setChs(v as ChannelId[])} options={SHOP_IDS.map(c => ({ value: c, label: t(CHANNELS[c].name) }))} />

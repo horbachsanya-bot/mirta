@@ -1,7 +1,7 @@
 import { comingIn } from '../stock'
 import { useMemo, useState, type ReactNode } from 'react'
 import { AlarmClock, CreditCard, Truck, MessageCircle, PackageX, CheckCheck, Check, ChevronDown, ChevronUp } from 'lucide-react'
-import { dueOf, CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, periodBefore, type PlanPeriod, customer, product, place, followUpDue, chatQueue, waitingSince, isLate, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
+import { inUse, lowAt, dueOf, CHANNELS, CHANNEL_IDS, PRODUCTS, NOW, DAY, ME, TEAM, managerResults, periodBefore, type PlanPeriod, customer, product, place, followUpDue, chatQueue, waitingSince, isLate, money, ago, agoText, dayLabel, daysLeft, type ChannelId } from '../data'
 import { useStore, AreaChart, Delta, Avatar, Channel, StatusBadge, Seg, Thumb } from '../ui'
 import { t, tn } from '../i18n'
 import { kfmt, tp } from './Insights'
@@ -60,7 +60,7 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
   const unpaid = orders.filter(o => o.pay === 'unpaid' && (o.status === 'new' || o.status === 'confirmed'))
   const unread = chats.filter(c => c.unread).length, unowned = chats.filter(c => c.unread && !c.managerId).length
   const quiet = chats.filter(followUpDue)
-  const low = PRODUCTS.filter(p => p.stock - p.reserved + (coming[p.id] ?? 0) < 8).sort((x, y) => daysLeft(x) - daysLeft(y))
+  const low = PRODUCTS.filter(p => inUse(p) && p.stock - p.reserved + (coming[p.id] ?? 0) < lowAt(p)).sort((x, y) => daysLeft(x) - daysLeft(y))
   // what is behind each action: a line per order, chat or product, so nothing is confirmed blind
   const orderRow = (o: typeof orders[0], sub: string) => ({ id: o.id, title: '#' + o.num + ' · ' + customer(o.customerId).name, sub, open: () => openOrder(o.id) })
   const goods = (o: typeof orders[0]) => o.items.map(i => t(product(i.productId).name) + ' × ' + i.qty).join(', ')

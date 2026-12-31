@@ -1,5 +1,5 @@
 // Rules of the catalogue screen: filters, changes to many products at once, products from a file and into a file. No React.
-import { GONE, OPTIONS, PRODUCTS, families, listingSummary, optionsOf, productErrors, productGaps, publishListing, suggestSku, variantName, type ChannelId, type Family, type Listing, type Listings, type Product, type ProductInput } from './data.ts'
+import { GONE, P_STATUS, lowAt, OPTIONS, PRODUCTS, families, listingSummary, optionsOf, productErrors, productGaps, publishListing, suggestSku, variantName, type ChannelId, type Family, type Listing, type Listings, type Product, type ProductInput } from './data.ts'
 import { priceNow, promoFor, type Promo } from './stock.ts'
 import { parseTable, type ColMap, type Table } from './importer.ts'
 import { cur, fromShown, getLocale, t, toShown } from './i18n.ts'
@@ -7,7 +7,7 @@ import { cur, fromShown, getLocale, t, toShown } from './i18n.ts'
 // --- Filters
 export type StockState = 'in' | 'low' | 'out'
 export const freeOf = (p: Product) => p.stock - p.reserved
-export const stateOf = (p: Product): StockState => freeOf(p) <= 0 ? 'out' : freeOf(p) < 8 ? 'low' : 'in'
+export const stateOf = (p: Product): StockState => freeOf(p) <= 0 ? 'out' : freeOf(p) < lowAt(p) ? 'low' : 'in'
 /** What is picked over the catalogue; prices as typed, in the shown currency, margins in percent. */
 export interface Pick { q: string; cat: string[]; attr: string[]; stock: string[]; shop: string[]; mark: string[]; supp: string[]; lo: string; hi: string; mlo: string; mhi: string }
 export const NO_PICK: Pick = { q: '', cat: [], attr: [], stock: [], shop: [], mark: [], supp: [], lo: '', hi: '', mlo: '', mhi: '' }
@@ -17,6 +17,7 @@ export const MARKS: { id: string; label: string; group: string; is: (p: Product,
   { id: 'promo', label: 'On promotion', group: 'Promotion', is: (p, l) => !!promoFor(l, p) }, { id: 'full', label: 'Without a promotion', group: 'Promotion', is: (p, l) => !promoFor(l, p) },
   { id: 'photo', label: 'No photo', group: 'The card lacks', is: p => !p.photos?.length }, { id: 'desc', label: 'No description', group: 'The card lacks', is: p => !p.desc },
   { id: 'barcode', label: 'No barcode', group: 'The card lacks', is: p => !p.barcode }, { id: 'weight', label: 'No weight', group: 'The card lacks', is: p => !p.weight },
+  ...(['active', 'waiting', 'draft', 'archived'] as const).map(s => ({ id: 's-' + s, label: P_STATUS[s].label, group: 'Status', is: (p: Product) => (p.status ?? 'active') === s })),
 ]
 export const margin = (l: Product[], promos: Promo[]) => 1 - l.reduce((s, p) => s + p.cost, 0) / l.reduce((s, p) => s + priceNow(promos, p), 0)
 const num = (s: string) => { const c = s.replace(/[^\d.,-]/g, ''), last = Math.max(c.lastIndexOf(','), c.lastIndexOf('.')); return c ? Number(last < 0 ? c : c.slice(0, last).replace(/[.,]/g, '') + '.' + c.slice(last + 1)) : NaN }
