@@ -11,12 +11,13 @@ import { UK as H, PL as HP } from './i18n/uk-clinic2.ts'
 import { UK as S, PL as SP } from './i18n/uk-settings.ts'
 import { L } from './i18n/uk-live.ts'
 import { W, WP } from './i18n/uk-wave2.ts'
+import { UK as K, PL as KP } from './i18n/uk-catalog.ts'
 import { UK as Z, PL as ZP } from './i18n/uk-fixes.ts'
 
 export type Locale = 'uk' | 'en'
 export const UAH_RATE = 42
-const UK: Record<string, string> = { ...A, ...B, ...C, ...D, ...E, ...F, ...G, ...S, ...H, ...L, ...W, ...Z }
-const PL: Record<string, [string, string, string]> = { ...AP, ...BP, ...CP, ...DP, ...EP, ...FP, ...GP, ...SP, ...HP, ...WP, ...ZP }
+const UK: Record<string, string> = { ...A, ...B, ...C, ...D, ...E, ...F, ...G, ...S, ...H, ...L, ...W, ...K, ...Z }
+const PL: Record<string, [string, string, string]> = { ...AP, ...BP, ...CP, ...DP, ...EP, ...FP, ...GP, ...SP, ...HP, ...WP, ...KP, ...ZP }
 
 // Node (the checks) has no storage and stays in English, so the rules are tested on the original text.
 const stored = (): Locale => { try { const v = localStorage.getItem('mirta-locale'); return v === 'en' || v === 'uk' ? v : 'uk' } catch { return 'en' } }

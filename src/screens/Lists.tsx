@@ -1,11 +1,13 @@
 import { Fragment, useEffect, useState } from 'react'
 import { priceNow, comingIn } from '../stock'
-import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload } from 'lucide-react'
-import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, dayLabel, clock, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
+import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload, Pencil } from 'lucide-react'
+import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, SHOP_IDS, SWATCH, families, familyOf, optionsOf, type Family, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, dayLabel, clock, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
 import { Listings, AddProducts } from './ProductParts'
+import { ProductForm } from './ProductForm'
+import { tp } from './Insights'
 import ImportData from './ImportData'
 import { can } from '../team'
-import { useSort, useStore, Filters, useQuick, QUICK, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText } from '../ui'
+import { useSort, useStore, Filters, useQuick, QUICK, Avatar, Channel, Thumb, Seg, Badge, Drawer, Modal, StatusBadge, Tag, TagEditor, tagText, MultiSelect, Opts } from '../ui'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
 
 function NewCustomerForm({ onClose, onDone }: { onClose: () => void; onDone: (c: Customer) => void }) {
@@ -112,59 +114,92 @@ function DupCard({ g, onMerge, onSkip }: { g: DupGroup; onMerge: (keepId: string
   )
 }
 
+type StockState = 'in' | 'low' | 'out'
+const freeOf = (p: Product) => p.stock - p.reserved
+const stateOf = (p: Product): StockState => freeOf(p) <= 0 ? 'out' : freeOf(p) < 8 ? 'low' : 'in'
+const total = (l: Product[], f: (p: Product) => number) => l.reduce((n, p) => n + f(p), 0)
+
+/** The catalogue: one row per product, its variants inside. Filters look at the variants, so "Black, M" finds the shirt and shows only that one. */
 export function Products() {
-  const { listings, promos } = useStore()
-  const price = (p: Product) => { const now = priceNow(promos, p); return now < p.price ? <><s className="faint small">{money(p.price)}</s> <span style={{ color: 'var(--tone-red)' }} title={t('Promo price')}>{money(now, 2)}</span></> : money(p.price) }
-  const [openId, setOpenId] = useState<string | null>(null); const [adding, setAdding] = useState(false); const [attn, setAttn] = useState(false)
+  const { listings, promos, incoming } = useStore()
+  const [openId, setOpenId] = useState<string | null>(null), [pickId, setPickId] = useState(''), [adding, setAdding] = useState(false), [editing, setEditing] = useState<Family | null>(null), [buying, setBuying] = useState(false)
   useQuick('product', () => setAdding(true))
   const [buffers, setBuffers] = useState<Record<string, number>>({})
-  const [buying, setBuying] = useState(false)
-  const { incoming } = useStore(), toBuy = restockList(PRODUCTS, undefined, undefined, comingIn(incoming)).length
-  const buf = (p: Product) => buffers[p.id] ?? 3
-  const sum = (p: Product) => listingSummary(p, listings, buf(p))
-  const shops = (p: Product) => { const s = sum(p); return <Badge tone={s.attention ? 'amber' : s.listed ? 'gray' : 'red'} dot={false}>{s.listed ? t('Active on {0} of {1}', s.active, s.listed) : t('Not listed')}</Badge> }
-  const [q, setQ] = useState(''); const [cat, setCat] = useState(''); const [view, setView] = useState<'list' | 'grid'>('list'); const [lowOnly, setLowOnly] = useState(false)
+  const toBuy = restockList(PRODUCTS, undefined, undefined, comingIn(incoming)).length
+  const buf = (p: Product) => buffers[p.id] ?? 3, sum = (p: Product) => listingSummary(p, listings, buf(p))
+  const [q, setQ] = useState(''), [cat, setCat] = useState<string[]>([]), [attr, setAttr] = useState<string[]>([]), [stock, setStock] = useState<string[]>([]), [shop, setShop] = useState<string[]>([])
+  const [view, setV] = useState<'list' | 'grid'>(() => { try { return localStorage.getItem('mirta-products-view') === 'grid' ? 'grid' : 'list' } catch { return 'list' } })
+  const setView = (v: 'list' | 'grid') => { setV(v); try { localStorage.setItem('mirta-products-view', v) } catch { /* storage may be blocked */ } }
+  const clear = () => { setQ(''); setCat([]); setAttr([]); setStock([]); setShop([]) }
   // a product found in Ctrl K: drop the filters that could hide it, unfold it and bring it into view
   const [found, setFound] = useState('')
-  useQuick('product-card', () => { setQ(''); setCat(''); setLowOnly(false); setAttn(false); setView('list'); setOpenId(QUICK.id); setFound(QUICK.id) })
+  useQuick('product-card', () => { const p = PRODUCTS.find(x => x.id === QUICK.id); if (!p) return; clear(); setV('list'); setOpenId(p.group ?? p.id); setPickId(p.id); setFound(p.group ?? p.id) })
   useEffect(() => { if (!found) return; setFound('')
     for (const el of document.querySelectorAll<HTMLElement>(`[data-product="${found}"]`)) if (el.offsetParent) el.scrollIntoView({ block: 'center' }) }, [found])
-  const cats = [...new Set(PRODUCTS.map(p => p.category))]
-  const avail = (p: typeof PRODUCTS[0]) => p.stock - p.reserved
-  const sort = useSort<Product>({ name: p => t(p.name), price: p => p.price, margin: p => 1 - p.cost / p.price, stock: p => p.stock, reserved: p => p.reserved, sold: p => p.sold30 })
-  const list = sort.sorted(PRODUCTS.filter(p => (!cat || p.category === cat) && (!lowOnly || avail(p) < 8) && (!attn || sum(p).attention > 0 || sum(p).listed === 0) && (!q || (p.name + t(p.name) + p.sku).toLowerCase().includes(q.toLowerCase()))))
-  const stockBadge = (p: typeof PRODUCTS[0]) => avail(p) <= 0 ? <Badge tone="red">{t('Out of stock')}</Badge> : avail(p) < 8 ? <Badge tone="amber">{t('Low, {0} left', avail(p))}</Badge> : <Badge tone="green">{t('In stock')}</Badge>
-  const value = list.reduce((s, p) => s + p.stock * p.cost, 0)
+  const cats = [...new Set(PRODUCTS.map(p => p.category))], options = optionsOf(PRODUCTS)
+  // values of one attribute add up, different attributes narrow each other
+  const byAttr = (p: Product) => options.every(o => { const want = o.values.filter(v => attr.includes(o.name + '|' + v)); return !want.length || want.includes(p.opts?.[o.name] ?? '') })
+  const inShop = (p: Product) => !shop.length || shop.some(c => c === 'attention' ? sum(p).attention > 0 : c === 'none' ? !sum(p).listed : !!listings[p.id]?.[c as ChannelId] && listings[p.id][c as ChannelId]!.state !== 'archived')
+  const fits = PRODUCTS.filter(p => (!cat.length || cat.includes(p.category)) && byAttr(p) && (!stock.length || stock.includes(stateOf(p))) && inShop(p) && (!q || (p.name + ' ' + t(p.name) + ' ' + p.sku).toLowerCase().includes(q.trim().toLowerCase())))
+  const now = (p: Product) => priceNow(promos, p), margin = (l: Product[]) => 1 - total(l, p => p.cost) / total(l, now)
+  const sort = useSort<Family>({ name: f => t(f.name), price: f => Math.min(...f.list.map(now)), margin: f => margin(f.list), stock: f => total(f.list, p => p.stock), reserved: f => total(f.list, p => p.reserved), sold: f => total(f.list, p => p.sold30) })
+  const list = sort.sorted(families(fits)), value = total(fits, p => p.stock * p.cost)
+  const price = (l: Product[]) => { const n = l.map(now), lo = Math.min(...n), hi = Math.max(...n), p = l[0]
+    if (lo !== hi) return t('from {0}', money(lo, lo % 1 ? 2 : 0))
+    return l.some(x => now(x) < x.price) ? <><s className="faint small">{money(p.price)}</s> <span style={{ color: 'var(--tone-red)' }} title={t('Promo price')}>{money(lo, 2)}</span></> : money(lo) }
+  const shops = (l: Product[]) => { const s = l.map(sum), listed = Math.max(...s.map(x => x.listed)), active = Math.max(...s.map(x => x.active)); return <Badge tone={s.some(x => x.attention) ? 'amber' : listed ? 'gray' : 'red'} dot={false}>{listed ? t('Active on {0} of {1}', active, listed) : t('Not listed')}</Badge> }
+  const stockBadge = (l: Product[]) => { const free = total(l, p => Math.max(freeOf(p), 0)), few = l.filter(p => stateOf(p) !== 'in').length
+    return !free ? <Badge tone="red">{t('Out of stock')}</Badge> : l.length > 1 && few ? <Badge tone="amber">{tp(few, '{0} variant running out', '{0} variants running out')}</Badge> : few ? <Badge tone="amber">{t('Low, {0} left', free)}</Badge> : <Badge tone="green">{t('In stock')}</Badge> }
+  const bar = (l: Product[]) => { const n = total(l, p => p.stock); return <span className="row"><span className="bar grow"><i style={{ width: Math.min(100, n / l.length / 2.4) + '%', background: l.every(p => stateOf(p) !== 'in') ? 'var(--tone-amber)' : 'var(--accent)' }} /></span><span className="num" style={{ width: 30, textAlign: 'right' }}>{n}</span></span> }
+  const line = (l: Product[]) => l[0].opts ? <OptLine list={l} /> : null
+  const sku = (f: Family) => f.list.length > 1 ? tp(f.list.length, '{0} variant', '{0} variants') : f.list[0].sku
+  const toggle = (f: Family) => { setOpenId(openId === f.key ? null : f.key); setPickId('') }
+  const card = (f: Family) => { const p = f.list.find(x => x.id === pickId) ?? f.list[0], all = familyOf(p).list, shots = [...new Set([...p.photos ?? [], ...all.flatMap(x => x.photos ?? [])])]
+    return <div className="col" style={{ gap: 18, width: 0, minWidth: '100%' }} data-testid="product-card">
+      <div className="row wrap" style={{ gap: 12, alignItems: 'flex-start' }}><span className="row wrap gap6 grow">{shots.map(u => <img key={u} className="shot" src={u} alt={t(f.name)} />)}{!shots.length && <span className="muted">{t('No photo yet.')}</span>}</span>
+        <button className="btn" onClick={() => setEditing(familyOf(p))}><Pencil size={14} />{t('Edit the product')}</button></div>
+      {p.opts && <div className="col" style={{ gap: 8 }}><span className="row wrap" style={{ gap: '4px 12px' }}><b style={{ fontWeight: 600 }}>{t('Variants')}</b><span className="small muted">{f.list.length < all.length ? t('{0} of {1} fit the filters', f.list.length, all.length) : t('Pick one to see its cost, shops and stock.')}</span></span>
+        <div className="v-pick" role="radiogroup" aria-label={t('Variants')}>{f.list.map(x => <button key={x.id} className={'opt' + (x === p ? ' on' : '')} role="radio" aria-checked={x === p} onClick={() => setPickId(x.id)}><Thumb p={x} /><span className="o-cell grow"><Opts p={x} /><span className="small muted num ellipsis">{x.sku}</span></span>
+          <span className="o-cell num" style={{ textAlign: 'right', justifyItems: 'end' }}><b style={{ fontWeight: 550 }}>{price([x])}</b><span className="small" style={{ color: stateOf(x) === 'out' ? 'var(--tone-red)' : stateOf(x) === 'low' ? 'var(--tone-amber)' : 'var(--text-2)' }}>{freeOf(x) > 0 ? t('{0} free', freeOf(x)) : t('Out of stock')}</span></span></button>)}</div></div>}
+      {can('money') && <CostField key={p.id} p={p} />}<Listings p={p} all={all} buffer={buf(p)} onEdit={() => setEditing(familyOf(p))} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div> }
+  const set = [cat, attr, stock, shop].filter(x => x.length).length
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="toolbar">
         <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search products')} title={t('Product name or SKU')} aria-label={t('Product name or SKU')} /></label>
-        <Filters n={[cat, lowOnly, attn].filter(Boolean).length}><select className="btn" value={cat} onChange={e => setCat(e.target.value)} aria-label={t('Category')}><option value="">{t('All categories')}</option>{cats.map(c => <option key={c} value={c}>{t(c)}</option>)}</select>
-        <button className="btn" onClick={() => setLowOnly(v => !v)} aria-pressed={lowOnly}><span className={'switch' + (lowOnly ? ' on' : '')} style={{ transform: 'scale(.8)' }} />{t('Low stock only')}</button>
-        <button className="btn" onClick={() => setAttn(v => !v)} aria-pressed={attn}><span className={'switch' + (attn ? ' on' : '')} style={{ transform: 'scale(.8)' }} />{t('Shops need attention')}</button></Filters>
-        <span className="grow" /><span className="small muted num only-d">{list.length} {tn(list.length, 'product', 'products')}{can('money') && ', ' + t('{0} in stock at cost', money(value))}</span>
+        <Filters n={set}><MultiSelect label={t('Category')} value={cat} onChange={setCat} options={cats.map(c => ({ value: c, label: t(c) }))} />
+          <MultiSelect label={t('Attributes')} value={attr} onChange={setAttr} options={options.flatMap(o => o.values.map(v => ({ value: o.name + '|' + v, label: t(v), color: SWATCH[v], group: t(o.name) })))} />
+          <MultiSelect label={t('Stock')} value={stock} onChange={setStock} options={[{ value: 'in', label: t('In stock') }, { value: 'low', label: t('Running out') }, { value: 'out', label: t('Out of stock') }]} />
+          <MultiSelect label={t('Shops')} value={shop} onChange={setShop} options={[{ value: 'attention', label: t('Shops need attention') }, { value: 'none', label: t('Not listed') }, ...SHOP_IDS.map(c => ({ value: c, label: t(CHANNELS[c].name) }))]} />
+          {set > 0 && <button className="btn ghost" onClick={clear}><X size={14} />{t('Clear')}</button>}</Filters>
+        <span className="row" style={{ marginLeft: 'auto', gap: 8, flexWrap: 'wrap' }}><span className="small muted num only-d" title={can('money') ? t('{0} in stock at cost', money(value)) : undefined}>{list.length} {tn(list.length, 'product', 'products')}</span>
         <Seg value={view} onChange={setView} options={[{ value: 'list', label: <List size={14} />, title: t('List') }, { value: 'grid', label: <LayoutGrid size={14} />, title: t('Grid') }]} />
         <button className="btn" onClick={() => setBuying(true)}><PackagePlus size={15} />{t('To restock')}{toBuy > 0 && <span className="count hot">{toBuy}</span>}</button>
-        <button className="btn primary m-icon" onClick={() => setAdding(true)} aria-label={t('Add products')}><Plus size={15} /><span>{t('Add products')}</span></button>
+        <button className="btn primary m-icon" onClick={() => setAdding(true)} aria-label={t('Add products')}><Plus size={15} /><span>{t('Add products')}</span></button></span>
       </div>
       <div className="grow" style={{ overflow: 'auto' }}>
         {view === 'list' ? <>
-          <table className="table"><thead><tr>{sort.th('name', t('Product'))}{sort.th('price', t('Price'), true)}{can('money') && sort.th('margin', t('Margin'), true)}{sort.th('stock', t('Stock'), false, { width: 150 })}{sort.th('reserved', t('Reserved'), true)}{sort.th('sold', t('Sold, 30 days'), true)}<th>{t('Stock and shops')}</th></tr></thead>
-            <tbody>{list.map(p => <Fragment key={p.id}><tr data-product={p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><td><span className="row">{openId === p.id ? <ChevronDown size={15} className="faint" /> : <ChevronRight size={15} className="faint" />}<Thumb name={p.name} hue={p.hue} /><span className="o-cell" style={{ maxWidth: 280 }}><b style={{ fontWeight: 550 }} className="ellipsis" title={t(p.name)}>{t(p.name)}</b><span className="small muted ellipsis">{p.sku}, {t(p.category)}</span></span></span></td>
-              <td className="num right" style={{ whiteSpace: 'nowrap' }}>{price(p)}</td>{can('money') && <td className="num right muted">{Math.round((1 - p.cost / priceNow(promos, p)) * 100)}%</td>}
-              <td><span className="row"><span className="bar grow"><i style={{ width: Math.min(100, p.stock / 2.4) + '%', background: avail(p) < 8 ? 'var(--tone-amber)' : 'var(--accent)' }} /></span><span className="num" style={{ width: 30, textAlign: 'right' }}>{p.stock}</span></span></td>
-              <td className="num right muted">{p.reserved}</td><td className="num right">{p.sold30}</td><td><span className="o-cell" style={{ gap: 4, justifyItems: 'start' }}>{stockBadge(p)}{shops(p)}</span></td></tr>
-              {openId === p.id && <tr className="expand"><td colSpan={7}><div className="col" style={{ gap: 18, width: 0, minWidth: '100%' }}>{can('money') && <CostField p={p} />}<Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></td></tr>}</Fragment>)}</tbody></table>
-          <div className="mlist">{list.map(p => <Fragment key={p.id}><button className="mrow" data-product={p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)} aria-expanded={openId === p.id}><Thumb name={p.name} hue={p.hue} /><span className="grow col gap4"><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{t(p.name)}</b><b className="num" style={{ whiteSpace: 'nowrap' }}>{price(p)}</b></span><span className="row between wrap small muted" style={{ gap: '4px 10px' }}><span className="num" style={{ whiteSpace: 'nowrap' }}>{p.sku}, {p.stock} {t('pcs')}</span><span className="row wrap gap6">{stockBadge(p)}{shops(p)}</span></span></span></button>
-            {openId === p.id && <div className="mrow expand"><div className="col" style={{ gap: 18, width: '100%' }}>{can('money') && <CostField p={p} />}<Listings p={p} buffer={buf(p)} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div></div>}</Fragment>)}</div>
-        </> : <div className="pgrid">{list.map(p => <article key={p.id} className="card" style={{ padding: 10 }}><Thumb name={p.name} hue={p.hue} size="lg" /><div style={{ padding: '10px 4px 4px' }}><b style={{ fontWeight: 550 }} className="ellipsis" title={t(p.name)}>{t(p.name)}</b><div className="row between" style={{ marginTop: 6 }}><span className="num" style={{ fontWeight: 600 }}>{money(p.price)}</span><span className="small muted num">{p.stock} {t('pcs')}</span></div><div style={{ marginTop: 8 }}>{stockBadge(p)}</div></div></article>)}</div>}
+          <table className="table prod-t"><thead><tr>{sort.th('name', t('Product'))}{sort.th('price', t('Price'), true)}{can('money') && sort.th('margin', t('Margin'), true)}{sort.th('stock', t('Stock'), false, { width: 150 })}{sort.th('reserved', t('Reserved'), true)}{sort.th('sold', t('Sold, 30 days'), true)}<th>{t('Stock and shops')}</th></tr></thead>
+            <tbody>{list.map(f => { const l = f.list, on = openId === f.key; return <Fragment key={f.key}><tr data-product={f.key} onClick={() => toggle(f)} aria-expanded={on}><td><span className="row">{on ? <ChevronDown size={15} className="faint" /> : <ChevronRight size={15} className="faint" />}<Thumb p={l[0]} size="md" /><span className="o-cell" style={{ maxWidth: 300 }}><b style={{ fontWeight: 550 }} className="ellipsis" title={t(f.name)}>{t(f.name)}</b>{line(l)}<span className="small muted ellipsis">{sku(f)}, {t(l[0].category)}</span></span></span></td>
+              <td className="num right" style={{ whiteSpace: 'nowrap' }}>{price(l)}</td>{can('money') && <td className="num right muted">{Math.round(margin(l) * 100)}%</td>}
+              <td>{bar(l)}</td>
+              <td className="num right muted">{total(l, p => p.reserved)}</td><td className="num right">{total(l, p => p.sold30)}</td><td><span className="o-cell" style={{ gap: 4, justifyItems: 'start' }}>{stockBadge(l)}{shops(l)}</span></td></tr>
+              {on && <tr className="expand"><td colSpan={7}>{card(f)}</td></tr>}</Fragment> })}</tbody></table>
+          <div className="mlist">{list.map(f => { const l = f.list, on = openId === f.key; return <Fragment key={f.key}><button className="mrow" data-product={f.key} onClick={() => toggle(f)} aria-expanded={on}><Thumb p={l[0]} size="md" /><span className="grow col gap4" style={{ minWidth: 0 }}><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{t(f.name)}</b><b className="num" style={{ whiteSpace: 'nowrap' }}>{price(l)}</b></span>{line(l)}<span className="row between wrap small muted" style={{ gap: '4px 10px' }}><span className="num" style={{ whiteSpace: 'nowrap' }}>{sku(f)}, {total(l, p => p.stock)} {t('pcs')}</span><span className="row wrap gap6">{stockBadge(l)}{shops(l)}</span></span></span></button>
+            {on && <div className="mrow expand">{card(f)}</div>}</Fragment> })}</div>
+        </> : <div className="pgrid">{list.map(f => { const l = f.list; return <button key={f.key} className="card p-card" onClick={() => setEditing(familyOf(l[0]))} aria-label={t('Edit the product') + ': ' + t(f.name)}><Thumb p={l[0]} size="lg" /><span className="p-card-b"><b style={{ fontWeight: 550 }} className="ellipsis" title={t(f.name)}>{t(f.name)}</b>{line(l)}<span className="row between"><span className="num" style={{ fontWeight: 600 }}>{price(l)}</span><span className="small muted num">{total(l, p => p.stock)} {t('pcs')}</span></span><span>{stockBadge(l)}</span></span></button> })}</div>}
         {adding && <AddProducts onClose={() => setAdding(false)} />}
+        {editing && <Modal onClose={() => setEditing(null)} title={t('Edit the product')} className="doc-modal"><ProductForm fam={editing} onClose={() => setEditing(null)} /></Modal>}
         {buying && <RestockPlan onClose={() => setBuying(false)} />}
-        {list.length === 0 && <div className="empty"><h2>{t('No products found')}</h2><p style={{ marginTop: 6 }}>{t('Try another category or clear the search.')}</p></div>}
+        {list.length === 0 && <div className="empty"><h2>{t('No products found')}</h2><p style={{ marginTop: 6 }}>{t('Try other filters or clear the search.')}</p><button className="btn" style={{ marginTop: 12 }} onClick={clear}>{t('Clear')}</button></div>}
       </div>
     </div>
   )
 }
+/** The attributes of the variants in one line: swatches for colours, words for the rest. */
+const OptLine = ({ list }: { list: Product[] }) => <span className="opts">{optionsOf(list).map(o => o.values.every(v => SWATCH[v]) && o.values.length > 1
+  ? <span key={o.name} className="row" style={{ gap: 4 }} title={t(o.name) + ': ' + o.values.map(v => t(v)).join(', ')}>{o.values.map(v => <i key={v} className="sw" style={{ background: SWATCH[v] }} />)}</span>
+  : o.values.map(v => <span key={o.name + v} className="opt-c" title={t(o.name)}>{SWATCH[v] && <i className="sw" style={{ background: SWATCH[v] }} />}{t(v)}</span>))}</span>
 
 /** The cost of a unit, typed by hand. A purchase still moves it to the average. */
 function CostField({ p }: { p: Product }) {
@@ -244,7 +279,7 @@ function RestockPlan({ onClose }: { onClose: () => void }) {
       <div className="sec row wrap" style={{ gap: '8px 20px' }}>{num('Delivery from the supplier takes', lead, setLead)}{num('Order enough for', cover, setCover)}</div>
       <div className="sec" style={{ paddingTop: 0 }} data-testid="restock">
         {list.length === 0 ? <p className="muted">{t('Nothing runs out before a new delivery can arrive.')}</p> : <div className="col" style={{ gap: 8 }}>{list.map(({ p, r }) => { const lv = LEVEL[r.level as Exclude<RestockLevel, 'ok'>]; return <div key={p.id} className="card row" style={{ padding: '10px 12px' }}>
-          <Thumb name={p.name} hue={p.hue} /><span className="grow" style={{ minWidth: 0 }}><b style={{ fontWeight: 550, display: 'block' }} className="ellipsis">{t(p.name)}</b>
+          <Thumb p={p} /><span className="grow" style={{ minWidth: 0 }}><b style={{ fontWeight: 550, display: 'block' }} className="ellipsis">{t(p.name)}</b>
             <span className="small muted">{r.free === 0 ? t('nothing left to sell') : r.days < 1 ? t('{0} left, less than a day', r.free) : t('{0} left, about {1} {2}', r.free, r.days, tn(r.days, 'day', 'days'))}, {t('{0} a day', r.perDay.toFixed(1))}{r.coming > 0 && ', ' + t('{0} on the way', r.coming)}</span>
             <span className="row gap6" style={{ marginTop: 4 }}><Badge tone={lv.tone} dot={false}>{t(lv.label)}</Badge></span></span>
           <span className="col" style={{ alignItems: 'flex-end', flex: 'none' }}><b className="num" style={{ fontWeight: 600 }}>{r.order} {t('pcs')}</b>{can('money') && <span className="small muted num">{money(r.cost)}</span>}</span></div> })}</div>}

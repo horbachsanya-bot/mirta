@@ -1,9 +1,9 @@
 import type { ImportResult } from './importer'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
-import { X, Search, Plus, Globe, ArrowUp, ArrowDown, SlidersHorizontal } from 'lucide-react'
+import { X, Search, Plus, Globe, ArrowUp, ArrowDown, SlidersHorizontal, ChevronDown, Check } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
 import { t, getLocale } from './i18n'
-import { CHANNELS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayKey, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type ProductInput } from './data'
+import { CHANNELS, SWATCH, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayKey, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type Product, type ProductInput, type Family } from './data'
 
 import type { Task } from './work'
 import type { CostChange, Extra, Transfer, Promo, PromoCode, StockCount, Line, CountLine, Incoming } from './stock'
@@ -40,6 +40,8 @@ export interface Store {
   setListing: (productId: string, ch: ChannelId, l: Listing | null) => void
   /** Adds checked products to the catalogue as drafts on the given channels. */
   addProducts: (list: ProductInput[], channels: ChannelId[]) => void
+  /** Saves the card of a product and of its variants; `was` is empty for a variant added now. Stock and cost of what exists do not change here. */
+  editProducts: (fam: Family, list: { was?: Product; x: ProductInput }[]) => void
   /** Money in and out: the seeded history plus what happens in the demo. */
   txns: Txn[]; /** Writes a line into the ledger by hand. */ addTxn: (x: Omit<Txn, 'id' | 'at'>) => void
   /** Changes such a line, or deletes it when there is no patch. */ editTxn: (id: string, patch: Partial<Txn> | null) => void
@@ -91,8 +93,13 @@ const c = (color: string) => ({ '--c': color } as CSSProperties)
 export const Avatar = ({ name, hue, size }: { name: string; hue: number; size?: 'lg' | 'sm' }) =>
   <span className={'ava ' + (size ?? '')} style={h(hue)} title={name}>{initials(name)}</span>
 
-export const Thumb = ({ name, hue, size }: { name: string; hue: number; size?: 'lg' }) =>
-  <span className={'thumb ' + (size ?? '')} style={h(hue)}>{name[0]}</span>
+/** The main photo of a product, a letter when there is none. */
+export const Thumb = ({ p, size }: { p: Pick<Product, 'name' | 'hue' | 'photos'>; size?: 'md' | 'lg' }) => p.photos?.[0]
+  ? <span className={'thumb ' + (size ?? '')} style={h(p.hue)}><img src={p.photos[0]} alt="" loading="lazy" draggable={false} /></span> : <span className={'thumb ' + (size ?? '')} style={h(p.hue)}>{t(p.name)[0]}</span>
+/** What makes this variant different: colour, size and so on. Nothing for a product without variants. */
+export const Opts = ({ p }: { p: Product }) => p.opts ? <span className="opts">{Object.entries(p.opts).map(([k, v]) => <span key={k} className="opt-c" title={t(k)}>{SWATCH[v] && <i className="sw" style={{ background: SWATCH[v] }} />}{t(v)}</span>)}</span> : null
+/** The common name, without the attributes: `Opts` shows them next to it. */
+export const baseName = (p: Product) => t(p.base ?? p.name)
 
 const LogoSvg = ({ l }: { l: Logo }) => <svg className={l.wide ? 'wide' : undefined} viewBox={l.vb} fill="currentColor" fillRule={l.eo ? 'evenodd' : undefined} aria-hidden="true"><path d={l.d} /></svg>
 /** Mark of a carrier or a payment service; nothing for a name without one ("Bank transfer"). */
@@ -146,6 +153,24 @@ export function Filters({ n, children }: { n: number; children: ReactNode }) {
   const [open, setOpen] = useState(false)
   return <><button className="btn only-m" aria-expanded={open} onClick={() => setOpen(v => !v)}><SlidersHorizontal size={15} />{t('Filters')}{n > 0 && <span className="pill num">{n}</span>}</button>
     <div className={'fold' + (open ? ' open' : '')}>{children}</div></>
+}
+export interface Choice { value: string; label: string; color?: string; /** Heading over the first option of a group. */ group?: string }
+/** A list where several options may be on. `locked` ones cannot be switched off, `onAdd` lets a new one be typed. */
+export function MultiSelect({ label, value, options, onChange, onAdd, locked = [] }: { label: string; value: string[]; options: Choice[]; onChange: (v: string[]) => void; onAdd?: (s: string) => void; locked?: string[] }) {
+  const [open, setOpen] = useState(false), [right, setRight] = useState(false), box = useRef<HTMLSpanElement>(null)
+  const show = () => { const r = box.current!.getBoundingClientRect(); setRight(r.left + 250 > window.innerWidth); setOpen(v => !v) }
+  return <span className="ms" ref={box}><button type="button" className={'btn' + (value.length ? ' ms-on' : '')} aria-haspopup="true" aria-expanded={open} onClick={show}>{label}{value.length > 0 && <span className="pill num">{value.length}</span>}<ChevronDown size={14} /></button>
+    {open && <MultiList {...{ label, value, options, onChange, onAdd, locked, right }} onClose={() => setOpen(false)} />}</span>
+}
+function MultiList({ label, value, options, onChange, onAdd, locked, right, onClose }: { label: string; value: string[]; options: Choice[]; onChange: (v: string[]) => void; onAdd?: (s: string) => void; locked: string[]; right: boolean; onClose: () => void }) {
+  const [text, setText] = useState('')
+  useEsc(onClose)
+  const add = () => { if (text.trim()) onAdd!(text.trim()); setText('') }
+  return <><span className="ms-back" onClick={onClose} /><div className={'ms-pop' + (right ? ' right' : '')} role="group" aria-label={label}>
+    <div className="ms-list">{options.map((o, i) => { const on = value.includes(o.value), fixed = locked.includes(o.value); return <div key={o.value} style={{ display: 'contents' }}>{o.group && o.group !== options[i - 1]?.group && <span className="ms-g small muted">{o.group}</span>}
+      <button type="button" className="ms-i" role="checkbox" aria-checked={on} disabled={fixed} onClick={() => onChange(on ? value.filter(v => v !== o.value) : [...value, o.value])}><span className={'check' + (on ? ' on' : '')}><Check size={11} strokeWidth={3} /></span>{o.color && <i className="sw" style={{ background: o.color }} />}<span className="grow">{o.label}</span></button></div> })}</div>
+    {onAdd && <span className="field"><input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} placeholder={t('Your own value')} aria-label={t('Your own value')} /><button type="button" className="btn ghost icon sm" disabled={!text.trim()} onClick={add} aria-label={t('Add')}><Plus size={14} /></button></span>}
+    {!onAdd && value.length > locked.length && <button type="button" className="btn sm ghost" onClick={() => onChange(locked)}>{t('Clear')}</button>}</div></>
 }
 export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; title?: string }[] }) {
   return <div className="seg" role="tablist">{options.map(o => <button key={o.value} role="tab" aria-selected={o.value === value} title={o.title} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>

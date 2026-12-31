@@ -172,7 +172,7 @@ export default function Dashboard({ embed }: { embed?: { show: 'chart' | 'source
         top: has('top') && <section className="card">
           <div className="card-h"><h2>{t('Best sellers, 30 days')}</h2></div>
           <div className="card-b col" style={{ gap: 12 }}>
-            {top.map(p => <div key={p.id} className="row"><Thumb name={p.name} hue={p.hue} />
+            {top.map(p => <div key={p.id} className="row"><Thumb p={p} />
               <div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{t(p.name)}</div><div className="bar" style={{ marginTop: 6 }}><i style={{ width: (p.sold30 * p.price) / (top[0].sold30 * top[0].price) * 100 + '%' }} /></div></div>
               <div className="right">{can('money') && <div className="num" style={{ fontWeight: 550 }}>{money(p.sold30 * p.price)}</div>}<div className="small muted num">{p.sold30} {t('sold')}</div></div></div>)}
           </div>

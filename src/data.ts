@@ -1,4 +1,5 @@
 // Demo data. Everything here is generated locally — swap for your API.
+import { artOf } from './photos.ts'
 import { t as t_, money, dateLocale, getLocale, toShown, fromShown, forBuyer } from './i18n.ts'
 
 export type ChannelId = 'instagram' | 'amazon' | 'etsy' | 'ebay' | 'shopify' | 'prom' | 'rozetka' | 'site'
@@ -80,7 +81,11 @@ export const PAY: Record<PayKey, { label: string; tone: string }> = {
 export interface Member { id: string; name: string; role: string; hue: number }
 export interface Product { id: string; name: string; sku: string; category: string; price: number; cost: number; stock: number; reserved: number; sold30: number; hue: number
   /** A product added without a photo cannot be published until one is added. */
-  noPhoto?: boolean }
+  noPhoto?: boolean
+  /** Pictures as addresses for <img>, the main one first. */
+  photos?: string[]
+  /** A variant is a product of its own (SKU, price, stock, reserve); `group` ties the variants together, `base` is their common name, `opts` the attributes of this one: { Colour: 'Sand', Size: 'M' }. `name` holds it all. */
+  group?: string; base?: string; opts?: Record<string, string> }
 export interface Customer { id: string; name: string; email: string; phone: string; city: string; country: string; channel: ChannelId; orders: number; spent: number; lastOrder: number; tags: string[]; hue: number
   /** Other channels of the same person, added when cards are merged. */
   also?: ChannelId[]
@@ -94,6 +99,8 @@ export interface Order {
   /** The exact status inside `status` (an id in SUB_STATUSES); cleared when the group changes. */
   sub?: string
   items: OrderItem[]; shipping: number; discount: number; total: number; carrier: string; tracking: string; managerId: string; note: string
+  /** The comment on the whole order, for the team only (`note` is printed on the packing slip). */
+  comment?: string
   events: OrderEvent[]; delivery?: Delivery; eta?: number
   /** Notes of the team on the order, `by` is a member id; the buyer never sees them. */
   comments?: { at: number; by: string; text: string }[]
@@ -258,6 +265,18 @@ for (const o of ORDERS) {
 
 // Seasonal product for the demo journey: Instagram chat -> order -> shipment
 PRODUCTS.push({ id: 'p19', name: 'Glass reindeer ornament, hand-blown', sku: 'SE-2026', category: 'Seasonal', price: 14, cost: 5, stock: 40, reserved: 2, sold30: 164, hue: 350 })
+// Products with variants, added after the generators. Their prices and costs are those of the products whose order lines they take over, so no total changes.
+{
+  const costOf = (id: string) => PRODUCTS.find(p => p.id === id)!.cost
+  const shirts = ['Sand', 'Black'].flatMap((c, i) => ['S', 'M', 'L'].map((s, k): Product => ({ id: 'v' + (i * 3 + k + 1), group: 'g1', base: 'Linen shirt', opts: { Colour: c, Size: s }, name: `Linen shirt (${c}, ${s})`, sku: `AC-1300-${i * 3 + k + 1}`, category: 'Accessories',
+    price: 48, cost: costOf('p11'), stock: [34, 41, 5, 28, 0, 19][i * 3 + k], reserved: 0, sold30: [14, 22, 9, 12, 17, 8][i * 3 + k], hue: i ? 220 : 38, photos: [artOf(i ? 'shirtBlack' : 'shirtSand')!, artOf(i ? 'shirtSand' : 'shirtBlack')!] })))
+  const scents = ([['50 ml', 'p13', 22, 46, 21], ['100 ml', 'p15', 34, 25, 13]] as const).map(([v, like, price, stock, sold30], i): Product => ({ id: 'v' + (i + 7), group: 'g2', base: 'Reed diffuser', opts: { Volume: v }, name: `Reed diffuser (${v})`, sku: `HO-1310-${i + 1}`, category: 'Home',
+    price, cost: costOf(like), stock, reserved: 0, sold30, hue: 25, photos: [artOf(i ? 'diffuser100' : 'diffuser50')!] }))
+  PRODUCTS.push(...shirts, ...scents)
+  const take = (from: string, to: string[], every: number) => ORDERS.flatMap(o => o.items.filter(i => i.productId === from)).forEach((it, n) => { if (n % every === 0) it.productId = to[(n / every) % to.length] })
+  take('p11', ['v2', 'v4', 'v1', 'v6'], 2); take('p13', ['v7'], 2); take('p15', ['v8'], 3)
+}
+for (const p of PRODUCTS) p.photos ??= [artOf(p.id)].flatMap(x => x ?? [])
 
 /** `prob` is the chance that a deal on this stage ends in money: the forecast is counted from it. */
 export interface Stage { id: string; label: string; tone: string; prob: number }
@@ -406,7 +425,12 @@ export function orderProfit(o: Order): Profit {
 
 const PLACES = ['Portugal', 'Spain', 'Germany', 'France', 'Italy', 'Poland', ...cities.map(c => c[0])]
 const NUMWORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5 }
-const matchProducts = (text: string) => { const t = text.toLowerCase(); return PRODUCTS.filter(p => t.includes(p.name.split(',')[0].toLowerCase())) }
+/** Products named in the text. Of a product with variants only those whose attributes are named too, or all of them when that does not leave any. */
+const matchProducts = (text: string) => { const t = text.toLowerCase(), hit = PRODUCTS.filter(p => t.includes((p.base ?? p.name).split(',')[0].toLowerCase()))
+  // a size is one capital letter, so short values are looked up as written
+  const said = (v: string) => new RegExp(`(^|[^\\w’'])${v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\w])`, v.length < 4 ? '' : 'i').test(text)
+  const full = hit.filter(p => p.opts && Object.values(p.opts).every(said))
+  return hit.filter(p => !p.group || full.includes(p) || !full.some(x => x.group === p.group)) }
 export interface Draft { items: OrderItem[]; place?: string; address?: string; carrier: string }
 /** Reads the buyer's messages and proposes an order: products, quantity, destination. */
 /** `asked`: a manager pressed “Create order”, so one named product is enough, without “I’ll take it” and also after our reply. */
@@ -418,7 +442,7 @@ export function draftFromChat(chat: Chat, priceOf: (p: Product) => number = p =>
   const last = chat.messages[chat.messages.length - 1]
   if (last.from !== 'them' && (!asked || chat.saleOrderId)) return null
   const found = matchProducts(chat.messages.map(m => m.tr ?? m.text).join(' '))
-  if (!found.length) return null
+  if (!found.length || found.some((p, i) => p.group && found.findIndex(x => x.group === p.group) !== i)) return null   // which variant is not clear: nothing is guessed
   const wants = /(yes please|i’ll take|i'll take|placing the order|i want|reserve|order)/i.test(all)
   if (!wants && !(asked && found.length === 1)) return null
   const q = all.match(/(\d+)\s*(?:x|pcs|pieces|of)\b/i) ?? all.match(/take (\d+)/i) ?? all.match(/\b(one|two|three|four|five)\b/i)
@@ -870,7 +894,7 @@ export const productGaps = (p: Product) => [!p.name.trim() && 'name', !(p.price 
 export const publishListing = (p: Product, ch: ChannelId, old?: Listing): Listing | null => productGaps(p).length ? null : { price: old?.price, state: MODERATED.includes(ch) ? 'review' : 'active' }
 
 // Adding products: by hand, from a pasted list, or from a channel that already has them.
-export interface ProductInput { name: string; sku: string; category: string; price: number; cost: number; stock: number; noPhoto?: boolean }
+export interface ProductInput { name: string; sku: string; category: string; price: number; cost: number; stock: number; noPhoto?: boolean; photos?: string[]; group?: string; base?: string; opts?: Record<string, string> }
 const skuNum = (sku: string) => Number(sku.match(/(\d+)\s*$/)?.[1] ?? 0)
 /** Category letters plus the next free number. */
 export const suggestSku = (category: string, taken: string[]) => `${(category.replace(/[^a-z]/gi, '').slice(0, 2) || 'PR').toUpperCase()}-${Math.max(1000, ...taken.map(skuNum)) + 1}`
@@ -885,7 +909,7 @@ export function productErrors(x: ProductInput, taken: string[]): string[] {
   return e
 }
 export const makeProduct = (x: ProductInput, n: number): Product => ({ id: 'n' + n, name: x.name.trim(), sku: x.sku.trim(), category: x.category.trim(), price: x.price, cost: x.cost, stock: x.stock, reserved: 0, sold30: 0,
-  hue: [...x.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7), noPhoto: x.noPhoto })
+  hue: [...x.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7), noPhoto: x.noPhoto, photos: x.photos, group: x.group, base: x.base?.trim(), opts: x.opts })
 export interface ProductRow { line: number; input: ProductInput; errors: string[] }
 /** Reads rows copied from a sheet or a CSV: name, SKU, category, price, cost, stock. A header row is skipped; an empty SKU gets a suggested one. */
 export function parseProductRows(text: string, taken: string[]): ProductRow[] {
@@ -1175,3 +1199,28 @@ export function conversion(chats: Chat[], orders: Order[], days: number, past: C
   const now = part(0), was = part(days)
   return { ...now, delta: now.chats && was.chats ? now.rate - was.rate : undefined }
 }
+
+// --- Variants: one product in several colours, sizes and so on
+/** Attributes offered in the form; any other text works too. Colours come with a swatch. */
+export const OPTIONS: Record<string, string[]> = { Colour: ['White', 'Black', 'Grey', 'Sand', 'Brown', 'Red', 'Pink', 'Yellow', 'Green', 'Blue'], Size: ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'One size'], Volume: ['50 ml', '100 ml', '250 ml', '500 ml'], Material: ['Cotton', 'Linen', 'Wool', 'Leather', 'Wood', 'Ceramic'] }
+export const SWATCH: Record<string, string> = { White: '#ffffff', Black: '#30343f', Grey: '#9aa1ad', Sand: '#d9c39d', Brown: '#8a5637', Red: '#d0473f', Pink: '#eda3b8', Yellow: '#efc44a', Green: '#5f9a63', Blue: '#4a78c2' }
+export interface Option { name: string; values: string[] }
+/** Every combination of the values, the last attribute changing fastest. */
+export const combos = (options: Option[]): Record<string, string>[] => options.length ? options.reduce<Record<string, string>[]>((l, o) => l.flatMap(x => o.values.map(v => ({ ...x, [o.name]: v }))), [{}]) : []
+/** Kept in the language of the data: t() reads the name and the values apart. */
+export const variantName = (base: string, opts: Record<string, string>) => `${base.trim()} (${Object.values(opts).join(', ')})`
+/** A product as people see it: one card, with its variants or alone. */
+export interface Family { key: string; name: string; list: Product[] }
+export const families = (products: Product[]): Family[] => { const m = new Map<string, Family>()
+  for (const p of products) { const key = p.group ?? p.id, f = m.get(key); f ? f.list.push(p) : m.set(key, { key, name: p.base ?? p.name, list: [p] }) }
+  return [...m.values()] }
+export const familyOf = (p: Product) => families(PRODUCTS).find(f => f.key === (p.group ?? p.id))!
+/** The attributes of a product with all their values, in the order they appear. */
+export const optionsOf = (list: Product[]): Option[] => { const m = new Map<string, Set<string>>()
+  for (const p of list) for (const [k, v] of Object.entries(p.opts ?? {})) m.set(k, (m.get(k) ?? new Set()).add(v))
+  return [...m].map(([name, v]) => ({ name, values: [...v] })) }
+/** The variant with one attribute changed: the rest stays if there is such a variant, otherwise the first one with the new value. */
+export const switchTo = (list: Product[], from: Product, name: string, value: string) => { const has = list.filter(p => p.opts?.[name] === value)
+  return has.find(p => Object.entries(from.opts ?? {}).every(([k, v]) => k === name || p.opts?.[k] === v)) ?? has[0] }
+// A few orders with a comment for the team, added after the generators.
+;['Gift: no price in the parcel', 'The buyer asks to call before sending', 'Second order this month, add a thank-you card'].forEach((c, i) => { ORDERS[[1, 4, 9][i]].comment = t_(c) })   // as if typed by a person: it stays in the language it was written in

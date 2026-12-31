@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, withItems, imported, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal, Kanban, List } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
+import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, type Product, type Family, families, familyOf, optionsOf, switchTo, SWATCH, place } from '../data'
 import { OrderMoney } from './OrderMoney'
-import { useStore, Filters, Seg, Delta, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
+import { useStore, Filters, Seg, Delta, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Opts, baseName, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import { TAG_PRESETS } from '../data'
 import Shipment from './Shipment'
 import ImportData from './ImportData'
 import { fire, ruleOn } from '../automations'
 import { t, tn, forBuyer, getLocale, cur, fromShown } from '../i18n'
-import { can, canOpen } from '../team'
+import { can, canOpen, canPassChat } from '../team'
 
 const pcs = (o: Order) => { const n = o.items.reduce((s, i) => s + i.qty, 0); return n + ' ' + tn(n, 'pc', 'pcs') }
 type SortKey = 'createdAt' | 'total' | 'profit'
@@ -29,7 +29,7 @@ function OrderBoard({ rows, tab, more, onMore }: { rows: Order[]; tab: OrderStat
       <div className="stage-b">{list.map(o => { const c = customer(o.customerId), m = member(o.managerId); return (
         <article key={o.id} className={'deal' + (drag?.id === o.id ? ' drag' : '')} draggable onClick={() => openOrder(o.id)} onDragStart={e => { setDrag(o); e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { setDrag(null); setOver(null) }}>
           <div className="row" style={{ gap: 9 }}><Channel id={o.channel} label={false} /><span className="o-cell grow"><button className="ellipsis" style={{ textAlign: 'left', fontWeight: 550 }} onClick={e => { e.stopPropagation(); openOrder(o.id) }}>{c.name}</button><span className="small muted num ellipsis">#{o.num}, {ago(o.createdAt)}</span></span></div>
-          <div className="small ellipsis" title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}>{t(product(o.items[0].productId).name)}<span className="muted">{o.items.length > 1 ? ', ' + t('and {0} more', o.items.length - 1) : ''}</span></div>
+          <div className="row" style={{ gap: 9 }} title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}><Thumb p={product(o.items[0].productId)} /><span className="o-cell grow small"><span className="ellipsis">{baseName(product(o.items[0].productId))}</span><span className="row muted" style={{ gap: '0 6px', flexWrap: 'wrap' }}><Opts p={product(o.items[0].productId)} />{o.items.length > 1 ? t('and {0} more', o.items.length - 1) : ''}</span></span><Said o={o} /></div>
           {o.sub && <div className={'small sub-line t-' + STATUSES[s].tone}>{t(statusLabel(s, o.sub))}</div>}
           <div className="row between"><b className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(o.total, 2)}</b><span title={m.name}><Avatar name={m.name} hue={m.hue} size="sm" /></span></div>
           <div className="row between" style={{ gap: 6 }}><PayBadge p={payKey(o)} /><span className="row" style={{ gap: 6 }}><Mark name={o.carrier} /><span className="only-m"><StatusSelect value={o.status} sub={o.sub} onChange={(x, y) => setStatus([o.id], x, y)} /></span></span></div>
@@ -39,6 +39,10 @@ function OrderBoard({ rows, tab, more, onMore }: { rows: Order[]; tab: OrderStat
     </section>) })}</div>
 }
 
+/** Who may answer for an order: those who sell, and whoever has it now. */
+const managers = (now: string) => TEAM.filter(m => can('sales', m) || m.id === now || m.id === ME.id)
+/** A mark on orders with a comment, the text in the tooltip. */
+const Said = ({ o }: { o: Order }) => o.comment ? <span title={o.comment} aria-label={t('Comment') + ': ' + o.comment} style={{ marginLeft: 5, color: 'var(--tone-amber)' }}><StickyNote size={13} style={{ verticalAlign: -2 }} /></span> : null
 /** Asks before orders are cancelled and says what happens to the goods and to the money. */
 export function CancelOrders({ ids, onClose, onYes }: { ids: string[]; onClose: () => void; onYes: () => void }) {
   const { orders } = useStore(), list = orders.filter(o => ids.includes(o.id) && o.status !== 'cancelled'), one = list.length === 1
@@ -123,9 +127,9 @@ export default function Orders() {
             <tbody>{shown.map(o => { const c = customer(o.customerId), m = member(o.managerId), first = product(o.items[0].productId); return (
               <tr key={o.id} className={sel.includes(o.id) ? 'sel' : ''} onClick={() => openOrder(o.id)}>
                 <td onClick={e => { e.stopPropagation(); toggle(o.id) }}><button className={'check' + (sel.includes(o.id) ? ' on' : '')} aria-label={t('Select order {0}', o.num)}><Check size={11} strokeWidth={3} /></button></td>
-                <td><b className="num" style={{ fontWeight: 550, display: 'block' }}>#{o.num}</b><span className="small muted">{ago(o.createdAt)}</span></td>
+                <td><b className="num" style={{ fontWeight: 550, display: 'block', whiteSpace: 'nowrap' }}>#{o.num}<Said o={o} /></b><span className="small muted">{ago(o.createdAt)}</span></td>
                 <td><span className="row" style={{ gap: 9 }}><span title={t(CHANNELS[o.channel].name)}><Channel id={o.channel} label={false} size="lg" /></span><span className="o-cell" style={{ maxWidth: 170 }}><span className="ellipsis">{c.name}</span><span className="small muted num ellipsis">{c.phone || place(c)}</span></span></span></td>
-                <td title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}><span className="row" style={{ gap: 9 }}><Thumb name={first.name} hue={first.hue} /><span className="o-cell" style={{ maxWidth: 210 }}><span className="ellipsis">{t(first.name)}</span><span className="small muted">{o.items.length > 1 ? t('and {0} more', o.items.length - 1) + ', ' : ''}{pcs(o)}</span></span></span></td>
+                <td title={o.items.map(it => t(product(it.productId).name) + ' × ' + it.qty).join(', ')}><span className="row" style={{ gap: 9 }}><Thumb p={first} /><span className="o-cell" style={{ maxWidth: 210 }}><span className="ellipsis">{baseName(first)}</span><span className="row small muted" style={{ gap: '0 6px', flexWrap: 'wrap' }}><Opts p={first} /><span>{o.items.length > 1 ? t('and {0} more', o.items.length - 1) + ', ' : ''}{pcs(o)}</span></span></span></span></td>
                 <td><span className="row" style={{ gap: 9 }}><Mark name={o.carrier} /><span className="o-cell" style={{ maxWidth: 150 }}><span className="ellipsis">{t(o.carrier)}</span><span className="small muted num ellipsis" title={o.tracking || t('No tracking number yet')}>{o.tracking || place(c) || t('No tracking number yet')}</span></span></span></td>
                 <td className="num right" title={payKey(o) === 'part' ? t('{0} left to pay', money(dueOf(o), 2)) : undefined}><b style={{ fontWeight: 550, display: 'block', lineHeight: 1.3 }}>{money(o.total, 2)}</b><PayBadge p={payKey(o)} /></td>
                 {can('money') && <td className="num right"><ProfitText o={o} /></td>}
@@ -135,8 +139,8 @@ export default function Orders() {
           </table>
           <div className="mlist">{shown.map(o => { const c = customer(o.customerId); return (
             <button key={o.id} className="mrow" onClick={() => openOrder(o.id)}>
-              <Channel id={o.channel} label={false} size="lg" />
-              <span className="grow col gap4" style={{ minWidth: 0 }}><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{c.name}</b><b className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(o.total, 2)}</b></span>
+              <span className="ph-ch"><Thumb p={product(o.items[0].productId)} size="md" /><Channel id={o.channel} label={false} size="xs" /></span>
+              <span className="grow col gap4" style={{ minWidth: 0 }}><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{c.name}<Said o={o} /></b><b className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(o.total, 2)}</b></span>
                 <span className="row between small muted" style={{ gap: 8 }}><span className="ellipsis"><span className="num">#{o.num}</span>{place(c) ? ', ' + place(c) : ''}</span><span style={{ whiteSpace: 'nowrap' }}>{ago(o.createdAt)}</span></span>
                 <span className="small ellipsis">{t(product(o.items[0].productId).name)}<span className="muted">{o.items.length > 1 ? ', ' + t('and {0} more', o.items.length - 1) : ''}, {pcs(o)}</span></span>
                 <span className="small muted ellipsis">{t(o.carrier)}, <span className="num">{o.tracking || t('No tracking number yet')}</span></span>
@@ -196,11 +200,17 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
           {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}{loss > 0.005 && can('money') && <b style={{ fontWeight: 550, display: 'block', color: 'var(--tone-red)' }}>{t('Loss on damaged goods: {0}. It goes to Money.', money(loss, 2))}</b>}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
         {(() => { const r = buyerRisk(c.id, orders); return r.level !== 'ok' && o.status !== 'delivered' && o.status !== 'returned' && o.status !== 'cancelled' && <div className="sec" data-testid="buyer-risk"><div className={'hint t-' + RISK[r.level].tone}><ShieldAlert size={16} /><span><b style={{ fontWeight: 600 }}>{t(RISK[r.level].label)}.</b> {t('This buyer cancelled or returned {0} of {1} orders.', r.bad, r.all)} {o.pay === 'paid' ? t('This order is already paid.') : t(RISK[r.level].advice)}</span></div></div> })()}
 
+        <div className="sec row wrap" style={{ alignItems: 'flex-start', gap: '12px 16px' }}>
+          <label style={{ flex: '1 1 260px', minWidth: 0 }}><span className="label">{t('Comment on the order')}</span><textarea key={o.id} className="field" style={{ minHeight: 56 }} defaultValue={o.comment ?? ''} placeholder={t('Only the team sees it')} data-testid="order-comment"
+            onBlur={e => { const v = e.target.value.trim(); if (v !== (o.comment ?? '')) { patchOrder(o.id, { comment: v || undefined }, v ? 'Comment on the order changed' : 'Comment on the order removed'); toast(t('Comment saved. The buyer does not see it')) } }} /></label>
+          <label style={{ flex: '0 1 190px', minWidth: 0 }}><span className="label">{t('Responsible manager')}</span>{canPassChat(o.managerId) ? <select className="btn" style={{ width: '100%' }} value={o.managerId} data-testid="order-manager" onChange={e => { const to = member(e.target.value); patchOrder(o.id, { managerId: to.id }, `Responsible manager: ${to.name}`); toast(t('Order #{0} is now with {1}', o.num, to.name)) }}>{managers(o.managerId).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+            : <span className="row gap6" style={{ minHeight: 34 }} title={t('Only this manager or the owner can hand the order over')}><Avatar name={m.name} hue={m.hue} size="sm" />{m.name}</span>}</label></div>
+
         <div className="sec"><div className="row between" style={{ marginBottom: 12, minHeight: 28 }}><h3>{t('Items')} <span className="muted num" style={{ fontWeight: 450 }}>{o.items.length}</span></h3>{can('sales') && notShipped(o) && !editing && !locked && <button className="btn sm" onClick={() => setEditing(true)}><Pencil size={13} />{t('Change')}</button>}</div>
           {can('sales') && notShipped(o) && locked && <p className="small muted" style={{ marginBottom: 12 }}>{t(locked)}</p>}
           {editing && !locked ? <EditItems o={o} onClose={() => setEditing(false)} /> : <>
           <div className="col" style={{ gap: 10 }}>{o.items.map((it, i) => { const p = product(it.productId); return (
-            <div key={i} className="row"><Thumb name={p.name} hue={p.hue} /><div className="grow"><div className="ellipsis" style={{ fontWeight: 500 }}>{t(p.name)}</div><div className="small muted">{p.sku}, {p.stock < p.reserved ? <span style={{ color: 'var(--tone-red)' }}>{t('{0} short for all orders', p.reserved - p.stock)}</span> : t('{0} left in stock', p.stock - p.reserved)}</div></div>
+            <div key={i} className="row"><Thumb p={p} size="md" /><div className="grow" style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }}>{baseName(p)}</div><Opts p={p} /><div className="small muted">{p.sku}, {p.stock < p.reserved ? <span style={{ color: 'var(--tone-red)' }}>{t('{0} short for all orders', p.reserved - p.stock)}</span> : t('{0} left in stock', p.stock - p.reserved)}</div></div>
               <span className="muted num">{it.qty} × {money(it.price)}</span><span className="num" style={{ minWidth: 70, whiteSpace: 'nowrap', textAlign: 'right', fontWeight: 550 }}>{money(it.qty * it.price, 2)}</span></div>) })}</div>
           <div className="col gap6" style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed var(--line-strong)' }}>
             <div className="row between muted"><span>{t('Subtotal')}</span><span className="num">{money(sub, 2)}</span></div>
@@ -221,12 +231,11 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
             <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{o.carrier}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
             <span>{t('Tracking')}</span><span className="num">{o.tracking || <span className="faint">{t('Added when the parcel ships')}</span>}</span>
             <span>{t('Payment')}</span><span className="row gap6 wrap"><PayBadge p={payKey(o)} />{payKey(o) === 'part' && <span className="small muted">{o.pay === 'cod' ? t('{0} on delivery', money(dueOf(o), 2)) : t('{0} left to pay', money(dueOf(o), 2))}</span>}{!!o.refunded && o.pay === 'paid' && <span className="small muted">{t('{0} refunded', money(o.refunded, 2))}</span>}</span>
-            <span>{t('Manager')}</span><span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" />{m.name}</span>
-            {o.note && <><span>{t('Note')}</span><span>{o.note}</span></>}</div></div>
+            {o.note && <><span>{t('Note for the warehouse')}</span><span>{o.note}</span></>}</div></div>
 
         <OrderMoney order={o} />
       </div>}
-      {tab !== 'chat' && <form className="sec row o-note" onSubmit={e => { e.preventDefault(); comment() }}><label className="field grow"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Comment for your team')} aria-label={t('Comment for your team')} /></label><button className="btn icon" disabled={!note.trim()} aria-label={t('Save the comment')} title={t('Save the comment')}><SendHorizontal size={15} /></button></form>}
+      {tab !== 'chat' && <form className="sec row o-note" onSubmit={e => { e.preventDefault(); comment() }}><label className="field grow"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Write to the history, only the team sees it')} aria-label={t('Write to the history, only the team sees it')} /></label><button className="btn icon" disabled={!note.trim()} aria-label={t('Save the comment')} title={t('Save the comment')}><SendHorizontal size={15} /></button></form>}
       <div className="sec row d-foot">
         {o.pay === 'unpaid' && o.status !== 'cancelled' && <button className="btn" onClick={markPaid}>{t('Mark as paid')}</button>}
         {o.pay === 'cod' && (o.status === 'shipped' || o.status === 'delivered') && <button className="btn" onClick={markPaid}>{t('Cash received')}</button>}
@@ -240,42 +249,66 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
   )
 }
 
-/** The goods of an order as fields: a product, how many, one more line. A line already there keeps its price. */
+/** The goods of an order as fields. A line without `productId` waits for a product, or a variant of it, to be picked: the form must not save it. */
 const NO_ITEM: OrderItem = { productId: '', qty: 1, price: 0 }
-/** With `blank` a new line waits for a product to be picked; the form that asks for it must not save a line without `productId`. */
-function ItemLines({ items, setItems, blank }: { items: OrderItem[]; setItems: (f: (l: OrderItem[]) => OrderItem[]) => void; blank?: boolean }) {
-  const { promos } = useStore(), priceOf = (id: string) => priceNow(promos, product(id))
-  const setItem = (n: number, patch: Partial<OrderItem>) => setItems(l => l.map((it, i) => i === n ? { ...it, ...patch } : it))
-  const label = (id: string, price: number) => price === priceOf(id) && price < product(id).price ? money(price, 2) + ' (' + t('promo') + ')' : money(price)
-  return <><div className="col" style={{ gap: 8 }}>{items.map((it, n) => <div key={n} className="row wrap">
-      <select className="btn grow" style={{ minWidth: 0, flex: '1 1 230px' }} value={it.productId} aria-label={t('Product')} onChange={e => setItem(n, { productId: e.target.value, price: priceOf(e.target.value), cost: undefined })}>{!it.productId && <option value="" disabled>{t('Pick a product')}</option>}{PRODUCTS.map(p => <option key={p.id} value={p.id}>{t(p.name)} — {label(p.id, p.id === it.productId ? it.price : priceOf(p.id))}</option>)}</select>
-      <div className="seg"><button type="button" onClick={() => setItem(n, { qty: Math.max(1, it.qty - 1) })} aria-label={t('Less')}><Minus size={13} /></button><span className="num" style={{ minWidth: 24, textAlign: 'center', lineHeight: '26px' }}>{it.qty}</span><button type="button" onClick={() => setItem(n, { qty: it.qty + 1 })} aria-label={t('More')}><Plus size={13} /></button></div>
-      {items.length > 1 && <button type="button" className="btn ghost icon" onClick={() => setItems(l => l.filter((_, i) => i !== n))} aria-label={t('Remove item')}><Trash2 size={15} /></button>}</div>)}</div>
-    <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setItems(l => { if (blank) return [...l, NO_ITEM]; const p = PRODUCTS.find(x => !l.some(i => i.productId === x.id)) ?? PRODUCTS[0]; return [...l, { productId: p.id, qty: 1, price: priceOf(p.id) }] })}><Plus size={14} />{t('Add another item')}</button></>
+function ItemLines({ items, setItems }: { items: OrderItem[]; setItems: (f: (l: OrderItem[]) => OrderItem[]) => void }) {
+  const [keys, setKeys] = useState(() => items.map((_, i) => i))   // a line keeps its half-made choice when another one is removed
+  return <><div className="col" style={{ gap: 10 }}>{items.map((it, n) => <ItemLine key={keys[n]} it={it} set={patch => setItems(l => l.map((x, i) => i === n ? { ...x, ...patch } : x))}
+      onRemove={items.length > 1 ? () => { setItems(l => l.filter((_, i) => i !== n)); setKeys(k => k.filter((_, i) => i !== n)) } : undefined} />)}</div>
+    <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => { setItems(l => [...l, NO_ITEM]); setKeys(k => [...k, Math.max(...k) + 1]) }}><Plus size={14} />{t('Add another item')}</button></>
+}
+/** One line: the product is picked by its photo, then its colour, size and so on. A line already there keeps its price. */
+function ItemLine({ it, set, onRemove }: { it: OrderItem; set: (patch: Partial<OrderItem>) => void; onRemove?: () => void }) {
+  const { promos } = useStore(), p = it.productId ? product(it.productId) : null
+  const [fam, setFam] = useState<Family | null>(() => p && familyOf(p)), [sel, setSel] = useState<Record<string, string>>({}), [picking, setPicking] = useState(!p)
+  const take = (x: Product) => { setSel(x.opts ?? {}); set({ productId: x.id, price: priceNow(promos, x), cost: undefined }) }
+  const choose = (f: Family, one?: Product) => { setFam(f); setPicking(false); const x = one ?? (f.list.length === 1 ? f.list[0] : null); if (x) take(x); else { setSel({}); set({ productId: '', price: 0, cost: undefined }) } }
+  const opts = fam && fam.list[0].opts ? optionsOf(fam.list) : [], has = (name: string, v: string) => fam!.list.some(x => x.opts?.[name] === v && (!!p || Object.entries(sel).every(([k, w]) => k === name || x.opts?.[k] === w)))
+  const pick = (name: string, v: string) => { if (p) return take(switchTo(fam!.list, p, name, v)); const next = { ...sel, [name]: v }, x = fam!.list.find(y => opts.every(o => y.opts?.[o.name] === next[o.name])); if (x) take(x); else setSel(next) }
+  const free = p ? p.stock - p.reserved : 0
+  if (picking || !fam) return <PickProduct onPick={choose} onRemove={onRemove} onClose={fam ? () => setPicking(false) : undefined} />
+  return <div className="it-line" data-testid="item-line">
+    <button type="button" className="it-ph" onClick={() => setPicking(true)} aria-label={t('Pick another product')} title={t('Pick another product')}><Thumb p={p ?? fam.list[0]} size="md" /></button>
+    <div className="col gap6 grow" style={{ minWidth: 0 }}><div className="row between" style={{ alignItems: 'flex-start' }}><button type="button" style={{ textAlign: 'left', fontWeight: 550 }} onClick={() => setPicking(true)}>{t(fam.name)}</button>
+        {p && <b className="num" style={{ fontWeight: 600, whiteSpace: 'nowrap' }}>{money(it.qty * it.price, 2)}</b>}</div>
+      {opts.map(o => <div key={o.name} className="row wrap gap6" role="radiogroup" aria-label={t(o.name)}><span className="small muted" style={{ minWidth: 44 }}>{t(o.name)}</span>{o.values.map(v => { const on = (p?.opts ?? sel)[o.name] === v; return <button key={v} type="button" role="radio" aria-checked={on} disabled={!has(o.name, v)} className={'opt-b' + (on ? ' on' : '')} onClick={() => pick(o.name, v)}>{SWATCH[v] && <i className="sw" style={{ background: SWATCH[v] }} />}{t(v)}</button> })}</div>)}
+      <div className="row wrap" style={{ gap: '6px 12px' }}><div className="seg"><button type="button" onClick={() => set({ qty: Math.max(1, it.qty - 1) })} aria-label={t('Less')}><Minus size={13} /></button><span className="num" style={{ minWidth: 24, textAlign: 'center', lineHeight: '26px' }}>{it.qty}</span><button type="button" onClick={() => set({ qty: it.qty + 1 })} aria-label={t('More')}><Plus size={13} /></button></div>
+        {p ? <span className="small muted num">{money(it.price, it.price % 1 ? 2 : 0)}{it.price < p.price ? ' (' + t('promo') + ')' : ''}, <span style={free < it.qty ? { color: 'var(--tone-red)' } : undefined}>{free > 0 ? t('{0} free', free) : t('Out of stock')}</span></span> : <span className="small" style={{ color: 'var(--tone-amber)' }}>{t('Pick: {0}', opts.filter(o => !sel[o.name]).map(o => t(o.name).toLowerCase()).join(', '))}</span>}
+        <span className="grow" />{onRemove && <button type="button" className="btn ghost icon sm" onClick={onRemove} aria-label={t('Remove item')}><Trash2 size={15} /></button>}</div></div></div>
+}
+/** The catalogue in photos, the best sellers first. A whole SKU, or words that fit one variant only, picks that variant at once. */
+function PickProduct({ onPick, onClose, onRemove }: { onPick: (f: Family, one?: Product) => void; onClose?: () => void; onRemove?: () => void }) {
+  const { promos } = useStore(), [q, setQ] = useState(''), s = q.trim().toLowerCase()
+  const fits = (p: Product) => s.split(/\s+/).every(w => (p.name + ' ' + t(p.name) + ' ' + p.sku).toLowerCase().includes(w))
+  const list = families(PRODUCTS).map(f => ({ f, hit: f.list.filter(fits), sold: f.list.reduce((n, p) => n + p.sold30, 0) })).filter(x => x.hit.length).sort((a, b) => b.sold - a.sold)
+  return <div className="pick" data-testid="pick-product"><div className="row"><label className="field grow"><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (list.length === 1) onPick(list[0].f, list[0].hit.length === 1 ? list[0].hit[0] : undefined) } }} placeholder={t('Find a product')} title={t('Product name or SKU')} aria-label={t('Product name or SKU')} /></label>
+      {onClose ? <button type="button" className="btn ghost icon" onClick={onClose} aria-label={t('Close')}><X size={15} /></button> : onRemove && <button type="button" className="btn ghost icon" onClick={onRemove} aria-label={t('Remove item')}><Trash2 size={15} /></button>}</div>
+    <div className="pick-g">{list.map(({ f, hit }) => { const n = hit.map(p => priceNow(promos, p)), lo = Math.min(...n), free = hit.reduce((x, p) => x + Math.max(0, p.stock - p.reserved), 0); return <button key={f.key} type="button" className="pick-c" onClick={() => onPick(f, s && hit.length === 1 ? hit[0] : undefined)}><Thumb p={hit[0]} size="lg" /><span className="pick-n">{t(f.name)}</span>
+      <span className="small num" style={{ fontWeight: 600 }}>{lo < Math.max(...n) ? t('from {0}', money(lo)) : money(lo, lo % 1 ? 2 : 0)}</span><span className="small muted">{!free ? t('Out of stock') : f.list.length > 1 ? hit.length + ' ' + tn(hit.length, 'variant', 'variants') : t('{0} free', free)}</span></button> })}
+      {!list.length && <p className="small muted" style={{ gridColumn: '1 / -1', padding: 8 }}>{t('No products found')}</p>}</div></div>
 }
 
 /** Other goods in an order that has not shipped and is not paid yet. */
 function EditItems({ o, onClose }: { o: Order; onClose: () => void }) {
   const { setItems: save, codes } = useStore(), [items, setItems] = useState(o.items)
-  const next = withItems(o, items, codes), n = (l: OrderItem[], id: string) => l.reduce((s, i) => i.productId === id ? s + i.qty : s, 0)
+  const noItem = items.some(i => !i.productId), next = noItem ? 'Pick a product' : withItems(o, items, codes), n = (l: OrderItem[], id: string) => l.reduce((s, i) => i.productId === id ? s + i.qty : s, 0)
   const short = o.id.startsWith('imp') ? [] : PRODUCTS.filter(p => n(items, p.id) > n(o.items, p.id) && n(items, p.id) > p.stock - p.reserved + n(o.items, p.id))
-  return <form data-testid="edit-items" onSubmit={e => { e.preventDefault(); if (save(o.id, items)) onClose() }}>
+  return <form data-testid="edit-items" onSubmit={e => { e.preventDefault(); if (!noItem && save(o.id, items)) onClose() }}>
     <ItemLines items={items} setItems={setItems} />
     {short.length > 0 && <p className="small" style={{ color: 'var(--tone-red)', marginTop: 8 }}>{t('Not enough free units: {0}', short.map(p => t(p.name)).join(', '))}</p>}
     {typeof next !== 'string' && o.promoCode && !next.promoCode && <p className="small" style={{ color: 'var(--tone-amber)', marginTop: 8 }}>{t('The promo code {0} no longer fits this total and is taken off.', o.promoCode)}</p>}
     <div className="row wrap" style={{ marginTop: 12 }}>{typeof next !== 'string' && <span className="num">{t('Total')} {next.total !== o.total && <s className="faint small">{money(o.total, 2)}</s>} <b style={{ fontWeight: 650 }}>{money(next.total, 2)}</b></span>}
-      <span className="row gap6" style={{ marginLeft: 'auto' }}><button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary">{t('Save the goods')}</button></span></div>
+      <span className="row gap6" style={{ marginLeft: 'auto' }}><button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={noItem}>{t('Save the goods')}</button></span></div>
   </form>
 }
 
 export function NewOrder({ customerId, preset, onClose }: { customerId?: string; preset?: OrderPreset; onClose: () => void }) {
-  const { addOrder, orders, openOrder, go, sendMessage, sendPayLink, chats, promos, codes } = useStore()
-  const priceOf = (id: string) => priceNow(promos, product(id))   // the promo price while a promotion is on
+  const { addOrder, orders, openOrder, go, sendMessage, sendPayLink, chats, codes } = useStore()
   const [cust, setCust] = useState(customerId ?? CUSTOMERS[0].id)
   const [chan, setChan] = useState<ChannelId>(chats.find(c => c.id === preset?.chatId)?.channel ?? (customerId ? customer(customerId).channel : 'instagram'))
-  const [items, setItems] = useState<OrderItem[]>(preset?.items ?? [preset?.chatId ? NO_ITEM : { productId: PRODUCTS[0].id, qty: 1, price: priceOf(PRODUCTS[0].id) }])
+  const [items, setItems] = useState<OrderItem[]>(preset?.items ?? [NO_ITEM])
   const [pay, setPay] = useState<PayStatus>('unpaid'), [pre, setPre] = useState(''), [method, setMethod] = useState(preset?.chatId ? 'link' : HAND_METHODS[0]), [status, setStatus] = useState('new')
-  const [note, setNote] = useState(preset?.note ?? '')
+  const [note, setNote] = useState(preset?.note ?? ''), [comment, setComment] = useState(''), [manager, setManager] = useState(chats.find(c => c.id === preset?.chatId)?.managerId ?? ME.id)
   const [recipient, setRecipient] = useState(customer(cust).name)
   const [phone, setPhone] = useState(customer(cust).phone)
   const [address, setAddress] = useState(preset?.address ?? place(customer(cust)))
@@ -291,7 +324,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const applyCode = () => { const r = readCode(codes, codeText); if (typeof r === 'string') { setCode(null); setCodeErr(r) } else { setCode(r); setCodeErr(''); setCodeText('') } }
   const save = () => {
     const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: readStatus(status)[0], sub: readStatus(status)[1] === 'prepay' && (prepaid || pay === 'paid') ? undefined : readStatus(status)[1], pay, items, shipping: 0, discount: off, total, promoCode: live?.code, prepaid: prepaid || undefined,
-      carrier, tracking: '', managerId: ME.id, note, payLink: preset?.chatId && pay === 'unpaid' && !ask ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : []), ...(prepaid ? [{ at: NOW, text: `Prepayment received: $${prepaid.toFixed(2)}, ${how}`, by: ME.name }] : [])] }
+      carrier, tracking: '', managerId: manager, comment: comment.trim() || undefined, note, payLink: preset?.chatId && pay === 'unpaid' && !ask ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : []), ...(prepaid ? [{ at: NOW, text: `Prepayment received: $${prepaid.toFixed(2)}, ${how}`, by: ME.name }] : [])] }
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
     addOrder(o, preset?.chatId, pay === 'paid' || prepaid ? how : undefined); onClose()
     if (preset?.chatId) {
@@ -311,6 +344,8 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
           <label className="grow"><span className="label">{t('Customer')}</span><select className="btn" style={{ width: '100%' }} value={cust} onChange={e => pickCustomer(e.target.value)}>{CUSTOMERS.filter(c => !c.mergedInto || c.id === cust).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           <label><span className="label">{t('Channel')}</span><select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId)}>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select></label>
         </div>
+        <div><span className="label">{t('Items')}</span>
+          <ItemLines items={items} setItems={setItems} /></div>
         <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <label style={{ flex: '1 1 130px', minWidth: 0 }}><span className="label">{t('Status')}</span><select className="btn" style={{ width: '100%' }} value={status} onChange={e => setStatus(e.target.value)} data-testid="new-status"><StatusOptions groups={['new', 'confirmed', 'packing']} /></select></label>
           <label style={{ flex: preset?.chatId ? '1 1 230px' : '1 1 130px', minWidth: 0 }}><span className="label">{t('Payment')}</span><select className="btn" style={{ width: '100%' }} value={pay} onChange={e => setPay(e.target.value as PayStatus)}>{(['unpaid', 'paid', 'cod'] as PayStatus[]).map(p => <option key={p} value={p}>{p === 'unpaid' && preset?.chatId ? t('Send a pay link in chat') : t(PAY[p].label)}</option>)}</select></label>
@@ -320,8 +355,6 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
           {(pay === 'paid' || !!pre.trim()) && <label style={{ flex: '1 1 210px', minWidth: 0 }}><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={byLink ? 'link' : how} onChange={e => setMethod(e.target.value)} data-testid="new-method">{pay !== 'paid' && <option value="link">{t('Ask by a pay link')}</option>}{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>}</div>
         {badPre && <p className="small" role="alert" style={{ color: 'var(--tone-red)', marginTop: -8 }}>{t('A prepayment must be less than the total, {0}', money(total, 2))}</p>}
         {ask > 0 && !badPre && !noItem && <p className="small muted" style={{ marginTop: -8 }} data-testid="new-ask">{t(pay === 'cod' ? 'The buyer gets a link for {0} and pays {1} on delivery.' : 'The buyer gets a link for {0}, {1} is left for later.', money(ask, 2), money(total - ask, 2))}</p>}
-        <div><span className="label">{t('Items')}</span>
-          <ItemLines items={items} setItems={setItems} blank={!!preset?.chatId} /></div>
         <div><span className="label">{t('Delivery')}</span>
           <div className="col" style={{ gap: 8 }}>
             <div className="row wrap"><label className="field" style={{ flex: '1 1 110px', minWidth: 0 }}><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} placeholder={t('Recipient')} /></label><label className="field" style={{ flex: '1 1 156px', minWidth: 0 }}><input value={phone} onChange={e => setPhone(e.target.value)} aria-label={t('Phone')} placeholder={t('Phone')} /></label></div>
@@ -329,8 +362,10 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
               <select className="btn" style={{ flex: '0 1 auto', minWidth: 178 }} value={carrier} onChange={e => setCarrier(e.target.value)} aria-label={t('Carrier')}>{Object.entries(CARRIERS).map(([k, v]) => <option key={k} value={k}>{k}, {money(v.price, 2)}</option>)}</select></div>
             <div className="row gap6 small muted" data-testid="promise">{t('Arrives by {0} with {1}.', dayLabel(etaOf(carrier)), carrier)}{beforeNewYear(carrier) ? <Badge tone="green" dot={false}>{t('Before New Year')}</Badge> : <Badge tone="amber" dot={false}>{t('May miss New Year')}</Badge>}</div>
           </div></div>
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="grow"><span className="label">{t('Note for the warehouse')}</span><span className="field"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Optional')} /></span></label>
+        <div className="row wrap" style={{ alignItems: 'flex-end' }}>
+          <label style={{ flex: '1 1 100%' }}><span className="label">{t('Comment on the order')}</span><textarea className="field" value={comment} onChange={e => setComment(e.target.value)} placeholder={t('Only the team sees it: in the list and in the order card')} data-testid="new-comment" /></label>
+          <label style={{ flex: '1 1 180px', minWidth: 0 }}><span className="label">{t('Responsible manager')}</span><select className="btn" style={{ width: '100%' }} value={manager} onChange={e => setManager(e.target.value)} data-testid="new-manager">{managers(manager).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select></label>
+          <label style={{ flex: '1 1 180px', minWidth: 0 }}><span className="label">{t('Note for the warehouse')}</span><span className="field"><input value={note} onChange={e => setNote(e.target.value)} placeholder={t('Optional')} /></span></label>
         </div>
       </div>
       <div className="sec row" style={{ flexWrap: 'wrap' }} data-testid="order-code">

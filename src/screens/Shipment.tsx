@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check, Printer, PackageCheck, ScanLine } from 'lucide-react'
 import { CARRIERS, PRODUCTS, SHIPPED_TEXT, customer, product, money, dayLabel, etaOf, beforeNewYear, parcelWeight, scanPack, type Order, place } from '../data'
-import { useStore, Modal, Thumb, Badge, Mark } from '../ui'
+import { useStore, Modal, Thumb, Opts, baseName, Badge, Mark } from '../ui'
 import { t, tn, forBuyer } from '../i18n'
 import { fire } from '../automations'
 import { whOf, lacking } from '../stock'
@@ -58,8 +58,8 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
         {short.length > 0 && <div className="small" role="alert" style={{ color: 'var(--tone-red)', marginBottom: 8 }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}. {t('Move the goods or pick another warehouse in the order.')}</div>}
         <div className="col" style={{ gap: 8 }}>{o.items.map((it, i) => { const p = product(it.productId), on = counts[i] >= it.qty; return (
           <button key={i} className={'opt' + (on ? ' on' : '')} onClick={() => { setScanErr(''); setCounts(l => l.map((x, n) => n === i ? (on ? 0 : it.qty) : x)) }} role="checkbox" aria-checked={on}>
-            <span className={'check' + (on ? ' on' : '')}><Check size={11} strokeWidth={3} /></span><Thumb name={p.name} hue={p.hue} />
-            <span className="grow"><span style={{ display: 'block', fontWeight: 500 }}>{t(p.name)}</span><span className="small muted">{p.sku}</span></span><b className="num" style={{ fontWeight: 600 }}>{counts[i] > 0 && !on ? `${counts[i]} / ${it.qty}` : `× ${it.qty}`}</b></button>) })}</div>
+            <span className={'check' + (on ? ' on' : '')}><Check size={11} strokeWidth={3} /></span><Thumb p={p} size="md" />
+            <span className="grow"><span style={{ display: 'block', fontWeight: 500 }}>{baseName(p)}</span><Opts p={p} /><span className="small muted" style={{ display: 'block' }}>{p.sku}</span></span><b className="num" style={{ fontWeight: 600 }}>{counts[i] > 0 && !on ? `${counts[i]} / ${it.qty}` : `× ${it.qty}`}</b></button>) })}</div>
         <form className="col gap6" style={{ marginTop: 10 }} data-testid="scan" onSubmit={e => { e.preventDefault(); scan() }}>
           <label className="field"><ScanLine size={15} /><input value={code} onChange={e => setCode(e.target.value)} placeholder={t('Barcode or SKU, then Enter')} aria-label={t('Barcode or SKU, then Enter')} autoFocus autoComplete="off" /></label>
           {scanErr ? <span className="small late" role="alert">{scanErr}</span> : <span className="small faint">{t('A scanner types the code like a keyboard. In the demo the barcode is the SKU. You can also tick a line by hand.')}</span>}

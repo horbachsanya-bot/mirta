@@ -594,4 +594,15 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   ok(conversion([], [], 7, [r(1, true)]).delta === undefined, 'no change without earlier chats')
   ok(ORDERS.every(o => o.events.every(e => e.at <= NOW)) && TXNS.every(x => x.at <= NOW), 'nothing happens later than the demo clock')
 }
+{ // variants are products of their own, tied into one card
+  const d = await import('../src/data.ts'), fams = d.families(d.PRODUCTS), shirt = fams.find(f => f.name === 'Linen shirt')!
+  ok(shirt.list.length === 6 && fams.reduce((n, f) => n + f.list.length, 0) === d.PRODUCTS.length && new Set(d.PRODUCTS.map(p => p.sku)).size === d.PRODUCTS.length, 'variants share a card, each has its SKU')
+  ok(d.combos([{ name: 'Colour', values: ['Red', 'Blue'] }, { name: 'Size', values: ['S', 'M', 'L'] }]).length === 6 && !d.combos([]).length && !d.combos([{ name: 'Size', values: [] }]).length, 'every combination once')
+  ok(d.optionsOf(shirt.list).map(o => o.values.length).join() === '2,3', 'attributes are read from the variants')
+  const sandM = shirt.list.find(p => p.opts!.Colour === 'Sand' && p.opts!.Size === 'M')!
+  ok(d.switchTo(shirt.list, sandM, 'Colour', 'Black').name === 'Linen shirt (Black, M)' && d.switchTo(shirt.list.filter(p => p.opts!.Size !== 'M' || p === sandM), sandM, 'Colour', 'Black').opts!.Colour === 'Black', 'one attribute changes, the rest stays when it can')
+  ok(d.ORDERS.some(o => o.items.some(i => i.productId === sandM.id)) && d.ORDERS.every(o => Math.abs(o.items.reduce((s, i) => s + i.qty * i.price, 0) + o.shipping - o.discount - o.total) < .01), 'demo orders have variants, totals hold')
+  const ask = (text: string) => draftFromChat(chat('var', [{ from: 'them', text, at: NOW - 1000 }]), undefined, true)
+  ok(ask('Is the linen shirt in stock?') === null && ask('I’m after the linen shirt in sand, size M')?.items[0].productId === sandM.id && ask('I’ll take the linen shirt in sand') === null, 'a variant is taken from the words only when they name one')
+}
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)
