@@ -97,7 +97,7 @@ export function AddProducts({ onClose }: { onClose: () => void }) {
   const picked = cat.filter(c => !c.here && !off.includes(c.x.sku)).map(c => c.x)
   const done = (list: ProductInput[], ch: ChannelId[]) => { addProducts(list, ch); onClose() }
   return (
-    <Modal onClose={onClose} title={t('Add products')} className="doc-modal">
+    <Modal onClose={onClose} title={t('Add products')} className="p-modal">
       <div className="sec col" style={{ gap: 14 }} data-testid="add-products">
         <Seg value={way} onChange={setWay} options={[{ value: 'hand', label: t('By hand') }, { value: 'list', label: t('File or list') }, { value: 'shop', label: t('From a shop') }]} />
         {way === 'shop' && <>

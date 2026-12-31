@@ -739,3 +739,7 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
 .pgrid { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; } .p-card-b .muted { white-space: nowrap; } .p-tick > .card { height: 100%; }
 .p-card { flex-direction: row; align-items: flex-start; gap: 10px; padding: 10px; } .p-card .thumb.md { width: 60px; height: 60px; } .p-card-b { flex: 1; gap: 4px; padding: 0; } .p-card-b > b { padding-right: 26px; }
 .p-tick > .check { top: 10px; right: 10px; left: auto; width: 18px; height: 18px; }
+/* the product form: photos beside the name and prices, the text beside the sizes, the buttons always in sight */
+.modal.p-modal { width: min(1060px, calc(100% - 24px)); } .name-f > :first-child { flex: 1.7; }
+.pf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px 24px; } .pf .card-f { align-content: flex-start; }
+@media (min-width: 861px) { .modal.p-modal > .sec:last-child { position: sticky; bottom: 0; z-index: 2; background: var(--surface); } .pf { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pf > :not(.half) { grid-column: 1 / -1; } .pf .card-f > label { min-width: 130px !important; } }

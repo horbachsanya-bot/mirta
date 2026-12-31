@@ -214,7 +214,7 @@ export function Products() {
         {resetting && <Modal onClose={() => setResetting(false)} title={t('Back to the demo catalogue')}><div className="sec">{t('The products you added, your photos and every change to the cards are deleted from this browser. This cannot be undone. The page will reload.')}</div><div className="sec row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setResetting(false)}>{t('Keep it')}</button><button className="btn primary" onClick={() => void forgetAll()}>{t('Delete my changes')}</button></div></Modal>}
         {act && <BulkDialog act={act} fams={chosen} onClose={() => setAct(null)} onDone={(say, undo) => { setDone({ say, undo }); if (act === 'remove') setSel([]) }} />}
         {adding && <AddProducts onClose={() => setAdding(false)} />}
-        {editing && <Modal onClose={() => setEditing(null)} title={t('Edit the product')} className="doc-modal"><ProductForm fam={editing} onClose={() => setEditing(null)} /></Modal>}
+        {editing && <Modal onClose={() => setEditing(null)} title={t('Edit the product')} className="p-modal"><ProductForm fam={editing} onClose={() => setEditing(null)} /></Modal>}
         {buying && <RestockPlan onClose={() => setBuying(false)} />}
         {list.length === 0 && <div className="empty"><h2>{t('No products found')}</h2><p style={{ marginTop: 6 }}>{t('Try other filters or clear the search.')}</p><button className="btn" style={{ marginTop: 12 }} onClick={clear}>{t('Clear')}</button></div>}
       </div>
