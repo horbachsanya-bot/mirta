@@ -27,7 +27,8 @@ export interface Store {
   templates: Template[]; setTemplates: (fn: (t: Template[]) => Template[]) => void
   /** The chat to show when the Chats screen opens. */
   focusChat: string | null
-  setStatus: (ids: string[], s: OrderStatus, sub?: string) => void
+  /** A cancellation is asked about first: `done` runs once the orders have moved, `sure` skips the question. */
+  setStatus: (ids: string[], s: OrderStatus, sub?: string, done?: () => void, sure?: boolean) => void
   /** `chatId` links the order to the chat it came from and moves that chat's stage. */
   addOrder: (o: Order, chatId?: string, /** how the money came, when the order is already paid or has a prepayment */ method?: string) => void
   /** Change fields of one order and optionally add a line to its history. */

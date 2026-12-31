@@ -38,7 +38,7 @@ export const notShipped = (o: Pick<Order, 'status'>) => o.status === 'new' || o.
 export const shortAt = (items: Pick<OrderItem, 'productId' | 'qty'>[], wh: string, products: Product[], extra: Extra) =>
   products.filter(p => { const need = items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, 0); return need > 0 && need > qtyAt(p, wh, extra) })
 type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse' | 'received' | 'held'>
-const imported = (o: Pick<Order, 'id'>) => o.id.startsWith('imp')   // orders from another system touch no stock (src/importer.ts)
+export const imported = (o: Pick<Order, 'id'>) => o.id.startsWith('imp')   // orders from another system touch no stock (src/importer.ts)
 /** Goods an order that has not shipped yet lacks in its warehouse. */
 export const lacking = (o: StockOrder, products: Product[], extra: Extra) => notShipped(o) && !imported(o) ? shortAt(o.items, o.warehouse ?? MAIN, products, extra) : []
 /** A returned order whose goods have not been taken back yet. */

@@ -5,7 +5,7 @@ import { SHOP_NAV, CLINIC_NAV } from './nav'
 import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, makeProduct, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
-import Orders, { OrderDrawer, NewOrder } from './screens/Orders'
+import Orders, { OrderDrawer, NewOrder, CancelOrders } from './screens/Orders'
 import Pipeline from './screens/Pipeline'
 import Chats from './screens/Chats'
 import { Customers, Products } from './screens/Lists'
@@ -83,6 +83,7 @@ export default function App() {
   const [custEdits, setCustEdits] = useState<Store['custEdits']>({})
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState<{ customerId?: string; preset?: OrderPreset } | null>(null)
+  const [cancelling, setCancelling] = useState<{ ids: string[]; sub?: string; done?: () => void } | null>(null)   // orders that wait for a yes
   const [palette, setPalette] = useState(false)
   const [toast, setToast] = useState('')
   const clinic = useClinicState(setToast)
@@ -197,8 +198,9 @@ export default function App() {
       setToast(t('Merged into the card of {0}', keep.name))
     },
     patchCustomer: (id, patch) => setCustEdits(e => ({ ...e, [id]: { ...e[id], ...patch } })), go, toast: setToast,
-    setStatus: (ids, s: OrderStatus, sub) => {
-      ids = orders.filter(o => ids.includes(o.id) && (o.status !== s || o.sub !== sub)).map(o => o.id); if (!ids.length) return
+    setStatus: (ids, s: OrderStatus, sub, done, sure) => {
+      ids = orders.filter(o => ids.includes(o.id) && (o.status !== s || o.sub !== sub)).map(o => o.id); if (!ids.length) return done?.()
+      if (s === 'cancelled' && !sure && orders.some(o => ids.includes(o.id) && o.status !== s)) return setCancelling({ ids, sub, done })
       const name = statusLabel(s, sub)
       // rules that react to the new status; each adds its own line to the order history
       const auto: Record<string, string> = {}, short: Order[] = []
@@ -214,6 +216,7 @@ export default function App() {
       setOrders(os => os.map(o => ids.includes(o.id) ? { ...moved(o), events: [...o.events, { at: NOW, text: `Status changed to ${name}`, by: ME.name }, ...(auto[o.id] ? [{ at: NOW, text: auto[o.id] }] : [])] } : o))
       orders.filter(o => ids.includes(o.id)).forEach(o => custom(moved(o)))
       setToast(short.length ? t('Not enough goods in the warehouse: {0}', short.map(o => '#' + o.num).join(', ')) : ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(name)) : t('Moved to {0}', t(name)))
+      done?.()
     },
     addOrder: (o: Order, chatId, method) => {
       const got = o.pay === 'paid' ? o.total : o.prepaid ?? 0
@@ -406,6 +409,7 @@ export default function App() {
 
         {open && <OrderDrawer key={open.id} order={open} onClose={() => setOpenId(null)} />}
         {creating && <NewOrder customerId={creating.customerId} preset={creating.preset} onClose={() => setCreating(null)} />}
+        {cancelling && <CancelOrders ids={cancelling.ids} onClose={() => setCancelling(null)} onYes={() => { store.setStatus(cancelling.ids, 'cancelled', cancelling.sub, cancelling.done, true); setCancelling(null) }} />}
         {visit && <VisitDrawer visit={visit} />}
         {clinic.booking && <BookVisit />}
         {palette && <Palette onClose={() => setPalette(false)} />}

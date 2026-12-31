@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, withItems, MAIN, type PromoCode } from '../stock'
+import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, withItems, imported, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal, Kanban, List } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
+import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, place } from '../data'
 import { OrderMoney } from './OrderMoney'
 import { useStore, Filters, Seg, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import { TAG_PRESETS } from '../data'
 import Shipment from './Shipment'
 import ImportData from './ImportData'
-import { fire } from '../automations'
+import { fire, ruleOn } from '../automations'
 import { t, tn, forBuyer, getLocale, cur, fromShown } from '../i18n'
 import { can, canOpen } from '../team'
 
@@ -39,6 +39,21 @@ function OrderBoard({ rows, tab, more, onMore }: { rows: Order[]; tab: OrderStat
     </section>) })}</div>
 }
 
+/** Asks before orders are cancelled and says what happens to the goods and to the money. */
+export function CancelOrders({ ids, onClose, onYes }: { ids: string[]; onClose: () => void; onYes: () => void }) {
+  const { orders } = useStore(), list = orders.filter(o => ids.includes(o.id) && o.status !== 'cancelled'), one = list.length === 1
+  const paid = list.reduce((n, o) => n + refundLeft(o), 0), away = list.filter(o => o.status === 'shipped').length, goods = list.some(o => !o.received && !imported(o))
+  return <Modal onClose={onClose} title={one ? t('Cancel order #{0}?', list[0].num) : t('Cancel {0} {1}?', list.length, tn(list.length, 'order', 'orders'))} top>
+    <div className="sec col" style={{ gap: 10 }} data-testid="cancel-orders">
+      {one && <span>{customer(list[0].customerId).name}, <span className="num">{money(list[0].total, 2)}</span></span>}
+      {goods && <span>{t(ruleOn('When an order is cancelled') ? 'The goods go back to free stock.' : 'The goods stay kept: the rule that returns them to stock is off in Settings.')}</span>}
+      {away > 0 && <span>{one ? t('The parcel is already with the carrier, stop it there yourself.') : t('Already with the carrier: {0}. Stop these parcels there yourself.', away)}</span>}
+      {paid > 0 && <span>{t('Paid: {0}. The money does not go back by itself, make the refund in the order card.', money(paid, 2))}</span>}
+    </div>
+    <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}><button className="btn" autoFocus onClick={onClose}>{t('Do not cancel')}</button><button className="btn primary" onClick={onYes}>{t(one ? 'Cancel the order' : 'Cancel the orders')}</button></div>
+  </Modal>
+}
+
 export default function Orders() {
   const { orders, setStatus, openOrder, toast } = useStore()
   const [tab, setTab] = useState<OrderStatus | 'all'>('all')
@@ -48,7 +63,7 @@ export default function Orders() {
   const [mgr, setMgr] = useState(''), [wh, setWh] = useState(''), [car, setCar] = useState(''), [days, setDays] = useState(''), [more, setMore] = useState(60)
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'createdAt', dir: -1 })
   const [sel, setSel] = useState<string[]>([])
-  const [importing, setImporting] = useState(false), [view, setView] = useState<'list' | 'board'>('list'), board = view === 'board'
+  const [importing, setImporting] = useState(false), [view, setView] = useState(() => localStorage.getItem('mirta-orders-view') === 'board' ? 'board' : 'list'), board = view === 'board'
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase()
@@ -74,7 +89,7 @@ export default function Orders() {
       <div className="o-head"><div className="tabs" role="tablist">
         {(['all', ...STATUS_IDS] as const).map(s => <button key={s} role="tab" aria-selected={tab === s} className={'tab' + (tab === s ? ' on' : '')} onClick={() => { setTab(s); setSub(''); setSel([]) }}>
           {s === 'all' ? t('All orders') : t(STATUSES[s].label)}<span className="count">{s === 'all' ? orders.length : orders.filter(o => o.status === s).length}</span></button>)}
-      </div><Seg value={view} onChange={v => { setView(v); setSel([]); setMore(60) }} options={[{ value: 'list', label: <List size={15} aria-label={t('List')} />, title: t('List') }, { value: 'board', label: <Kanban size={15} aria-label={t('Board')} />, title: t('Board') }]} /></div>
+      </div><Seg value={view} onChange={v => { setView(v); localStorage.setItem('mirta-orders-view', v); setSel([]); setMore(60) }} options={[{ value: 'list', label: <List size={15} aria-label={t('List')} />, title: t('List') }, { value: 'board', label: <Kanban size={15} aria-label={t('Board')} />, title: t('Board') }]} /></div>
       {!board && tab !== 'all' && (() => { const own = orders.filter(o => o.status === tab), list = [{ id: 'none', label: 'Not specified' }, ...subsOf(tab)].map(x => ({ ...x, n: own.filter(o => (o.sub ?? 'none') === x.id).length })).filter(x => x.n || x.id === sub)
         return <div className="o-subs" role="group" aria-label={t('Statuses of the group')} data-testid="order-subs">{[{ id: '', label: 'All', n: own.length }, ...list].map(x => <button key={x.id} aria-pressed={sub === x.id} className={sub === x.id ? 'on' : ''} onClick={() => { setSub(x.id); setSel([]) }}>{t(x.label)} <span className="num">{x.n}</span></button>)}</div> })()}
       <div className="toolbar">
@@ -91,7 +106,7 @@ export default function Orders() {
         <button className="btn icon only-d" onClick={() => toast(t('Export started. The file will arrive by email.'))} aria-label={t('Export')} title={t('Export')}><Download size={15} /></button></>}
       </div>
       {sel.length > 0 && <div className="bulk"><b>{t('{0} selected', sel.length)}</b><span className="grow" />
-        <select className="btn sm" value="" onChange={e => { setStatus(sel, ...readStatus(e.target.value)); setSel([]) }} aria-label={t('Change status')}><option value="" disabled>{t('Change status')}</option><StatusOptions /></select>
+        <select className="btn sm" value="" onChange={e => { const [s, y] = readStatus(e.target.value); setStatus(sel, s, y, () => setSel([])) }} aria-label={t('Change status')}><option value="" disabled>{t('Change status')}</option><StatusOptions /></select>
         <button className="btn sm only-d" onClick={() => toast(t('{0} {1} sent to the printer', sel.length, tn(sel.length, 'shipping label', 'shipping labels')))}><Printer size={14} />{t('Print labels')}</button>
         <button className="btn sm ghost icon" onClick={() => setSel([])} aria-label={t('Clear selection')}><X size={15} /></button></div>}
 
