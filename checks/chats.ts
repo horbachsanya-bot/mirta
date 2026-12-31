@@ -605,4 +605,25 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const ask = (text: string) => draftFromChat(chat('var', [{ from: 'them', text, at: NOW - 1000 }]), undefined, true)
   ok(ask('Is the linen shirt in stock?') === null && ask('I’m after the linen shirt in sand, size M')?.items[0].productId === sandM.id && ask('I’ll take the linen shirt in sand') === null, 'a variant is taken from the words only when they name one')
 }
+{ // the catalogue: a discount on all variants, prices and stock for the shops, removing, what the browser keeps. Last, because it changes the shared lists
+  const d = await import('../src/data.ts'), k = await import('../src/stock.ts'), f = await import('../src/feed.ts'), kp = await import('../src/keep.ts')
+  const shirt = d.families(d.PRODUCTS).find(x => x.name === 'Linen shirt')!, v = shirt.list[0], days = { from: NOW, to: NOW + d.DAY }
+  const pr = k.addPromo([], { productId: '', group: shirt.key, pct: 25, ...days }) as import('../src/stock.ts').Promo[]
+  ok(shirt.list.every(p => k.priceNow(pr, p) === k.promoPrice(p.price, 25)) && k.promoProducts(pr[0]).length === 6 && k.priceNow(pr, d.PRODUCTS[0]) === d.PRODUCTS[0].price, 'a promotion on a product covers all its variants and nothing else')
+  ok(typeof k.addPromo(pr, { productId: v.id, pct: 5, ...days }) === 'string' && typeof k.addPromo([{ id: 'a', productId: v.id, pct: 5, ...days }], { productId: '', group: shirt.key, pct: 5, ...days }) === 'string', 'a variant is not in two promotions at once')
+  const p: Product = { ...v, id: 'f1', price: 50, stock: 20, reserved: 5 }, L = { f1: { amazon: { state: 'active' as const, price: 60 }, instagram: { state: 'active' as const }, etsy: { state: 'paused' as const } } }
+  const now = f.feedAll([p], L, []), promo = f.feedAll([p], L, [{ ...pr[0], pct: 10 }])
+  ok(now.f1.amazon!.price === 60 && now.f1.amazon!.qty === 12 && now.f1.instagram!.qty === 15 && !now.f1.etsy && promo.f1.amazon!.price === 54, 'a shop gets its own price less the promotion, and what the guard leaves')
+  ok(!f.toSend(now, now).length && f.toSend(now, promo).length === 2 && f.toSend(now, {}).every(l => l.was && !l.now) && f.grouped(f.toSend({}, { f1: { prom: { price: 1, qty: 2 }, etsy: { price: 1, qty: 2 } } })).length === 1, 'only changes are sent, equal ones in one row')
+  const at = { orders: d.ORDERS, transfers: [], incoming: [], promos: [] }, one = { ...d.ORDERS[0], status: 'packing' as const, items: [{ productId: 'n900', qty: 1, price: 1 }] }, card: Product = { ...v, id: 'n900', sku: 'X-1', stock: 7, reserved: 0, group: undefined, opts: undefined, base: undefined }
+  ok(k.whyStays(card, { ...at, orders: [one] }) !== '' && k.whyStays(card, { ...at, orders: [{ ...one, status: 'delivered' }] }) === '' && k.whyStays(card, { ...at, orders: [{ ...one, status: 'returned' }] }) !== '' && k.whyStays(v, { ...at, orders: [], promos: pr.map(x => ({ ...x, group: undefined, productId: v.id })) }) !== '', 'a product in an open order or a promotion stays')
+  ok(k.untouched(card, { orders: [], transfers: [], counts: [] }) && !k.untouched(card, { orders: [one], transfers: [], counts: [] }) && !k.untouched(v, { orders: [], transfers: [], counts: [] }), 'only an unused card of one’s own goes without a write-off')
+  const off = k.writeOff([card], { n900: { shop: 3 } }); ok(off.length === 2 && off.reduce((n, c) => n + c.lines[0].was, 0) === 7 && off.every(c => c.lines[0].counted === 0), 'what is left is written off in every warehouse')
+  const sale = d.PRODUCTS.find(x => d.ORDERS.some(o => o.status === 'delivered' && o.items.some(i => i.productId === x.id)))!, was = sale.cost, done = d.ORDERS.find(o => o.status === 'delivered' && o.items.some(i => i.productId === sale.id))!, profit = d.orderProfit(done).goods
+  const open = d.PRODUCTS.find(x => k.whyStays(x, at))!, free = d.PRODUCTS.find(x => x !== sale && !k.whyStays(x, at) && !x.opts)
+  const kept = kp.applyKept({ own: { n900: { ...card, photos: ['blob:old', 'blob:lost'] }, n901: { ...card, id: 'n901' } }, edited: { [sale.id]: { price: 77, cost: was + 5 } }, removed: ['n901', open.id, ...(free ? [free.id] : [])], listings: { n900: { prom: { state: 'draft' } } }, photos: {} }, { 'blob:old': 'blob:new' })
+  ok(d.product('n900').photos!.join() === 'blob:new' && !d.PRODUCTS.some(x => x.id === 'n901') && d.LISTINGS.n900.prom!.state === 'draft' && d.nextN() === 901, 'kept products come back with their photos and shops')
+  ok(sale.price === 77 && sale.cost === was + 5 && Math.abs(d.orderProfit(d.ORDERS.find(o => o.id === done.id)!).goods - profit) < .001, 'a kept cost does not change orders that have shipped')
+  ok(d.PRODUCTS.includes(open) && !kept.removed.includes(open.id) && (!free || (!d.PRODUCTS.includes(free) && d.product(free.id) === free)), 'a removed product is still found by old orders, one that open orders need comes back')
+}
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

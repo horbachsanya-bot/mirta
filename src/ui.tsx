@@ -6,6 +6,7 @@ import { t, getLocale } from './i18n'
 import { CHANNELS, SWATCH, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, initials, sortBy, type ChannelId, type OrderStatus, type PayKey, type Order, type Deal, type Chat, type OrderItem, type Template, type Txn, type Listing, type Listings, type Product, type ProductInput, type Family } from './data'
 
 import type { Task } from './work'
+import type { FeedLine } from './feed'
 import type { CostChange, Extra, Transfer, Promo, PromoCode, StockCount, Line, CountLine, Incoming } from './stock'
 export type Route = 'home' | 'orders' | 'pipeline' | 'chats' | 'customers' | 'products' | 'finance' | 'analytics' | 'settings'
   | 'tasks' | 'calendar' | 'companies' | 'sequences' | 'proposals' | 'contracts' | 'invoices' | 'payments' | 'services' | 'forecast' | 'activity' | 'stock' | 'warehouses' | 'stocktake' | 'transfers' | 'promos'   // src/work.ts
@@ -42,6 +43,12 @@ export interface Store {
   addProducts: (list: ProductInput[], channels: ChannelId[]) => void
   /** Saves the card of a product and of its variants; `was` is empty for a variant added now. Stock and cost of what exists do not change here. */
   editProducts: (fam: Family, list: { was?: Product; x: ProductInput }[]) => void
+  /** Out of the catalogue: the reason when it cannot be done. Units left are written off, unless the card was never used (`leaves`: how many and what they cost). */
+  dropProducts: (list: Product[]) => string | null; whyStays: (p: Product) => string; leaves: (list: Product[]) => { units: number; cost: number }
+  /** Units kept back per product by the oversell guard, 3 when missing. */
+  buffers: Record<string, number>; setBuffer: (id: string, n: number) => void
+  /** Prices and stock for the shops (src/feed.ts): what waits, what was sent (newest first); `auto` sends every change at once. */
+  feed: { wait: FeedLine[]; log: FeedLine[]; auto: boolean }; sendFeed: () => void; setFeedAuto: (on: boolean) => void
   /** Money in and out: the seeded history plus what happens in the demo. */
   txns: Txn[]; /** Writes a line into the ledger by hand. */ addTxn: (x: Omit<Txn, 'id' | 'at'>) => void
   /** Changes such a line, or deletes it when there is no patch. */ editTxn: (id: string, patch: Partial<Txn> | null) => void

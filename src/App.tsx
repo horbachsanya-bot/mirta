@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, makeProduct, families, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, GONE, SEEDED, nextN, makeProduct, families, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder, CancelOrders } from './screens/Orders'
@@ -23,7 +23,9 @@ import { AWAY, OWNER, can, canOpen, canPassChat } from './team'
 import { fire, runCustom, earnsRepeat, routeChats, AUTO_LOG } from './automations'
 import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, CLINIC_NOTES, type Note, type NoteKind } from './work'
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
-import { ROAD, keptForOrders, arriveTransfer, returnTransfer, splitStock, stockFor, withItems, reserveShift, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { keepMade, keepCards, keepTypedCost, keepRemoved, keepListings } from './keep'
+import { feedAll, toSend, type FeedLine } from './feed'
+import { whyStays, untouched, writeOff, ROAD, keptForOrders, arriveTransfer, returnTransfer, splitStock, stockFor, withItems, reserveShift, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -53,7 +55,7 @@ export default function App() {
   const [route, setRoute] = useState<Route>(initialRoute)
   const [meId, setMeId] = useState(ME.id)   // ME itself lives in data.ts, this redraws the app
   const [tasks, setTasks] = useState(TASKS)
-  const [extra, setExtra] = useState(() => splitStock(PRODUCTS)), [transfers, setTransfers] = useState(TRANSFERS), [incoming, setIncoming] = useState<Incoming[]>([]), [costLog, setCostLog] = useState<CostChange[]>([]), [stockCounts, setStockCounts] = useState(COUNTS), [promos, setPromos] = useState(PROMOS), [codes, setCodes] = useState(CODES)
+  const [extra, setExtra] = useState(() => splitStock(SEEDED)), [transfers, setTransfers] = useState(TRANSFERS), [incoming, setIncoming] = useState<Incoming[]>([]), [costLog, setCostLog] = useState<CostChange[]>([]), [stockCounts, setStockCounts] = useState(COUNTS), [promos, setPromos] = useState(PROMOS), [codes, setCodes] = useState(CODES)
   // the bell: what was read lives while the app is open, the switches are kept in the browser
   const [bell, setBell] = useState(false), [bellSetup, setBellSetup] = useState(false), [make, setMake] = useState(false), [seen, setSeen] = useState<string[]>([])
   const [muted, setMuted] = useState<NoteKind[]>(() => { try { return JSON.parse(localStorage.getItem('mirta-notify-off') || '[]') } catch { return [] } })
@@ -86,6 +88,14 @@ export default function App() {
   const [templates, setTemplates] = useState(TEMPLATES)
   const [txns, setTxns] = useState(TXNS)
   const [listings, setListings] = useState(LISTINGS)
+  useEffect(() => keepListings(listings), [listings])
+  useEffect(() => { const f = () => setToast(t('The browser did not save the catalogue: there is no room or storage is off')); window.addEventListener('mirta-not-kept', f); return () => window.removeEventListener('mirta-not-kept', f) }, [])
+  // what the shops should show against what they were told last; the products change in place, so the states that change with them are the keys
+  const [buffers, setBuffers] = useState<Record<string, number>>({}), [feedAuto, setFeedAuto] = useState(true)
+  const wanted = useMemo(() => feedAll(PRODUCTS, listings, promos, buffers), [listings, promos, buffers, orders, extra])
+  const [sent, setSent] = useState(wanted), [feedLog, setFeedLog] = useState<FeedLine[]>([]), wait = useMemo(() => toSend(sent, wanted), [sent, wanted])
+  const sendFeed = () => { if (!wait.length) return; setSent(wanted); setFeedLog(l => [...wait, ...l].slice(0, 200)) }
+  useEffect(() => { if (feedAuto) sendFeed() }, [feedAuto, wait])
   const [custEdits, setCustEdits] = useState<Store['custEdits']>({})
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState<{ customerId?: string; preset?: OrderPreset } | null>(null)
@@ -126,7 +136,10 @@ export default function App() {
     const say = (c: Chat, text: (l: Chat['lang']) => string) => store.sendMessage(c.id, forBuyer(() => text(c.lang), c.lang), c.lang === 'en' ? undefined : forBuyer(() => text('en')))
     // the user's own rules look at an order after every change; a status they ask for is set here
     let map = extra   // several orders may move in one go
-    const stock = (o: Order, to: OrderStatus) => { const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
+    // goods of a removed product may come back with an order: then it is in the catalogue again
+    const revive = (o: Order) => { const ids = o.items.map(i => i.productId), back = GONE.filter(p => ids.includes(p.id)); if (!back.length) return
+      PRODUCTS.push(...back); for (const p of back) GONE.splice(GONE.indexOf(p), 1); keepRemoved(back.map(p => p.id), false); setListings(l => ({ ...l })) }
+    const stock = (o: Order, to: OrderStatus) => { if (to !== o.status && to !== 'delivered') revive(o); const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
     const custom = (next: Order) => { let moved = true; const st = runCustom(next, x => moved = stock(next, x)); if (!st) return
       setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.id === o.payLink?.chatId) ?? chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
@@ -136,18 +149,29 @@ export default function App() {
     orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns: [...lossTxns(orders), ...shortTxns(stockCounts), ...txns], addTxn: x => book({ ...x, hand: true }), editTxn: (id, patch) => setTxns(l => editLine(l, id, patch)), listings,
     setListing: (pid, ch, l) => setListings(all => { const row = { ...all[pid] }; if (l) row[ch] = l; else delete row[ch]; return { ...all, [pid]: row } }),
     addProducts: (list, channels) => {
-      const made = list.map((x, i) => makeProduct(x, PRODUCTS.length + i + 1))
-      PRODUCTS.push(...made)   // demo data is mutable, as with reserved stock; the listings change below redraws the screens
+      const made = list.map((x, i) => makeProduct(x, nextN() + i))
+      keepMade(made); PRODUCTS.push(...made)   // demo data is mutable, as with reserved stock; the listings change below redraws the screens
       setListings(all => ({ ...all, ...Object.fromEntries(made.map(p => [p.id, Object.fromEntries(channels.map(c => [c, { state: 'draft' as const }]))])) }))
       setToast(families(made).length === 1 ? t('{0} added as a draft', t(made[0].base ?? made[0].name)) : t('{0} {1} added as drafts', made.length, tn(made.length, 'product', 'products')))
     },
     editProducts: (fam, list) => {
-      const fresh = list.filter(l => !l.was).map((l, i) => makeProduct({ ...l.x, group: fam.key }, PRODUCTS.length + i + 1))
-      for (const { was, x } of list) if (was) Object.assign(was, { name: x.name.trim(), sku: x.sku.trim(), category: x.category.trim(), price: x.price, photos: x.photos, noPhoto: x.noPhoto, base: x.base ?? was.base })
-      PRODUCTS.push(...fresh)
+      const fresh = list.filter(l => !l.was).map((l, i) => makeProduct({ ...l.x, group: fam.key }, nextN() + i))
+      for (const { was, x } of list) if (was) Object.assign(was, { name: x.name.trim(), sku: x.sku.trim(), category: x.category.trim(), price: x.price, photos: x.photos, noPhoto: x.noPhoto, base: x.base ?? was.base, opts: x.opts ?? was.opts, group: x.opts ? fam.key : was.group })
+      keepCards(list.flatMap(l => l.was ?? [])); keepMade(fresh); PRODUCTS.push(...fresh)
       setListings(all => ({ ...all, ...Object.fromEntries(fresh.map(p => [p.id, Object.fromEntries(Object.keys(all[fam.list[0].id] ?? {}).map(c => [c, { state: 'draft' as const }]))])) }))
       setToast(t('Product saved'))
     },
+    whyStays: p => whyStays(p, { orders, transfers, incoming, promos }),
+    leaves: list => list.filter(p => !untouched(p, { orders, transfers, counts: stockCounts })).reduce((s, p) => ({ units: s.units + p.stock, cost: s.cost + p.stock * p.cost }), { units: 0, cost: 0 }),
+    dropProducts: list => {
+      const no = list.map(p => store.whyStays(p)).find(Boolean); if (no) return no
+      const cs = writeOff(list.filter(p => !untouched(p, { orders, transfers, counts: stockCounts })), extra), ids = list.map(p => p.id)
+      setExtra(cs.reduce((m, c) => applyCount(PRODUCTS, m, c.wh, c.lines), extra))
+      if (cs.length) setStockCounts(l => [...cs.map((c, i) => ({ id: 'sc' + (l.length + 1 + i), num: l.length + 1 + i, at: NOW, by: ME.name, ...c })).reverse(), ...l])
+      for (const p of list) { PRODUCTS.splice(PRODUCTS.indexOf(p), 1); GONE.push(p) }
+      keepRemoved(ids, true); setListings(l => ({ ...l })); return null
+    },
+    buffers, setBuffer: (id, n) => setBuffers(b => ({ ...b, [id]: n })), feed: { wait, log: feedLog, auto: feedAuto }, sendFeed, setFeedAuto,
     sendPayLink: (o, amount, chatId) => {   // takes the order itself: a new one is not in `orders` yet
       const ask = askFor(o, amount); if (ask === null) return false
       const chat = chats.find(c => c.id === chatId) ?? chatOf(o), left = ask === undefined ? 0 : dueOf({ ...o, ...prepayPatch(o, ask) })
@@ -307,7 +331,7 @@ export default function App() {
       setExtra(r); setTransfers(l => l.map(y => y.id === x.id ? { ...y, undone: true } : y)); setTxns(l => l.filter(y => y.transfer !== x.id))
       const back = x.order; if (back) setIncoming(l => [back, ...l.filter(y => y.id !== back.id)]); return null },
     setCost: (id, cost) => { const p = PRODUCTS.find(x => x.id === id); if (!p || !(cost > 0) || cost === p.cost) return
-      const was = p.cost; setOrders(os => keepCost(os, { id, cost: was })); p.cost = cost; setTransfers(l => forgetCost(l, id))
+      const was = p.cost; setOrders(os => keepCost(os, { id, cost: was })); p.cost = cost; keepTypedCost(p); setTransfers(l => forgetCost(l, id))
       setCostLog(l => [{ productId: id, at: NOW, by: ME.name, was, now: cost, why: 'hand' }, ...l]) }, costLog,
     countStock: (wh, lines) => { setExtra(applyCount(PRODUCTS, extra, wh, lines)); setStockCounts(l => [{ id: 'sc' + (l.length + 1), num: l.length + 1, at: NOW, wh, lines, by: ME.name }, ...l]) },
     newOrder: (customerId, preset) => {
@@ -316,7 +340,7 @@ export default function App() {
     },
     }
     return store
-  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go, tasks, extra, transfers, incoming, stockCounts, promos, codes, costLog])
+  }, [orders, allDeals, chats, focusChat, templates, custEdits, txns, listings, go, tasks, extra, transfers, incoming, stockCounts, promos, codes, costLog, buffers, wait, feedLog, feedAuto])
 
   const counts: Partial<Record<Route, number>> = {
     orders: orders.filter(o => o.status === 'new').length,

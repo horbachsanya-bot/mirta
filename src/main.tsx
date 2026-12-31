@@ -3,5 +3,6 @@ import { createRoot } from 'react-dom/client'
 import '@fontsource-variable/onest'
 import './styles.css'
 import App from './App'
+import { restore } from './keep'
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+void restore().then(() => createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>))

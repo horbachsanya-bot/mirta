@@ -1,9 +1,10 @@
 import { can } from '../team'
 import { useState } from 'react'
-import { Store, ImagePlus, Check } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, SHOP_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, listingStatus, money, parseProductRows, productErrors, productGaps, publishListing, suggestSku,
+import { Store, ImagePlus, Check, RefreshCw } from 'lucide-react'
+import { CHANNELS, CHANNEL_IDS, SHOP_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, product, listingStatus, money, parseProductRows, productErrors, productGaps, publishListing, suggestSku,
   type ChannelId, type Product, type ProductInput } from '../data'
-import { useStore, Badge, Channel, Modal, Seg } from '../ui'
+import { useStore, Badge, Channel, Modal, Seg, Thumb, Opts, baseName } from '../ui'
+import { shopFeed, grouped, type FeedLine, type Sent } from '../feed'
 import { t, cur, toShown, fromShown } from '../i18n'
 import { tp } from './Insights'
 import { ProductForm } from './ProductForm'
@@ -15,7 +16,7 @@ const shown = (usd: number) => +toShown(usd).toFixed(2)
 /** Where the product is on sale: one row per shop with its status, its price there and the next step. */
 /** `all`: the variants of one product, they are put on sale and taken off together; a price is typed for the variant shown. */
 export function Listings({ p, all = [p], buffer, onEdit }: { p: Product; all?: Product[]; buffer: number; onEdit: () => void }) {
-  const { listings, setListing, toast } = useStore()
+  const { listings, setListing, toast, promos, feed } = useStore(), told = shopFeed(p, listings, promos, buffer)
   const gaps = [...new Set(all.flatMap(productGaps))]
   const publish = (ch: ChannelId) => { const l = gaps.length ? null : publishListing(p, ch, listings[p.id]?.[ch])
     if (!l) return toast(t('Add {0} first', gaps.map(g => t(g)).join(` ${t('and')} `)))
@@ -28,10 +29,10 @@ export function Listings({ p, all = [p], buffer, onEdit }: { p: Product; all?: P
       {gaps.length > 0 && <div className="hint t-amber"><ImagePlus size={15} /><span className="grow">{t('Before publishing, add:')} {gaps.map(g => t(g)).join(', ')}.</span>
         {gaps.includes('photo') && <button className="btn sm" onClick={onEdit}>{t('Add a photo')}</button>}</div>}
       <div className="lst">{SHOP_IDS.map(ch => { const l = listings[p.id]?.[ch], st = listingStatus(p, ch, listings, buffer), byGuard = st === 'paused' && l?.state === 'active'
-        return <div key={ch} className="lst-r">
+        return <div key={ch} className="lst-r lst-s">
           <span className="row gap6" style={{ minWidth: 0 }}><Channel id={ch} label={false} /><span className="ellipsis">{chName(ch)}</span></span>
           <span className="row wrap gap6"><Badge tone={LISTING[st].tone}>{t(LISTING[st].label)}</Badge>
-            <span className="small muted">{st === 'rejected' && l?.reason ? t(l.reason) + '.' : byGuard ? t('By the oversell guard: stock is at the safety buffer.') : t(LISTING[st].hint)}</span></span>
+            <span className="small muted">{st === 'rejected' && l?.reason ? t(l.reason) + '.' : byGuard ? t('By the oversell guard: stock is at the safety buffer.') : told[ch] ? <span className="num" style={{ whiteSpace: 'normal' }}>{t(feed.wait.some(x => x.productId === p.id && x.ch === ch) ? 'Not sent yet: {0}, {1} pcs' : 'Sent to the shop: {0}, {1} pcs', money(told[ch]!.price, 2), told[ch]!.qty)}</span> : t(LISTING[st].hint)}</span></span>
           <span className="row gap6">{l && l.state !== 'archived' && <label className="field lst-p" title={t('Price on {0}', chName(ch))}><span className="faint">{cur()}</span><input inputMode="decimal" defaultValue={shown(l.price ?? p.price)} key={shown(l.price ?? p.price)} aria-label={t('Price on {0}', chName(ch))}
             onBlur={e => { const v = Number(e.target.value.replace(',', '.')); if (v > 0 && v !== shown(l.price ?? p.price)) { setListing(p.id, ch, { ...l, price: v === shown(p.price) ? undefined : fromShown(v) }); toast(t('Price on {0} is {1}', chName(ch), money(fromShown(v), 2))) } else e.target.value = String(shown(l.price ?? p.price)) }} /></label>}</span>
           <span className="row wrap gap6" style={{ justifyContent: 'flex-end' }}>
@@ -89,4 +90,24 @@ export function AddProducts({ onClose }: { onClose: () => void }) {
       </div>}
     </Modal>
   )
+}
+
+/** Prices and stock on their way to the shops: what waits and what was sent. Demo: the shops are told nothing for real. */
+export function ShopFeed({ onClose }: { onClose: () => void }) {
+  const { feed, sendFeed, setFeedAuto, toast } = useStore(), [all, setAll] = useState(false)
+  const step = (a: string | undefined, b: string | undefined) => a === b ? <span className="muted">{b}</span> : <>{a !== undefined && <span className="muted">{a} → </span>}<b style={{ fontWeight: 600 }}>{b}</b></>
+  const cell = (l: FeedLine, k: (s: Sent) => string) => step(l.was && k(l.was), l.now && k(l.now))
+  const rows = (lines: FeedLine[], id: string) => <div className="lst" data-testid={id}>{grouped(lines).map((l, i) => { const p = product(l.productId); return <div key={i} className="lst-r feed-r"><span className="row" style={{ minWidth: 0 }}><Thumb p={p} /><span className="o-cell"><span className="ellipsis" style={{ fontWeight: 550 }}>{baseName(p)}</span><Opts p={p} /></span></span>
+    <span className="num">{l.now ? <>{cell(l, s => money(s.price, 2))}<br />{cell(l, s => s.qty + ' ' + t('pcs'))}</> : <span className="muted">{t('Taken off sale')}</span>}</span>
+    <span className="row wrap gap4">{l.chs.map(c => <Channel key={c} id={c} label={false} />)}</span></div> })}</div>
+  const log = all ? feed.log : feed.log.slice(0, 40)
+  return <Modal onClose={onClose} title={t('Prices and stock in the shops')} className="doc-modal">
+    <div className="sec col" style={{ gap: 14 }} data-testid="shop-feed">
+      <div className="hint"><Store size={15} /><span>{t('Demo: the app works out what each shop should show and writes it down here. No shop is really connected, nothing leaves this page.')}</span></div>
+      <button type="button" className="row" role="switch" aria-checked={feed.auto} onClick={() => setFeedAuto(!feed.auto)} style={{ textAlign: 'left' }}><span className={'switch' + (feed.auto ? ' on' : '')} /><span><b style={{ fontWeight: 600, display: 'block' }}>{t('Send every change at once')}</b><span className="small muted">{t('A sale, a purchase, a new price or a promotion goes to all shops where the product is on sale.')}</span></span></button>
+      {!feed.auto && <div className="col" style={{ gap: 8 }}><div className="row between"><b style={{ fontWeight: 600 }}>{t('Waiting')}</b><button className="btn primary" disabled={!feed.wait.length} onClick={() => { sendFeed(); toast(t('Sent to the shops (demo)')) }}><RefreshCw size={14} />{t('Send to the shops')}</button></div>
+        {feed.wait.length ? rows(feed.wait, 'feed-wait') : <span className="muted">{t('Nothing waits: the shops show the same as the catalogue.')}</span>}</div>}
+      <div className="col" style={{ gap: 8 }}><b style={{ fontWeight: 600 }}>{t('Sent')}</b>{log.length ? rows(log, 'feed-log') : <span className="muted">{t('No changes yet. Change a price or create an order, and it will show here.')}</span>}
+        {feed.log.length > log.length && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setAll(true)}>{t('Show all')}</button>}</div>
+    </div></Modal>
 }

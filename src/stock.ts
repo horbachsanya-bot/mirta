@@ -1,7 +1,7 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
 // Demo only: three warehouses at the start, a new one is kept while the app is open, a person marks when a transfer has come, nothing is sent to a carrier or to an accounting system.
 import { t } from './i18n.ts'
-import { PRODUCTS, NOW, DAY, type Txn, type Order, type OrderItem, type OrderStatus, type Product } from './data.ts'
+import { PRODUCTS, GONE, NOW, DAY, type Txn, type Order, type OrderItem, type OrderStatus, type Product } from './data.ts'
 
 export interface Warehouse { id: string; name: string; city: string; note: string; removed?: boolean }
 export const MAIN = 'main'
@@ -217,7 +217,7 @@ export function shortTxns(counts: StockCount[]): Txn[] {
       for (let i = out.length - 1; i >= 0 && found > 0; i--) if (out[i].l.productId === l.productId) { const n = Math.min(found, out[i].qty); out[i].qty -= n; found -= n } }
     for (const l of x.lines) if (l.counted < l.was) out.push({ x, l, qty: l.was - l.counted })
   }
-  return out.filter(s => s.qty > 0 && s.l.cost > 0).map(({ x, l, qty }): Txn => ({ id: 'short' + x.id + l.productId, at: x.at, kind: 'loss', category: 'Stock shortage', amount: qty * l.cost, method: 'Write-off', ref: `Count No. ${x.num}: ${PRODUCTS.find(p => p.id === l.productId)?.name ?? ''} × ${qty}` }))
+  return out.filter(s => s.qty > 0 && s.l.cost > 0).map(({ x, l, qty }): Txn => ({ id: 'short' + x.id + l.productId, at: x.at, kind: 'loss', category: 'Stock shortage', amount: qty * l.cost, method: 'Write-off', ref: `Count No. ${x.num}: ${[...PRODUCTS, ...GONE].find(p => p.id === l.productId)?.name ?? ''} × ${qty}` }))
 }
 const sent = [{ productId: P(14), qty: 10 }, { productId: P(17), qty: 8 }]
 export const TRANSFERS: Transfer[] = [
@@ -231,11 +231,12 @@ export const COUNTS: StockCount[] = [
   { id: 'sc1', num: 1, at: NOW - 30 * DAY, wh: MAIN, lines: [{ productId: P(2), was: 64, counted: 66, cost: PRODUCTS[2].cost }, { productId: P(4), was: 30, counted: 27, cost: PRODUCTS[4].cost }, { productId: P(7), was: 18, counted: 18, cost: PRODUCTS[7].cost }], by: 'Leon Fischer' },
 ]
 
-// Promotions: a discount on one product, or on every product of a category, between two days. Demo only: the price goes into new orders made by hand; shops and marketplaces are not told.
-export interface Promo { id: string; productId: string; /** set: the whole category, productId is '' */ category?: string; pct: number; from: number; to: number }
-const covers = (p: Pick<Promo, 'productId' | 'category'>, x: Product) => p.category ? p.category === x.category : p.productId === x.id
-/** The products a promotion covers: one, or the whole category as it is now. */
-export const promoProducts = (p: Pick<Promo, 'productId' | 'category'>) => PRODUCTS.filter(x => covers(p, x))
+// Promotions: a discount on one product, or on every product of a category, between two days. Demo only: the price goes into new orders made by hand and, as a demo, to the shops (src/feed.ts).
+export interface Promo { id: string; productId: string; /** set: the whole category, productId is '' */ category?: string; /** set: all variants of one product (Family.key), productId is '' */ group?: string; pct: number; from: number; to: number }
+type Covered = Pick<Promo, 'productId' | 'category' | 'group'>
+const covers = (p: Covered, x: Product) => p.category ? p.category === x.category : p.group ? p.group === (x.group ?? x.id) : p.productId === x.id
+/** The products a promotion covers: one, the variants of one, or the whole category as it is now. A removed product counts only when there is no other, for promotions that are over. */
+export const promoProducts = (p: Covered) => { const l = PRODUCTS.filter(x => covers(p, x)); return l.length ? l : GONE.filter(x => covers(p, x)) }
 export type PromoState = 'on' | 'soon' | 'over'
 export const promoState = (p: Promo, now = NOW): PromoState => now < p.from ? 'soon' : now > p.to ? 'over' : 'on'
 export const promoFor = (promos: Promo[], x: Product, now = NOW) => promos.find(p => covers(p, x) && promoState(p, now) === 'on')
@@ -244,13 +245,13 @@ export const promoPrice = (price: number, pct: number) => Math.round(price * (10
 export const priceNow = (promos: Promo[], p: Product, now = NOW) => { const pr = promoFor(promos, p, now); return pr ? promoPrice(p.price, pr.pct) : p.price }
 /** Returns the new list, or the reason as text when the promotion cannot be started. */
 export function addPromo(promos: Promo[], x: Omit<Promo, 'id'>, now = NOW): Promo[] | string {
-  if (!x.productId && !x.category) return 'Pick a product'
+  if (!x.productId && !x.category && !x.group) return 'Pick a product'
   if (!Number.isInteger(x.pct) || x.pct < 1 || x.pct > 90) return 'The discount is a whole number from 1 to 90'
   if (!(x.to > x.from)) return 'The last day is before the first one'
   if (x.to < now) return 'These days have already passed'
   // one product never sits in two promotions at once, so there is no question which discount wins
   const mine = promoProducts(x)
-  if (promos.some(p => promoState(p, now) !== 'over' && p.from <= x.to && x.from <= p.to && mine.some(y => covers(p, y)))) return x.category ? 'A product of this category already has a promotion on these days' : 'This product already has a promotion on these days'
+  if (promos.some(p => promoState(p, now) !== 'over' && p.from <= x.to && x.from <= p.to && mine.some(y => covers(p, y)))) return x.category ? 'A product of this category already has a promotion on these days' : x.group ? 'A variant of this product already has a promotion on these days' : 'This product already has a promotion on these days'
   return [{ ...x, id: 'pr' + (promos.length + 1) }, ...promos]
 }
 /** A running promotion ends now and stays in the list; one that has not started is removed. */
@@ -315,3 +316,17 @@ export function withItems(o: Order, items: OrderItem[], codes: Pick<PromoCode, '
 /** Units each product gains or loses in the reserve when the goods change; nothing for an imported order. */
 export const reserveShift = (o: Pick<Order, 'id' | 'items'>, items: OrderItem[]): Line[] => imported(o) ? []
   : [...new Set([...o.items, ...items].map(i => i.productId))].map(id => { const n = (l: OrderItem[]) => l.reduce((s, i) => i.productId === id ? s + i.qty : s, 0); return { productId: id, qty: n(items) - n(o.items) } }).filter(l => l.qty)
+
+// --- Taking a product or a variant out of the catalogue
+/** Why it has to stay, or '' when it can go. Units in stock do not hold it: they are written off (see `writeOff`). */
+export function whyStays(p: Product, x: { orders: Order[]; transfers: Transfer[]; incoming: Incoming[]; promos: Promo[] }, now = NOW): string {
+  if (x.orders.some(o => !imported(o) && o.items.some(i => i.productId === p.id) && (notShipped(o) || o.status === 'shipped' || toReceive(o) || o.held))) return 'It is in orders that are not closed yet'
+  if (onRoad(x.transfers).some(y => y.road!.some(l => l.productId === p.id))) return 'Units of it are on the way between warehouses'
+  if (x.incoming.some(y => y.lines.some(l => l.productId === p.id))) return 'A supplier is to bring it: receive or cancel that delivery first'
+  if (x.promos.some(y => y.productId === p.id && promoState(y, now) !== 'over')) return 'It has a promotion: end it first'
+  return ''
+}
+/** Never sold, moved or counted: a card made by mistake, whose units are only a typed number. */
+export const untouched = (p: Product, x: { orders: Order[]; transfers: Transfer[]; counts: StockCount[] }) => p.id.startsWith('n') && !x.orders.some(o => o.items.some(i => i.productId === p.id)) && ![...x.transfers, ...x.counts].some(y => y.lines.some((l: { productId: string }) => l.productId === p.id))
+/** Counts to zero of what is left in every warehouse: Money then shows the units as a shortage. */
+export const writeOff = (list: Product[], extra: Extra): { wh: string; lines: CountLine[] }[] => openWh().map(w => ({ wh: w.id, lines: list.flatMap(p => { const was = qtyAt(p, w.id, extra); return was > 0 ? [{ productId: p.id, was, counted: 0, cost: p.cost }] : [] }) })).filter(c => c.lines.length)

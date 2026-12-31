@@ -367,7 +367,9 @@ export const byId = <T extends { id: string }>(list: T[], id: string) => list.fi
 export const customer = (id: string) => byId(CUSTOMERS, id)
 /** City and country without a stray comma: imported buyers may have neither. */
 export const place = (c: Customer) => [c.city, c.country].filter(Boolean).join(', ')
-export const product = (id: string) => byId(PRODUCTS, id)
+/** Products taken out of the catalogue: no list shows them, old orders, transfers and counts still find them by id. */
+export const GONE: Product[] = []
+export const product = (id: string) => GONE.find(p => p.id === id) ?? byId(PRODUCTS, id)
 export const member = (id: string) => byId(TEAM, id)
 export const initials = (name: string) => name.split(' ').map(w => w[0]).slice(0, 2).join('')
 export function ago(t: number) {
@@ -1214,7 +1216,11 @@ export interface Family { key: string; name: string; list: Product[] }
 export const families = (products: Product[]): Family[] => { const m = new Map<string, Family>()
   for (const p of products) { const key = p.group ?? p.id, f = m.get(key); f ? f.list.push(p) : m.set(key, { key, name: p.base ?? p.name, list: [p] }) }
   return [...m.values()] }
-export const familyOf = (p: Product) => families(PRODUCTS).find(f => f.key === (p.group ?? p.id))!
+export const familyOf = (p: Product): Family => families(PRODUCTS).find(f => f.key === (p.group ?? p.id)) ?? families([p])[0]
+/** The number for the next product id: never one that was used, also by a removed product. */
+export const nextN = () => Math.max(PRODUCTS.length, ...[...PRODUCTS, ...GONE].map(p => Number(p.id.match(/^n(\d+)$/)?.[1] ?? 0))) + 1
+/** The catalogue as the demo starts, before anything kept in the browser is added. */
+export const SEEDED = [...PRODUCTS]
 /** The attributes of a product with all their values, in the order they appear. */
 export const optionsOf = (list: Product[]): Option[] => { const m = new Map<string, Set<string>>()
   for (const p of list) for (const [k, v] of Object.entries(p.opts ?? {})) m.set(k, (m.get(k) ?? new Set()).add(v))

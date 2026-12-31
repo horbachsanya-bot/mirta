@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Pencil, Plus, Trash2 } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, TEAM, PIPELINES, MAIN_PIPE, pipeOf, PRODUCTS, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, conversion, periodBefore, growth, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
+import { CHANNELS, CHANNEL_IDS, TEAM, PIPELINES, MAIN_PIPE, pipeOf, PRODUCTS, product, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, conversion, periodBefore, growth, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
 import { useStore, useQuick, QUICK, Filters, Bars, Delta, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
 
@@ -106,7 +106,7 @@ export function Analytics() {
   const sold = new Map<string, { rev: number; profit: number }>()
   good.forEach(o => { const pr = orderProfit(o); const sub = o.items.reduce((s, i) => s + i.qty * i.price, 0) || 1
     o.items.forEach(i => { const share = (i.qty * i.price) / sub; const cur = sold.get(i.productId) ?? { rev: 0, profit: 0 }; sold.set(i.productId, { rev: cur.rev + i.qty * i.price, profit: cur.profit + pr.profit * share }) }) })
-  const byProfit = [...sold.entries()].map(([id, v]) => ({ p: PRODUCTS.find(p => p.id === id)!, ...v, margin: v.rev ? v.profit / v.rev : 0 })).sort((a, b) => b.profit - a.profit)
+  const byProfit = [...sold.entries()].map(([id, v]) => ({ p: product(id), ...v, margin: v.rev ? v.profit / v.rev : 0 })).sort((a, b) => b.profit - a.profit)
   const top = byProfit.slice(0, 4), worst = byProfit[byProfit.length - 1]
   return (
     <div className="pad grid">

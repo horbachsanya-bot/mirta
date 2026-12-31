@@ -720,3 +720,5 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
   .app.peek { --side: 68px; } .app.peek .side { width: 252px; background: var(--canvas); box-shadow: 18px 0 50px rgba(0, 0, 0, .14); }
 }
 .me-pop { white-space: normal; grid-template-columns: minmax(0, 1fr); }   /* the menu keeps its lines whole, this panel must wrap */
+.feed-r { grid-template-columns: minmax(0, 1.4fr) minmax(130px, 1fr) minmax(0, 1fr); align-items: center; } @media (max-width: 560px) { .feed-r { grid-template-columns: minmax(0, 1fr) auto; } .feed-r > :last-child { grid-column: 1 / -1; } }
+@media (max-width: 860px) { .lst-s { grid-template-columns: 104px minmax(0, 1fr); } .lst-s > :nth-child(-n + 2) { grid-column: 1 / -1; } }   /* the shop, its status, then the price and the buttons */

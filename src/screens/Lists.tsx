@@ -1,8 +1,9 @@
 import { Fragment, useEffect, useState } from 'react'
 import { priceNow, comingIn } from '../stock'
-import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload, Pencil } from 'lucide-react'
+import { Search, LayoutGrid, List, X, Plus, ShieldCheck, ChevronDown, ChevronRight, MessageCircle, PackagePlus, Copy, Users, Upload, Pencil, RefreshCw } from 'lucide-react'
 import { TAG_PRESETS, CUSTOMERS, PRODUCTS, CHANNELS, SHOP_IDS, SWATCH, families, familyOf, optionsOf, type Family, CHANNEL_IDS, money, ago, agoText, allocation, listingSummary, sellingOn, customerSummary, daysLeft, buyerRisk, RISK, restock, restockList, duplicateGroups, newCustomer, customerMatches, dayLabel, clock, type RestockLevel, type DupGroup, type Customer, type ChannelId, type Product, place } from '../data'
-import { Listings, AddProducts } from './ProductParts'
+import { Listings, AddProducts, ShopFeed } from './ProductParts'
+import { hasKept, forgetAll } from '../keep'
 import { ProductForm } from './ProductForm'
 import { tp } from './Insights'
 import ImportData from './ImportData'
@@ -121,10 +122,9 @@ const total = (l: Product[], f: (p: Product) => number) => l.reduce((n, p) => n 
 
 /** The catalogue: one row per product, its variants inside. Filters look at the variants, so "Black, M" finds the shirt and shows only that one. */
 export function Products() {
-  const { listings, promos, incoming } = useStore()
+  const { listings, promos, incoming, buffers, setBuffer, feed } = useStore(), [feeding, setFeeding] = useState(false), [resetting, setResetting] = useState(false)
   const [openId, setOpenId] = useState<string | null>(null), [pickId, setPickId] = useState(''), [adding, setAdding] = useState(false), [editing, setEditing] = useState<Family | null>(null), [buying, setBuying] = useState(false)
   useQuick('product', () => setAdding(true))
-  const [buffers, setBuffers] = useState<Record<string, number>>({})
   const toBuy = restockList(PRODUCTS, undefined, undefined, comingIn(incoming)).length
   const buf = (p: Product) => buffers[p.id] ?? 3, sum = (p: Product) => listingSummary(p, listings, buf(p))
   const [q, setQ] = useState(''), [cat, setCat] = useState<string[]>([]), [attr, setAttr] = useState<string[]>([]), [stock, setStock] = useState<string[]>([]), [shop, setShop] = useState<string[]>([])
@@ -161,7 +161,7 @@ export function Products() {
       {p.opts && <div className="col" style={{ gap: 8 }}><span className="row wrap" style={{ gap: '4px 12px' }}><b style={{ fontWeight: 600 }}>{t('Variants')}</b><span className="small muted">{f.list.length < all.length ? t('{0} of {1} fit the filters', f.list.length, all.length) : t('Pick one to see its cost, shops and stock.')}</span></span>
         <div className="v-pick" role="radiogroup" aria-label={t('Variants')}>{f.list.map(x => <button key={x.id} className={'opt' + (x === p ? ' on' : '')} role="radio" aria-checked={x === p} onClick={() => setPickId(x.id)}><Thumb p={x} /><span className="o-cell grow"><Opts p={x} /><span className="small muted num ellipsis">{x.sku}</span></span>
           <span className="o-cell num" style={{ textAlign: 'right', justifyItems: 'end' }}><b style={{ fontWeight: 550 }}>{price([x])}</b><span className="small" style={{ color: stateOf(x) === 'out' ? 'var(--tone-red)' : stateOf(x) === 'low' ? 'var(--tone-amber)' : 'var(--text-2)' }}>{freeOf(x) > 0 ? t('{0} free', freeOf(x)) : t('Out of stock')}</span></span></button>)}</div></div>}
-      {can('money') && <CostField key={p.id} p={p} />}<Listings p={p} all={all} buffer={buf(p)} onEdit={() => setEditing(familyOf(p))} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffers(b => ({ ...b, [p.id]: v }))} /></div> }
+      {can('money') && <CostField key={p.id} p={p} />}<Listings p={p} all={all} buffer={buf(p)} onEdit={() => setEditing(familyOf(p))} /><Guard p={p} buffer={buf(p)} onBuffer={v => setBuffer(p.id, v)} /></div> }
   const set = [cat, attr, stock, shop].filter(x => x.length).length
   return (
     <div className="col" style={{ height: '100%' }}>
@@ -174,6 +174,7 @@ export function Products() {
           {set > 0 && <button className="btn ghost" onClick={clear}><X size={14} />{t('Clear')}</button>}</Filters>
         <span className="row" style={{ marginLeft: 'auto', gap: 8, flexWrap: 'wrap' }}><span className="small muted num only-d" title={can('money') ? t('{0} in stock at cost', money(value)) : undefined}>{list.length} {tn(list.length, 'product', 'products')}</span>
         <Seg value={view} onChange={setView} options={[{ value: 'list', label: <List size={14} />, title: t('List') }, { value: 'grid', label: <LayoutGrid size={14} />, title: t('Grid') }]} />
+        <button className={'btn' + (!feed.auto && feed.wait.length ? '' : ' icon')} onClick={() => setFeeding(true)} title={t('Prices and stock in the shops')} aria-label={t('Prices and stock in the shops')} data-testid="feed"><RefreshCw size={15} />{!feed.auto && feed.wait.length > 0 && <span className="count hot">{feed.wait.length}</span>}</button>
         <button className="btn" onClick={() => setBuying(true)}><PackagePlus size={15} />{t('To restock')}{toBuy > 0 && <span className="count hot">{toBuy}</span>}</button>
         <button className="btn primary m-icon" onClick={() => setAdding(true)} aria-label={t('Add products')}><Plus size={15} /><span>{t('Add products')}</span></button></span>
       </div>
@@ -188,6 +189,9 @@ export function Products() {
           <div className="mlist">{list.map(f => { const l = f.list, on = openId === f.key; return <Fragment key={f.key}><button className="mrow" data-product={f.key} onClick={() => toggle(f)} aria-expanded={on}><Thumb p={l[0]} size="md" /><span className="grow col gap4" style={{ minWidth: 0 }}><span className="row between"><b style={{ fontWeight: 550 }} className="ellipsis">{t(f.name)}</b><b className="num" style={{ whiteSpace: 'nowrap' }}>{price(l)}</b></span>{line(l)}<span className="row between wrap small muted" style={{ gap: '4px 10px' }}><span className="num" style={{ whiteSpace: 'nowrap' }}>{sku(f)}, {total(l, p => p.stock)} {t('pcs')}</span><span className="row wrap gap6">{stockBadge(l)}{shops(l)}</span></span></span></button>
             {on && <div className="mrow expand">{card(f)}</div>}</Fragment> })}</div>
         </> : <div className="pgrid">{list.map(f => { const l = f.list; return <button key={f.key} className="card p-card" onClick={() => setEditing(familyOf(l[0]))} aria-label={t('Edit the product') + ': ' + t(f.name)}><Thumb p={l[0]} size="lg" /><span className="p-card-b"><b style={{ fontWeight: 550 }} className="ellipsis" title={t(f.name)}>{t(f.name)}</b>{line(l)}<span className="row between"><span className="num" style={{ fontWeight: 600 }}>{price(l)}</span><span className="small muted num">{total(l, p => p.stock)} {t('pcs')}</span></span><span>{stockBadge(l)}</span></span></button> })}</div>}
+        {hasKept() && <p className="small muted row wrap" style={{ padding: '14px 20px', gap: '4px 12px' }} data-testid="kept"><span>{t('Your products, their photos and shops are kept in this browser. Orders, stock movements and money start anew after a reload.')}</span><button className="btn sm ghost" onClick={() => setResetting(true)}>{t('Back to the demo catalogue')}</button></p>}
+        {feeding && <ShopFeed onClose={() => setFeeding(false)} />}
+        {resetting && <Modal onClose={() => setResetting(false)} title={t('Back to the demo catalogue')}><div className="sec">{t('The products you added, your photos and every change to the cards are deleted from this browser. This cannot be undone. The page will reload.')}</div><div className="sec row" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={() => setResetting(false)}>{t('Keep it')}</button><button className="btn primary" onClick={() => void forgetAll()}>{t('Delete my changes')}</button></div></Modal>}
         {adding && <AddProducts onClose={() => setAdding(false)} />}
         {editing && <Modal onClose={() => setEditing(null)} title={t('Edit the product')} className="doc-modal"><ProductForm fam={editing} onClose={() => setEditing(null)} /></Modal>}
         {buying && <RestockPlan onClose={() => setBuying(false)} />}

@@ -29,10 +29,12 @@ const ART: Record<string, [number, string]> = {
 }
 export const artOf = (id: string): string | undefined => { const a = ART[id]; return a && 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>${bg(a[0])}${a[1]}</svg>`) }
 
+/** The pictures behind the addresses, so they can be kept in the browser (src/keep.ts). */
+export const FILES = new Map<string, Blob>()
 /** Files picked on this computer as addresses for <img>. What the browser cannot show as a picture is counted in `bad`. Nothing is uploaded. */
 export async function readPhotos(files: Iterable<File>): Promise<{ urls: string[]; bad: number }> {
   const got = await Promise.all([...files].map(f => new Promise<string | null>(done => {
     const url = URL.createObjectURL(f), img = new Image()
-    img.onload = () => done(url); img.onerror = () => { URL.revokeObjectURL(url); done(null) }; img.src = url })))
+    img.onload = () => { FILES.set(url, f); done(url) }; img.onerror = () => { URL.revokeObjectURL(url); done(null) }; img.src = url })))
   return { urls: got.filter(u => u !== null), bad: got.filter(u => u === null).length }
 }

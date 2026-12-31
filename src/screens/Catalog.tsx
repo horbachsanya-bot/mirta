@@ -3,12 +3,13 @@ import { can } from '../team'
 import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Truck, Undo2, X } from 'lucide-react'
 import { t, tn, cur, toShown, fromShown } from '../i18n'
-import { PRODUCTS, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
+import { tp } from './Insights'
+import { PRODUCTS, GONE, families, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Filters, Badge, freeText, Seg, Modal } from '../ui'
 import { WAREHOUSES, MAIN, ROAD, onRoad, reservedAt, freeAt, goodUnits, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, lastPurchase, comingIn, isOverdue, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
-const prod = (id: string) => PRODUCTS.find(p => p.id === id)
+const prod = (id: string) => [...PRODUCTS, ...GONE].find(p => p.id === id)   // old transfers and counts may name a removed one
 const goods = (lines: { productId: string; qty?: number }[]) => lines.map(l => t(prod(l.productId)?.name ?? '') + (l.qty ? ' × ' + l.qty : '')).join(', ')
 const when = (at: number) => <span className="muted num">{dayLabel(at)}, {clock(at)}</span>
 const Name = ({ p }: { p: Product }) => <span><span style={{ fontWeight: 550, display: 'block' }}>{t(p.name)}</span><span className="small muted num">{p.sku}</span></span>
@@ -234,30 +235,32 @@ export function Promos() {
 function PromoList({ view, set }: { view: PromoView; set: (v: PromoView) => void }) {
   const { promos, addPromo, endPromo, toast } = useStore()
   const [pid, setPid] = useState(''), [pct, setPct] = useState(''), [from, setFrom] = useState(iso(NOW)), [to, setTo] = useState(iso(NOW + 7 * DAY)), [open, setOpen] = useState(false)
-  // the list holds products and whole categories: a category is 'cat:' plus its name
-  const cat = pid.startsWith('cat:') ? pid.slice(4) : '', p = cat ? undefined : prod(pid), after = p && Number(pct) > 0 ? promoPrice(p.price, Number(pct)) : null
-  const inCat = cat ? promoProducts({ productId: '', category: cat }) : [], below = Number(pct) > 0 ? inCat.filter(x => promoPrice(x.price, Number(pct)) <= x.cost).length : 0
+  // the list holds products, products with all their variants ('fam:' plus the key) and whole categories ('cat:' plus the name)
+  const many = families(PRODUCTS).filter(f => f.list.length > 1)
+  const cat = pid.startsWith('cat:') ? pid.slice(4) : '', fam = pid.startsWith('fam:') ? many.find(f => f.key === pid.slice(4)) : undefined, p = cat || fam ? undefined : prod(pid), after = p && Number(pct) > 0 ? promoPrice(p.price, Number(pct)) : null
+  const inCat = cat || fam ? promoProducts({ productId: '', category: cat || undefined, group: fam?.key }) : [], below = Number(pct) > 0 ? inCat.filter(x => promoPrice(x.price, Number(pct)) <= x.cost).length : 0
   const count = (n: number) => n + ' ' + tn(n, 'product', 'products')
-  const start = () => { const err = addPromo({ productId: cat ? '' : pid, category: cat || undefined, pct: Number(pct), from: dayStart(from), to: dayStart(to) + DAY - 1 }); if (err) return toast(t(err))
-    toast(t('Promotion saved: {0}, −{1}%', t(cat || p!.name), pct)); setPid(''); setPct(''); setOpen(false) }
+  const start = () => { const err = addPromo({ productId: cat || fam ? '' : pid, category: cat || undefined, group: fam?.key, pct: Number(pct), from: dayStart(from), to: dayStart(to) + DAY - 1 }); if (err) return toast(t(err))
+    toast(t('Promotion saved: {0}, −{1}%', t(cat || (fam ?? p!).name), pct)); setPid(''); setPct(''); setOpen(false) }
   // for a category the price and what is left are those of its cheapest and its thinnest product
   const priceOf = (x: Promo) => Math.min(...promoProducts(x).map(y => promoPrice(y.price, x.pct)))
+  const nameOf = (x: Promo) => x.group ? promoProducts(x)[0]?.base ?? '' : prod(x.productId)?.name ?? ''
   const left = (x: Promo) => Math.min(...promoProducts(x).map(y => promoPrice(y.price, x.pct) - y.cost))
   return <Page><div className="toolbar form"><PromoSwitch view={view} set={set} />
     <button className="btn only-m" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? <X size={15} /> : <Plus size={15} />}{t(open ? 'Close' : 'New promotion')}</button>
-    <div className={'fold' + (open ? ' open' : '')}><select className="btn long" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option><optgroup label={t('Whole category')}>{[...new Set(PRODUCTS.map(x => x.category))].map(c => <option key={c} value={'cat:' + c}>{t(c)}, {count(PRODUCTS.filter(x => x.category === c).length)}</option>)}</optgroup><optgroup label={t('One product')}>{PRODUCTS.map(x => <option key={x.id} value={x.id}>{t(x.name)} — {money(x.price)}</option>)}</optgroup></select>
+    <div className={'fold' + (open ? ' open' : '')}><select className="btn long" style={{ maxWidth: 260 }} value={pid} onChange={e => setPid(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option><optgroup label={t('Whole category')}>{[...new Set(PRODUCTS.map(x => x.category))].map(c => <option key={c} value={'cat:' + c}>{t(c)}, {count(PRODUCTS.filter(x => x.category === c).length)}</option>)}</optgroup>{many.length > 0 && <optgroup label={t('All variants of a product')}>{many.map(f => <option key={f.key} value={'fam:' + f.key}>{t(f.name)}, {tp(f.list.length, '{0} variant', '{0} variants')}</option>)}</optgroup>}<optgroup label={t('One product')}>{PRODUCTS.map(x => <option key={x.id} value={x.id}>{t(x.name)} — {money(x.price)}</option>)}</optgroup></select>
     <label className="field" style={{ width: 120 }}><input type="number" min={1} max={90} value={pct} onChange={e => setPct(e.target.value)} placeholder={t('Discount, %')} aria-label={t('Discount, %')} /></label>
     <label className="field" style={{ width: 170 }}><span className="small">{t('From')}</span><input type="date" value={from} onChange={e => setFrom(e.target.value)} aria-label={t('First day')} /></label>
     <label className="field" style={{ width: 170 }}><span className="small">{t('To')}</span><input type="date" value={to} onChange={e => setTo(e.target.value)} aria-label={t('Last day')} /></label>
     <button className="btn primary" onClick={start} disabled={!pid || !pct || !from || !to}><Percent size={15} />{t('Save the promotion')}</button>
     {p && after !== null && can('money') && <span className="small num" data-testid="promo-hint" style={{ color: after <= p.cost ? 'var(--tone-red)' : 'var(--text-2)' }}>{after <= p.cost ? t('Below cost: {0} a piece, you lose {1}', money(after, 2), money(p.cost - after, 2)) : t('{0} a piece, {1} is left', money(after, 2), money(after - p.cost, 2))}</span>}
-    {cat && Number(pct) > 0 && <span className="small num" data-testid="promo-hint" style={{ color: below && can('money') ? 'var(--tone-red)' : 'var(--text-2)' }}>{below && can('money') ? t('{0}, {1} of them below cost', count(inCat.length), below) : t('{0} get the discount', count(inCat.length))}</span>}</div>
-    <span className="grow" /><Demo>Demo: the promo price goes into new orders made by hand. Shops and marketplaces are not updated.</Demo></div>
+    {(cat || fam) && Number(pct) > 0 && <span className="small num" data-testid="promo-hint" style={{ color: below && can('money') ? 'var(--tone-red)' : 'var(--text-2)' }}>{below && can('money') ? t('{0}, {1} of them below cost', count(inCat.length), below) : t('{0} get the discount', count(inCat.length))}</span>}</div>
+    <span className="grow" /><Demo>Demo: the promo price goes into new orders and to the shops. No shop is really connected.</Demo></div>
     <Body><Rows<Promo> rows={promos} id={x => x.id} none="No promotions yet" cols={[
-      { h: 'Product', c: x => x.category ? <span><span style={{ fontWeight: 550, display: 'block' }}>{t(x.category)}</span><span className="small muted">{t('Whole category')}, {count(promoProducts(x).length)}</span></span> : <Name p={prod(x.productId)!} />, s: x => t(x.category || prod(x.productId)!.name) },
+      { h: 'Product', c: x => x.category || x.group ? <span><span style={{ fontWeight: 550, display: 'block' }}>{t(x.category || nameOf(x))}</span><span className="small muted">{x.group ? t('All variants') + ', ' + promoProducts(x).length : t('Whole category') + ', ' + count(promoProducts(x).length)}</span></span> : <Name p={prod(x.productId)!} />, s: x => t(x.category || nameOf(x)) },
       { h: 'Discount', right: true, c: x => <b className="num" style={{ fontWeight: 550 }}>−{x.pct}%</b>, s: x => x.pct },
-      { h: 'Price', right: true, c: x => x.category ? <span className="num">{t('from {0}', money(priceOf(x), 2))}</span> : <span className="num"><s className="faint small">{money(prod(x.productId)!.price, 2)}</s> {money(priceOf(x), 2)}</span>, s: priceOf },
-      ...(can('money') ? [{ h: 'What is left', right: true, c: (x: Promo) => <span className="num" style={{ color: left(x) <= 0 ? 'var(--tone-red)' : undefined }}>{x.category ? t('from {0}', money(left(x), 2)) : money(left(x), 2)}</span>, s: left }] : []),
+      { h: 'Price', right: true, c: x => !x.productId ? <span className="num">{t('from {0}', money(priceOf(x), 2))}</span> : <span className="num"><s className="faint small">{money(prod(x.productId)!.price, 2)}</s> {money(priceOf(x), 2)}</span>, s: priceOf },
+      ...(can('money') ? [{ h: 'What is left', right: true, c: (x: Promo) => <span className="num" style={{ color: left(x) <= 0 ? 'var(--tone-red)' : undefined }}>{!x.productId ? t('from {0}', money(left(x), 2)) : money(left(x), 2)}</span>, s: left }] : []),
       { h: 'Days', c: x => <span className="muted num">{dayLabel(x.from)} – {dayLabel(x.to)}</span>, s: x => x.from },
       { h: 'State', c: x => <Badge tone={PROMO_STATE[promoState(x)][1]}>{t(PROMO_STATE[promoState(x)][0])}</Badge>, s: x => promoState(x) },
       { h: '', right: true, c: x => promoState(x) === 'over' ? null : <button className="btn sm" onClick={() => { endPromo(x.id); toast(t(promoState(x) === 'on' ? 'The promotion is ended' : 'The promotion is cancelled')) }}>{t(promoState(x) === 'on' ? 'End now' : 'Cancel')}</button> },
