@@ -50,7 +50,7 @@ export function Customers() {
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="toolbar">
-        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search customers')} title={t('Name, phone, email or city')} aria-label={t('Name, phone, email or city')} /></label>
+        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input type="search" name="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search customers')} title={t('Name, phone, email or city')} aria-label={t('Name, phone, email or city')} /></label>
         <Filters n={[chan, tag].filter(Boolean).length}><select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId | '')} aria-label={t('First channel')}><option value="">{t('All channels')}</option>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select>
         <select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select></Filters>
         <span className="grow" /><span className="small muted num only-d">{list.length} {tn(list.length, 'customer', 'customers')}</span>
@@ -174,7 +174,7 @@ export function Products() {
   return (
     <div className="col" style={{ height: '100%' }}>
       <div className="toolbar">
-        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={f.q} onChange={e => set({ q: e.target.value })} placeholder={t('Search products')} title={t('Name, SKU or barcode')} aria-label={t('Name, SKU or barcode')} /></label>
+        <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input type="search" name="search" autoComplete="off" value={f.q} onChange={e => set({ q: e.target.value })} placeholder={t('Search products')} title={t('Name, SKU or barcode')} aria-label={t('Name, SKU or barcode')} /></label>
         <Filters n={n}><MultiSelect label={t('Category')} value={f.cat} onChange={cat => set({ cat })} options={cats.map(c => ({ value: c, label: t(c) }))} />
           <MultiSelect label={t('Attributes')} value={f.attr} onChange={attr => set({ attr })} options={options.flatMap(o => o.values.map(v => ({ value: o.name + '|' + v, label: t(v), color: SWATCH[v], group: t(o.name) })))} />
           <MultiSelect label={t('Stock')} value={f.stock} onChange={stock => set({ stock })} options={[{ value: 'in', label: t('In stock') }, { value: 'low', label: t('Running out') }, { value: 'out', label: t('Out of stock') }]} />

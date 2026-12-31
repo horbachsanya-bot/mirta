@@ -47,7 +47,7 @@ export default function Pipeline() {
     <div className="col" style={{ height: '100%' }}>
       <div className="tabs" role="tablist" aria-label={t('Pipelines')} data-testid="pipes">{PIPELINES.map(p => <button key={p.id} role="tab" aria-selected={p === pipe} className={'tab' + (p === pipe ? ' on' : '')} onClick={() => setPipe(p.id)}>{t(p.name)}<span className="count">{found.filter(d => pipeOf(d) === p && d.stage !== 'won' && d.stage !== 'lost').length}</span></button>)}</div>
       <div className="toolbar">
-        <label className="field grow" style={{ maxWidth: 300, minWidth: 160 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search requests')} aria-label={t('Search requests')} /></label>
+        <label className="field grow" style={{ maxWidth: 300, minWidth: 160 }}><Search size={15} /><input type="search" name="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search requests')} aria-label={t('Search requests')} /></label>
         <select className="btn" value={mgr} onChange={e => setMgr(e.target.value)} aria-label={t('Manager')}><option value="">{t('All managers')}</option>{TEAM.slice(0, 3).map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
         <button className="btn" onClick={() => setForm(blank)}><Plus size={15} />{t('New deal')}</button>
         <span className="grow" />

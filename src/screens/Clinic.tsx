@@ -215,7 +215,7 @@ export function ClinicPatients() {
   const missed = (k: number) => k ? <Badge tone="red" dot={false}>{n(k, 'no-show')}</Badge> : null
   return (
     <div>
-      <div className="toolbar"><label className="field grow" style={{ maxWidth: 360 }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search patients')} title={t('Search by name or phone')} aria-label={t('Search by name or phone')} /></label>
+      <div className="toolbar"><label className="field grow" style={{ maxWidth: 360 }}><Search size={15} /><input type="search" name="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search patients')} title={t('Search by name or phone')} aria-label={t('Search by name or phone')} /></label>
         <Filters n={+!!tag}><select className="btn" value={tag} onChange={e => setTag(e.target.value)} aria-label={t('Tag')}><option value="">{t('Any tag')}</option>{allTags.map(x => <option key={x} value={x}>{tagText(x)}</option>)}</select></Filters>
         <span className="grow only-d" /><button className="btn m-icon" onClick={() => setAdding(true)} aria-label={t('New patient')}><UserPlus size={15} /><span>{t('New patient')}</span></button></div>
       {adding && <NewPatientForm onClose={() => setAdding(false)} />}

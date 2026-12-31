@@ -327,7 +327,7 @@ export function TemplatePanel({ items, groups, fill, onPick, onDelete, onSave, c
   return (
     <div className="card col" data-testid="templates" style={{ padding: 6, gap: 2, maxHeight: 280, flex: 'none', overflowY: 'auto' }}>
       <div className="row gap6 tpl-head">
-        <label className="field grow" style={{ minWidth: 0 }}><Search size={14} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search templates')} aria-label={t('Search templates')} /></label>
+        <label className="field grow" style={{ minWidth: 0 }}><Search size={14} /><input type="search" name="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search templates')} aria-label={t('Search templates')} /></label>
         <select className="btn sm" value={g} onChange={e => setG(e.target.value)} aria-label={t('Template group')}><option value="">{t('All, {0}', items.length)}</option>{all.map(x => <option key={x} value={x}>{t(x)}</option>)}</select>
       </div>
       {list.map((x, i) => <div key={x.id}>

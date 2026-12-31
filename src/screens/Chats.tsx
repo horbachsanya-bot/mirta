@@ -49,7 +49,7 @@ export default function Chats() {
     <div className={'chats' + (chat ? ' has-open' : '') + (info ? ' info-open' : '')}>
       <div className="c-list">
         <div className="toolbar">
-          <label className="field" style={{ flex: '1 0 100%' }}><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search chats')} aria-label={t('Search chats')} /></label>
+          <label className="field" style={{ flex: '1 0 100%' }}><Search size={15} /><input type="search" name="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search chats')} aria-label={t('Search chats')} /></label>
           <select className="btn sm" style={{ flex: 1, minWidth: 0, paddingRight: 28 }} value={owner} onChange={e => setOwner(e.target.value as typeof owner)} aria-label={t('Whose chats')}><option value="all">{t('All chats')}</option><option value="mine">{t('Mine')}</option><option value="none">{t('Unassigned')}</option></select>
           <Seg value={filter} onChange={setFilter} options={[{ value: 'all', label: t('All') }, { value: 'unread', label: t('Unread') }]} />
         </div>

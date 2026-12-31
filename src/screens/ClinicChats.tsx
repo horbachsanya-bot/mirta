@@ -36,7 +36,7 @@ export default function ClinicChats() {
   return (
     <div className={'chats' + (chat ? ' has-open' : '') + (info ? ' info-open' : '')}>
       <div className="c-list">
-        <div className="toolbar"><label className="field grow"><Search size={15} /><input value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search by name')} aria-label={t('Search messages')} /></label></div>
+        <div className="toolbar"><label className="field grow"><Search size={15} /><input type="search" name="search" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} placeholder={t('Search by name')} aria-label={t('Search messages')} /></label></div>
         <div className="grow" style={{ overflowY: 'auto', borderTop: '1px solid var(--line)' }}>
           {list.map(c => { const last = c.msgs[c.msgs.length - 1], since = waitsSince(c); return (
             <button key={c.id} className={'chat-row' + (c.id === id ? ' on' : '')} onClick={() => setId(c.id)}>

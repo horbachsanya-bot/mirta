@@ -28,7 +28,7 @@ function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange
 }
 export const Page = ({ children }: { children: ReactNode }) => <div className="col" style={{ height: '100%' }}>{children}</div>
 export const Body = ({ children }: { children: ReactNode }) => <div className="grow" style={{ overflow: 'auto' }}>{children}</div>
-export const Find = ({ q, set, hint, short = hint }: { q: string; set: (s: string) => void; hint: string; short?: string }) => <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input value={q} onChange={e => set(e.target.value)} placeholder={t(short)} title={t(hint)} aria-label={t(hint)} /></label>
+export const Find = ({ q, set, hint, short = hint }: { q: string; set: (s: string) => void; hint: string; short?: string }) => <label className="field grow" style={{ maxWidth: 320, minWidth: 180 }}><Search size={15} /><input type="search" name="search" autoComplete="off" value={q} onChange={e => set(e.target.value)} placeholder={t(short)} title={t(hint)} aria-label={t(hint)} /></label>
 const Owners = ({ v, set }: { v: string; set: (s: string) => void }) => <select className="btn" value={v} onChange={e => set(e.target.value)} aria-label={t('Manager')}><option value="">{t('All owners')}</option>{MANAGERS.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
 const Who = ({ id }: { id: string }) => { const m = TEAM.find(x => x.id === id); return m ? <span className="row gap6"><Avatar name={m.name} hue={m.hue} size="sm" /><span className="ellipsis">{m.name}</span></span> : null }
 const whoName = (id: string) => TEAM.find(x => x.id === id)?.name ?? ''

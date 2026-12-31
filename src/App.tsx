@@ -482,7 +482,7 @@ export default function App() {
     return (
       <Modal onClose={onClose} className="palette">
         <div className="row sec" style={{ padding: '12px 16px' }}><Search size={17} className="faint" />
-          <input autoFocus value={q} placeholder={t(inClinic ? 'Find a patient or page' : 'Find an order, customer, product or page')} aria-label={t('Search everything')} style={{ flex: 1, border: 0, outline: 0, background: 'none', fontSize: 15 }}
+          <input type="search" name="search" autoComplete="off" autoFocus value={q} placeholder={t(inClinic ? 'Find a patient or page' : 'Find an order, customer, product or page')} aria-label={t('Search everything')} style={{ flex: 1, border: 0, outline: 0, background: 'none', fontSize: 15 }}
             onChange={e => { setQ(e.target.value); setI(0) }}
             onKeyDown={e => { if (e.key === 'ArrowDown') { e.preventDefault(); setI(Math.min(sel + 1, items.length - 1)) } if (e.key === 'ArrowUp') { e.preventDefault(); setI(Math.max(sel - 1, 0)) } if (e.key === 'Enter' && items[sel]) { items[sel].run(); onClose() } }} />
           <kbd>Esc</kbd></div>
