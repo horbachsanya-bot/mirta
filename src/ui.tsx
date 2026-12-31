@@ -43,6 +43,8 @@ export interface Store {
   addProducts: (list: ProductInput[], channels: ChannelId[]) => void
   /** Saves the card of a product and of its variants; `was` is empty for a variant added now. Stock and cost of what exists do not change here. */
   editProducts: (fam: Family, list: { was?: Product; x: ProductInput }[]) => void
+  /** Changes some fields of many cards at once; cost and stock have their own ways. */
+  patchCards: (list: { p: Product; patch: Partial<Product> }[]) => void
   /** Out of the catalogue: the reason when it cannot be done. Units left are written off, unless the card was never used (`leaves`: how many and what they cost). */
   dropProducts: (list: Product[]) => string | null; whyStays: (p: Product, leaving?: Product[]) => string; leaves: (list: Product[]) => { units: number; cost: number }
   /** Units kept back per product by the oversell guard, 3 when missing. */
@@ -164,20 +166,26 @@ export function Filters({ n, children }: { n: number; children: ReactNode }) {
 export interface Choice { value: string; label: string; color?: string; /** Heading over the first option of a group. */ group?: string }
 /** A list where several options may be on. `locked` ones cannot be switched off, `onAdd` lets a new one be typed. */
 export function MultiSelect({ label, value, options, onChange, onAdd, locked = [] }: { label: string; value: string[]; options: Choice[]; onChange: (v: string[]) => void; onAdd?: (s: string) => void; locked?: string[] }) {
+  return <Pop label={label} n={value.length}><MultiList {...{ value, options, onChange, onAdd, locked }} /></Pop>
+}
+/** A button that opens a small panel under itself; `n` is how many things are set in it. */
+export function Pop({ label, n = 0, icon, children }: { label: string; n?: number; /** an icon in place of the text */ icon?: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(false), [right, setRight] = useState(false), box = useRef<HTMLSpanElement>(null)
   const show = () => { const r = box.current!.getBoundingClientRect(); setRight(r.left + 250 > window.innerWidth); setOpen(v => !v) }
-  return <span className="ms" ref={box}><button type="button" className={'btn' + (value.length ? ' ms-on' : '')} aria-haspopup="true" aria-expanded={open} onClick={show}>{label}{value.length > 0 && <span className="pill num">{value.length}</span>}<ChevronDown size={14} /></button>
-    {open && <MultiList {...{ label, value, options, onChange, onAdd, locked, right }} onClose={() => setOpen(false)} />}</span>
+  return <span className="ms" ref={box}><button type="button" className={'btn' + (icon ? ' icon' : '') + (n ? ' ms-on' : '')} aria-haspopup="true" aria-expanded={open} onClick={show} title={icon ? label : undefined} aria-label={icon ? label : undefined}>{icon ?? <>{label}{n > 0 && <span className="pill num">{n}</span>}<ChevronDown size={14} /></>}</button>
+    {open && <PopBody label={label} right={right} onClose={() => setOpen(false)}>{children}</PopBody>}</span>
 }
-function MultiList({ label, value, options, onChange, onAdd, locked, right, onClose }: { label: string; value: string[]; options: Choice[]; onChange: (v: string[]) => void; onAdd?: (s: string) => void; locked: string[]; right: boolean; onClose: () => void }) {
-  const [text, setText] = useState('')
+function PopBody({ label, right, onClose, children }: { label: string; right: boolean; onClose: () => void; children: ReactNode }) {
   useEsc(onClose)
+  return <><span className="ms-back" onClick={onClose} /><div className={'ms-pop' + (right ? ' right' : '')} role="group" aria-label={label}>{children}</div></>
+}
+function MultiList({ value, options, onChange, onAdd, locked }: { value: string[]; options: Choice[]; onChange: (v: string[]) => void; onAdd?: (s: string) => void; locked: string[] }) {
+  const [text, setText] = useState('')
   const add = () => { if (text.trim()) onAdd!(text.trim()); setText('') }
-  return <><span className="ms-back" onClick={onClose} /><div className={'ms-pop' + (right ? ' right' : '')} role="group" aria-label={label}>
-    <div className="ms-list">{options.map((o, i) => { const on = value.includes(o.value), fixed = locked.includes(o.value); return <div key={o.value} style={{ display: 'contents' }}>{o.group && o.group !== options[i - 1]?.group && <span className="ms-g small muted">{o.group}</span>}
+  return <><div className="ms-list">{options.map((o, i) => { const on = value.includes(o.value), fixed = locked.includes(o.value); return <div key={o.value} style={{ display: 'contents' }}>{o.group && o.group !== options[i - 1]?.group && <span className="ms-g small muted">{o.group}</span>}
       <button type="button" className="ms-i" role="checkbox" aria-checked={on} disabled={fixed} onClick={() => onChange(on ? value.filter(v => v !== o.value) : [...value, o.value])}><span className={'check' + (on ? ' on' : '')}><Check size={11} strokeWidth={3} /></span>{o.color && <i className="sw" style={{ background: o.color }} />}<span className="grow">{o.label}</span></button></div> })}</div>
     {onAdd && <span className="field"><input value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); add() } }} placeholder={t('Your own value')} aria-label={t('Your own value')} /><button type="button" className="btn ghost icon sm" disabled={!text.trim()} onClick={add} aria-label={t('Add')}><Plus size={14} /></button></span>}
-    {!onAdd && value.length > locked.length && <button type="button" className="btn sm ghost" onClick={() => onChange(locked)}>{t('Clear')}</button>}</div></>
+    {!onAdd && value.length > locked.length && <button type="button" className="btn sm ghost" onClick={() => onChange(locked)}>{t('Clear')}</button>}</>
 }
 export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; title?: string }[] }) {
   return <div className="seg" role="tablist">{options.map(o => <button key={o.value} role="tab" aria-selected={o.value === value} title={o.title} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>

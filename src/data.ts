@@ -85,7 +85,9 @@ export interface Product { id: string; name: string; sku: string; category: stri
   /** Pictures as addresses for <img>, the main one first. */
   photos?: string[]
   /** A variant is a product of its own (SKU, price, stock, reserve); `group` ties the variants together, `base` is their common name, `opts` the attributes of this one: { Colour: 'Sand', Size: 'M' }. `name` holds it all. */
-  group?: string; base?: string; opts?: Record<string, string> }
+  group?: string; base?: string; opts?: Record<string, string>
+  /** For the shops and the carriers: the text of the listing, the code on the pack, grams, centimetres (length, width, height), who it is bought from. Each variant has its own; the form fills in one value for all of them. */
+  desc?: string; barcode?: string; weight?: number; size?: number[]; supplier?: string }
 export interface Customer { id: string; name: string; email: string; phone: string; city: string; country: string; channel: ChannelId; orders: number; spent: number; lastOrder: number; tags: string[]; hue: number
   /** Other channels of the same person, added when cards are merged. */
   also?: ChannelId[]
@@ -277,6 +279,12 @@ PRODUCTS.push({ id: 'p19', name: 'Glass reindeer ornament, hand-blown', sku: 'SE
   take('p11', ['v2', 'v4', 'v1', 'v6'], 2); take('p13', ['v7'], 2); take('p15', ['v8'], 3)
 }
 for (const p of PRODUCTS) p.photos ??= [artOf(p.id)].flatMap(x => x ?? [])
+// The rest of the card, made without the generator; a few products are left with gaps for the filter "The card lacks".
+PRODUCTS.forEach((p, i) => { const code = '482' + String(100200300 + i * 7919)
+  if (i % 7 !== 3) p.barcode = code + eanDigit(code)
+  if (i % 6 !== 4) { p.weight = p.group === 'g1' ? 210 : ({ Kitchen: 420, Home: 540, Accessories: 90, Stationery: 260, Seasonal: 110 }[p.category] ?? 300) + i * 5; p.size = p.group === 'g1' ? [30, 24, 3] : p.category === 'Home' ? [24, 18, 16] : p.category === 'Kitchen' ? [30, 20, 8] : [22, 16, 4] }
+  p.supplier = ({ Kitchen: 'Polissia Craft', Home: 'Hearth Workshop', Stationery: 'Paper Yard' } as Record<string, string>)[p.category] ?? 'Linen House'
+  p.desc = ({ 'Linen apron, sand': 'Washed linen, two pockets, adjustable neck strap. Machine wash at 40 °C.', 'Stoneware mug, 350 ml': 'Hand-glazed stoneware. Safe for a dishwasher and a microwave.', 'Oak cutting board': 'Solid oak treated with food-grade oil. Wash by hand and dry at once.', 'Linen shirt': 'Loose cut, washed linen, shell buttons. Does not shrink after washing.', 'Reed diffuser': 'Cedar and bergamot. Eight sticks in the box, lasts up to three months.', 'Glass reindeer ornament, hand-blown': 'Blown by hand, so no two are the same. Packed in a gift box.' } as Record<string, string>)[p.base ?? p.name] })
 
 /** `prob` is the chance that a deal on this stage ends in money: the forecast is counted from it. */
 export interface Stage { id: string; label: string; tone: string; prob: number }
@@ -557,7 +565,7 @@ export const CARRIERS: Record<string, { days: number; price: number }> = {
 export const etaOf = (carrier: string, from = NOW) => from + (CARRIERS[carrier]?.days ?? 3) * DAY
 export const NEW_YEAR = new Date('2026-12-31T23:59:00').getTime()
 export const beforeNewYear = (carrier: string) => etaOf(carrier) < NEW_YEAR
-export const parcelWeight = (o: Order) => Math.round(o.items.reduce((s, i) => s + i.qty * 0.28, 0.15) * 10) / 10
+export const parcelWeight = (o: Order) => Math.round(o.items.reduce((s, i) => s + i.qty * (product(i.productId).weight ?? 280) / 1000, 0.15) * 10) / 10
 export const SHIPPED_TEXT: Record<Lang, (n: string, c: string, t: string, d: string) => string> = {
   en: (n, c, t, d) => `Your order #${n} is on its way with ${c}. Tracking number: ${t}. Expected delivery: ${d}.`,
   de: (n, c, t, d) => `Ihre Bestellung #${n} ist mit ${c} unterwegs. Sendungsnummer: ${t}. Voraussichtliche Zustellung: ${d}.`,
@@ -898,11 +906,16 @@ export const productGaps = (p: Product) => [!p.name.trim() && 'name', !(p.price 
 export const publishListing = (p: Product, ch: ChannelId, old?: Listing): Listing | null => productGaps(p).length ? null : { price: old?.price, state: MODERATED.includes(ch) ? 'review' : 'active' }
 
 // Adding products: by hand, from a pasted list, or from a channel that already has them.
-export interface ProductInput { name: string; sku: string; category: string; price: number; cost: number; stock: number; noPhoto?: boolean; photos?: string[]; group?: string; base?: string; opts?: Record<string, string> }
+export interface ProductInput { name: string; sku: string; category: string; price: number; cost: number; stock: number; noPhoto?: boolean; photos?: string[]; group?: string; base?: string; opts?: Record<string, string>; desc?: string; barcode?: string; weight?: number; size?: number[]; supplier?: string }
+/** The part of a card that a shop, a carrier or a supplier needs. */
+export const cardInfo = (x: Pick<Product, 'desc' | 'barcode' | 'weight' | 'size' | 'supplier'>) => ({ desc: x.desc?.trim() || undefined, barcode: x.barcode?.trim() || undefined, weight: x.weight, size: x.size, supplier: x.supplier?.trim() || undefined })
+/** The last digit of a factory code (EAN and UPC) is counted from the others; codes of other lengths are the shop's own. */
+export function eanDigit(code: string) { return String((10 - [...code].reverse().reduce((n, d, i) => n + Number(d) * (i % 2 ? 1 : 3), 0) % 10) % 10) }
+export const barcodeOk = (c: string) => /^[\w-]{3,24}$/.test(c) && (!/^(\d{8}|\d{12,14})$/.test(c) || eanDigit(c.slice(0, -1)) === c.slice(-1))
 const skuNum = (sku: string) => Number(sku.match(/(\d+)\s*$/)?.[1] ?? 0)
 /** Category letters plus the next free number. */
 export const suggestSku = (category: string, taken: string[]) => `${(category.replace(/[^a-z]/gi, '').slice(0, 2) || 'PR').toUpperCase()}-${Math.max(1000, ...taken.map(skuNum)) + 1}`
-export function productErrors(x: ProductInput, taken: string[]): string[] {
+export function productErrors(x: ProductInput, taken: string[], codes: string[] = []): string[] {
   const e: string[] = []
   if (!x.name.trim()) e.push('no name')
   if (!x.sku.trim()) e.push('no SKU')
@@ -910,25 +923,14 @@ export function productErrors(x: ProductInput, taken: string[]): string[] {
   if (!(x.price > 0)) e.push('price must be above 0')
   if (!(x.cost >= 0)) e.push('cost is not a number')
   if (!Number.isInteger(x.stock) || x.stock < 0) e.push('stock must be a whole number from 0')
+  const code = x.barcode?.trim()
+  if (code) { if (!barcodeOk(code)) e.push(`barcode ${code} has a mistake`); else if (codes.includes(code)) e.push(`barcode ${code} is already used`) }
+  if (x.weight !== undefined && !(x.weight > 0)) e.push('weight must be above 0')
+  if (x.size && (x.size.length !== 3 || x.size.some(n => !(n > 0)))) e.push('dimensions are three numbers above 0')
   return e
 }
 export const makeProduct = (x: ProductInput, n: number): Product => ({ id: 'n' + n, name: x.name.trim(), sku: x.sku.trim(), category: x.category.trim(), price: x.price, cost: x.cost, stock: x.stock, reserved: 0, sold30: 0,
-  hue: [...x.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7), noPhoto: x.noPhoto, photos: x.photos, group: x.group, base: x.base?.trim(), opts: x.opts })
-export interface ProductRow { line: number; input: ProductInput; errors: string[] }
-/** Reads rows copied from a sheet or a CSV: name, SKU, category, price, cost, stock. A header row is skipped; an empty SKU gets a suggested one. */
-export function parseProductRows(text: string, taken: string[]): ProductRow[] {
-  const lines = text.split(/\r?\n/).map((l, i) => ({ l, line: i + 1 })).filter(x => x.l.trim())
-  const sep = lines.some(x => x.l.includes('\t')) ? '\t' : lines.some(x => x.l.includes(';')) ? ';' : ','
-  const num = (s = '') => Number(s.replace(/[$€£\s]/g, '').replace(',', '.') || NaN)
-  const used = [...taken]
-  return lines.filter((x, i) => !(i === 0 && /name|sku|price/i.test(x.l) && Number.isNaN(num(x.l.split(sep)[3])))).map(({ l, line }) => {
-    const [name = '', sku = '', category = '', price, cost, stock] = l.split(sep).map(c => c.trim().replace(/^"|"$/g, ''))
-    const input: ProductInput = { name, sku: sku || suggestSku(category, used), category, price: num(price), cost: cost ? num(cost) : 0, stock: stock ? num(stock) : 0 }
-    const errors = productErrors(input, used)
-    if (!errors.length) used.push(input.sku)
-    return { line, input, errors }
-  })
-}
+  hue: [...x.name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7), noPhoto: x.noPhoto, photos: x.photos, group: x.group, base: x.base?.trim(), opts: x.opts, ...cardInfo(x) })
 /** Demo: products that sit in a connected shop and are not in the CRM yet (the first one already is). */
 export const CHANNEL_CATALOG: Partial<Record<ChannelId, ProductInput[]>> = {
   shopify: [
@@ -1040,7 +1042,7 @@ export const RISK: Record<Exclude<RiskLevel, 'ok'>, { label: string; tone: strin
 /** One scan while packing: the code is a product's SKU; a line is done when its count reaches the ordered quantity. */
 export function scanPack(items: OrderItem[], counts: number[], code: string): { counts: number[]; error?: 'unknown' | 'full' } {
   const sku = code.trim().toLowerCase(); if (!sku) return { counts }
-  const lines = items.map((it, i) => ({ it, i })).filter(x => product(x.it.productId).sku.toLowerCase() === sku)
+  const lines = items.map((it, i) => ({ it, i })).filter(x => { const p = product(x.it.productId); return p.sku.toLowerCase() === sku || p.barcode?.toLowerCase() === sku })
   if (!lines.length) return { counts, error: 'unknown' }
   const open = lines.find(x => (counts[x.i] ?? 0) < x.it.qty)
   if (!open) return { counts, error: 'full' }

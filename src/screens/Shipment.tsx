@@ -62,7 +62,7 @@ export default function Shipment({ order: o, onClose }: { order: Order; onClose:
             <span className="grow"><span style={{ display: 'block', fontWeight: 500 }}>{baseName(p)}</span><Opts p={p} /><span className="small muted" style={{ display: 'block' }}>{p.sku}</span></span><b className="num" style={{ fontWeight: 600 }}>{counts[i] > 0 && !on ? `${counts[i]} / ${it.qty}` : `× ${it.qty}`}</b></button>) })}</div>
         <form className="col gap6" style={{ marginTop: 10 }} data-testid="scan" onSubmit={e => { e.preventDefault(); scan() }}>
           <label className="field"><ScanLine size={15} /><input value={code} onChange={e => setCode(e.target.value)} placeholder={t('Barcode or SKU, then Enter')} aria-label={t('Barcode or SKU, then Enter')} autoFocus autoComplete="off" /></label>
-          {scanErr ? <span className="small late" role="alert">{scanErr}</span> : <span className="small faint">{t('A scanner types the code like a keyboard. In the demo the barcode is the SKU. You can also tick a line by hand.')}</span>}
+          {scanErr ? <span className="small late" role="alert">{scanErr}</span> : <span className="small faint">{t('A scanner types the code like a keyboard. The barcode from the product card or the SKU works. You can also tick a line by hand.')}</span>}
         </form></div>
       <div className="sec"><h3 style={{ marginBottom: 10 }}>{t('2. Where it goes')}</h3>
         <div className="small muted" style={{ marginBottom: 6 }}>{o.delivery?.name ?? c.name}, {o.delivery?.phone ?? c.phone}</div>

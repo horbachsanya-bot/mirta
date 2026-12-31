@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, GONE, offSale, SEEDED, nextN, makeProduct, families, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, GONE, offSale, SEEDED, nextN, makeProduct, cardInfo, families, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder, CancelOrders } from './screens/Orders'
@@ -158,11 +158,12 @@ export default function App() {
     },
     editProducts: (fam, list) => {
       const fresh = list.filter(l => !l.was).map((l, i) => makeProduct({ ...l.x, group: fam.key }, nextN() + i))
-      for (const { was, x } of list) if (was) Object.assign(was, { name: x.name.trim(), sku: x.sku.trim(), category: x.category.trim(), price: x.price, photos: x.photos, noPhoto: x.noPhoto, base: x.base ?? was.base, opts: x.opts ?? was.opts, group: x.opts ? fam.key : was.group })
+      for (const { was, x } of list) if (was) Object.assign(was, { name: x.name.trim(), sku: x.sku.trim(), category: x.category.trim(), price: x.price, photos: x.photos, noPhoto: x.noPhoto, base: x.base ?? was.base, opts: x.opts ?? was.opts, group: x.opts ? fam.key : was.group, ...cardInfo(x) })
       keepCards(list.flatMap(l => l.was ?? [])); keepMade(fresh); PRODUCTS.push(...fresh)
       setListings(all => ({ ...all, ...Object.fromEntries(fresh.map(p => [p.id, Object.fromEntries(Object.keys(all[fam.list[0].id] ?? {}).map(c => [c, { state: 'draft' as const }]))])) }))
       setToast(t('Product saved'))
     },
+    patchCards: list => { for (const { p, patch } of list) Object.assign(p, patch); keepCards(list.map(x => x.p)); setListings(l => ({ ...l })) },
     whyStays: (p, leaving) => whyStays(p, { orders, transfers, incoming, promos }, NOW, leaving),
     leaves: list => list.filter(p => !untouched(p, { orders, transfers, counts: stockCounts })).reduce((s, p) => ({ units: s.units + p.stock, cost: s.cost + p.stock * p.cost }), { units: 0, cost: 0 }),
     dropProducts: list => {

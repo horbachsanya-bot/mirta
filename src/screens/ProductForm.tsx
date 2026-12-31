@@ -1,7 +1,7 @@
 import { can } from '../team'
 import { useRef, useState } from 'react'
 import { ImagePlus, Plus, Star, Trash2, X, RotateCcw } from 'lucide-react'
-import { CHANNELS, SHOP_IDS, OPTIONS, SWATCH, PRODUCTS, combos, money, nextN, optionsOf, productErrors, suggestSku, variantName, type ChannelId, type Family, type Option, type ProductInput } from '../data'
+import { CHANNELS, SHOP_IDS, OPTIONS, SWATCH, PRODUCTS, combos, money, nextN, optionsOf, productErrors, suggestSku, variantName, type ChannelId, type Family, type Option, type Product, type ProductInput } from '../data'
 import { useStore, Badge, MultiSelect } from '../ui'
 import { readPhotos } from '../photos'
 import { t, cur, toShown, fromShown } from '../i18n'
@@ -26,18 +26,18 @@ export function Photos({ list, onChange }: { list: string[]; onChange: (l: strin
   </div>
 }
 
-interface Row { sku?: string; price?: string; cost?: string; stock?: string; photo?: string; off?: boolean }
+interface Row { sku?: string; barcode?: string; price?: string; cost?: string; stock?: string; photo?: string; off?: boolean }
 const idOf = (options: Option[], o: Record<string, string>) => options.map(x => o[x.name]).join('|')
 
 /** The card of a product, new or changed (`fam`): photos, price and, when it comes in several colours or sizes, its variants. */
 export function ProductForm({ fam, onClose }: { fam?: Family; onClose: () => void }) {
   const { addProducts, editProducts, dropProducts, whyStays, leaves, toast } = useStore(), one = fam?.list[0], had = fam && one?.opts ? optionsOf(fam.list) : []
-  const cats = [...new Set(PRODUCTS.map(p => p.category))], taken = PRODUCTS.filter(p => !fam?.list.includes(p)).map(p => p.sku)
-  const [f, setF] = useState({ name: fam ? t(fam.name) : '', category: one ? t(one.category) : '', sku: one && !one.opts ? one.sku : '', price: one ? str(one.price) : '', cost: one ? str(one.cost) : '', stock: '' })
+  const cats = [...new Set(PRODUCTS.map(p => p.category))], others = PRODUCTS.filter(p => !fam?.list.includes(p)), taken = others.map(p => p.sku), suppliers = [...new Set(PRODUCTS.flatMap(p => p.supplier || []))]
+  const [first] = useState({ name: fam ? t(fam.name) : '', category: one ? t(one.category) : '', sku: one && !one.opts ? one.sku : '', price: one ? str(one.price) : '', cost: one ? str(one.cost) : '', stock: '', desc: one?.desc ? t(one.desc) : '', barcode: one && !one.opts ? one.barcode ?? '' : '', weight: String(one?.weight ?? ''), size: one?.size?.join(' × ') ?? '', supplier: one?.supplier ?? '' }), [f, setF] = useState(first)
   const [photos, setPhotos] = useState<string[]>(() => [...new Set(fam?.list.flatMap(p => p.photos ?? []))])
   const [many, setMany] = useState(had.length > 0), [options, setOptions] = useState<Option[]>(had.length ? had : [{ name: 'Colour', values: [] }])
   // a combination the product was left without stays off until it is brought back
-  const [rows, setRows] = useState<Record<string, Row>>(() => ({ ...Object.fromEntries(combos(had).map(o => [idOf(had, o), { off: true }])), ...Object.fromEntries((fam?.list ?? []).filter(p => p.opts).map(p => [idOf(had, p.opts!), { sku: p.sku, price: p.price === one!.price ? undefined : str(p.price), photo: p.photos?.[0] }])) }))
+  const [rows, setRows] = useState<Record<string, Row>>(() => ({ ...Object.fromEntries(combos(had).map(o => [idOf(had, o), { off: true }])), ...Object.fromEntries((fam?.list ?? []).filter(p => p.opts).map(p => [idOf(had, p.opts!), { sku: p.sku, barcode: p.barcode, price: p.price === one!.price ? undefined : str(p.price), photo: p.photos?.[0] }])) }))
   const [nowIs, setNowIs] = useState(''), [dropping, setDropping] = useState(false)   // which variant a product without variants becomes; the question before the product is removed
   const [channels, setChannels] = useState<ChannelId[]>(['instagram', 'shopify', 'site']), [tried, setTried] = useState(false)
   const set = (k: keyof typeof f, v: string) => setF(x => ({ ...x, [k]: v })), setRow = (id: string, patch: Row) => setRows(r => ({ ...r, [id]: { ...r[id], ...patch } }))
@@ -49,12 +49,15 @@ export function ProductForm({ fam, onClose }: { fam?: Family; onClose: () => voi
   const lines = all.map((o, i) => { const id = idOf(filled, o), r = rows[id] ?? {}, was = old(o); return { id, o, r, was, sku: r.sku?.trim() || (become && was ? root : '') || `${root}-${had.length ? next + 1 + all.slice(0, i).filter(x => !old(x)).length : i + 1}` } })
   const live = lines.filter(l => !l.r.off), gone = lines.flatMap(l => l.was && l.r.off ? [l.was] : []), lost = leaves(dropping ? fam!.list : gone)
   const usd = (v: string, was?: number) => was !== undefined && v === str(was) ? was : fromShown(num(v))   // a figure nobody touched keeps its cents
-  const input = (r: Row, more: Partial<ProductInput>, was?: { price: number; cost: number }): ProductInput => ({ name: base, sku: root, category, price: usd(r.price || f.price, was?.price ?? one?.price), cost: (r.cost || f.cost) ? usd(r.cost || f.cost, was?.cost ?? one?.cost) : 0, stock: (r.stock || f.stock) ? num(r.stock || f.stock) : 0,
-    photos: r.photo && photos.includes(r.photo) ? [r.photo, ...photos.filter(x => x !== r.photo)] : photos, noPhoto: !photos.length, ...more })
+  const input = (r: Row, more: Partial<ProductInput>, was?: Product): ProductInput => ({ name: base, sku: root, category, price: usd(r.price || f.price, was?.price ?? one?.price), cost: (r.cost || f.cost) ? usd(r.cost || f.cost, was?.cost ?? one?.cost) : 0, stock: (r.stock || f.stock) ? num(r.stock || f.stock) : 0,
+    photos: r.photo && photos.includes(r.photo) ? [r.photo, ...photos.filter(x => x !== r.photo)] : photos, noPhoto: !photos.length,
+    // variants may differ in these: what nobody touched stays with each of them
+    barcode: many ? r.barcode ?? was?.barcode : f.barcode, desc: f.desc === first.desc ? (was ?? one)?.desc : f.desc, supplier: f.supplier === first.supplier ? (was ?? one)?.supplier : keyOf(suppliers, f.supplier),
+    weight: f.weight === first.weight ? (was ?? one)?.weight : f.weight.trim() ? num(f.weight) : undefined, size: f.size === first.size ? (was ?? one)?.size : f.size.trim() ? f.size.split(/[xх×*]/i).map(num) : undefined, ...more })
   const made = many ? live.map(l => ({ was: l.was, x: input(l.r, { name: l.was?.opts && base === fam?.name ? l.was.name : variantName(base, l.o), sku: l.sku, base, opts: l.o }, l.was) })) : [{ was: one, x: input({}, {}, one) }]
   const errors = [...new Set([...(!base ? ['no name'] : []), ...(!category ? ['no category'] : []), ...(many && options.some(o => !o.name.trim() || !o.values.length) ? ['pick values for every attribute'] : []), ...(many && filled.length && !live.length ? ['keep at least one variant'] : []), ...(all.length > LIMIT ? ['too many variants, 60 at most'] : []),
     ...(new Set(options.map(o => o.name.trim().toLowerCase())).size < options.length ? ['two attributes have the same name'] : []),
-    ...(base && all.length <= LIMIT ? made.flatMap((m, i) => productErrors(m.was ? { ...m.x, stock: 0 } : m.x, [...taken, ...made.slice(0, i).map(y => y.x.sku)])) : [])])]
+    ...(base && all.length <= LIMIT ? made.flatMap((m, i) => productErrors(m.was ? { ...m.x, stock: 0 } : m.x, [...taken, ...made.slice(0, i).map(y => y.x.sku)], [...others, ...made.slice(0, i).map(y => y.x)].flatMap(y => y.barcode || []))) : [])])]
   const save = () => { if (errors.length) return setTried(true)
     if (fam) { const no = gone.length ? dropProducts(gone) : null; if (no) return toast(t(no)); editProducts(fam, made) }
     else { const group = many ? 'g' + nextN() : undefined; addProducts(made.map(m => ({ ...m.x, group })), channels) }
@@ -63,7 +66,7 @@ export function ProductForm({ fam, onClose }: { fam?: Family; onClose: () => voi
   const leave = (l: typeof lines[0]) => { const no = l.was && !l.r.off ? whyStays(l.was) : ''; if (no) toast(t(no)); else setRow(l.id, { off: !l.r.off }) }
   const loss = lost.units > 0 && <> {can('money') ? t('{0} pcs left in stock are written off: {1} in Money as a shortage.', lost.units, money(lost.cost, 2)) : t('{0} pcs left in stock are written off.', lost.units)}</>
   const field = (k: keyof typeof f, label: string, more: object = {}) => <label className="grow" style={{ minWidth: 96 }}><span className="label">{label}</span><span className="field"><input value={f[k]} onChange={e => set(k, e.target.value)} aria-label={label} {...more} /></span></label>
-  const cell = (l: typeof lines[0], k: 'sku' | 'price' | 'cost' | 'stock', label: string, hint: string) => <label className="v-f"><span className="v-l">{label}</span><span className="field"><input value={l.r[k] ?? ''} placeholder={hint} inputMode={k === 'sku' ? undefined : 'decimal'} disabled={l.r.off} onChange={e => setRow(l.id, { [k]: e.target.value })} aria-label={label + ', ' + Object.values(l.o).map(v => t(v)).join(', ')} /></span></label>
+  const cell = (l: typeof lines[0], k: 'sku' | 'barcode' | 'price' | 'cost' | 'stock', label: string, hint: string) => <label className="v-f"><span className="v-l">{label}</span><span className="field"><input value={l.r[k] ?? ''} placeholder={hint} inputMode={k === 'sku' ? undefined : k === 'barcode' ? 'numeric' : 'decimal'} disabled={l.r.off} onChange={e => setRow(l.id, { [k]: e.target.value })} aria-label={label + ', ' + Object.values(l.o).map(v => t(v)).join(', ')} /></span></label>
   return <>
     <div className="sec col" style={{ gap: 16 }} data-testid="product-form">
       <div><span className="label">{t('Photos')}</span><Photos list={photos} onChange={setPhotos} />
@@ -89,11 +92,13 @@ export function ProductForm({ fam, onClose }: { fam?: Family; onClose: () => voi
             {lines.map(l => <div key={l.id} className={'v-row' + (l.r.off ? ' off' : '') + (fam && !l.was ? ' new' : '')}>
               <button type="button" className="v-ph" disabled={!photos.length || l.r.off} title={t('Next photo for this variant')} aria-label={t('Next photo for this variant')} onClick={() => setRow(l.id, { photo: photos[(photos.indexOf(l.r.photo ?? photos[0]) + 1) % photos.length] })}>{photos.length ? <img src={l.r.photo && photos.includes(l.r.photo) ? l.r.photo : photos[0]} alt="" /> : <ImagePlus size={15} />}</button>
               <b className="v-n">{Object.values(l.o).map(v => t(v)).join(', ')}{fam && !l.was && !l.r.off && <> <Badge tone="blue" dot={false}>{t('New')}</Badge></>}</b>
-              {cell(l, 'sku', t('SKU'), l.sku)}{cell(l, 'price', `${t('Price')}, ${cur()}`, f.price || '0')}{can('money') && !l.was && cell(l, 'cost', `${t('Cost')}, ${cur()}`, f.cost || '0')}
+              {cell(l, 'sku', t('SKU'), l.sku)}{cell(l, 'barcode', t('Barcode'), l.was?.barcode ?? '')}{cell(l, 'price', `${t('Price')}, ${cur()}`, f.price || '0')}{can('money') && !l.was && cell(l, 'cost', `${t('Cost')}, ${cur()}`, f.cost || '0')}
               {l.was ? <span className="v-f small muted num" style={can('money') ? { gridColumn: 'span 2' } : undefined} title={t('Stock changes by a purchase, a transfer or a count.')}><span className="v-l">{t('In stock')}</span>{l.was.stock} {t('pcs')}</span> : cell(l, 'stock', t('In stock, pcs'), f.stock || '0')}
               {become === l.o ? <span style={{ width: 28 }} /> : (say => <button type="button" className="btn ghost icon sm" onClick={() => leave(l)} aria-label={t(say) + ': ' + Object.values(l.o).map(v => t(v)).join(', ')} title={t(say)}>{l.r.off ? <RotateCcw size={14} /> : l.was ? <Trash2 size={14} /> : <X size={14} />}</button>)(l.r.off ? 'Bring the variant back' : l.was ? 'Remove the variant' : 'Leave this variant out')}</div>)}</div>}
           {gone.length > 0 && !dropping && <div className="hint t-amber" data-testid="leaving"><Trash2 size={15} /><span>{t('Will be removed: {0}.', gone.map(p => Object.values(p.opts!).map(v => t(v)).join(', ')).join('; '))}{loss} {t('Old orders keep it.')}</span></div>}
         </>}</div>}
+      <label><span className="label">{t('Description')}</span><textarea className="field" style={{ minHeight: 72, width: '100%' }} value={f.desc} onChange={e => set('desc', e.target.value)} aria-label={t('Description')} placeholder={t('Material, care, what is in the box: the shops show this text')} /></label>
+      <div className="row wrap card-f">{!many && field('barcode', t('Barcode'), { inputMode: 'numeric' })}{field('weight', t('Weight, g'), { inputMode: 'numeric' })}{field('size', t('Dimensions, cm'), { placeholder: '30 × 20 × 8' })}{field('supplier', t('Supplier'), { list: 'suppliers' })}<datalist id="suppliers">{suppliers.map(s => <option key={s} value={s} />)}</datalist></div>
       {!fam && <div className="row wrap" style={{ gap: '8px 12px' }}><span>{t('Create drafts in these shops')}</span><MultiSelect label={t('Pick shops')} value={channels} onChange={v => setChannels(v as ChannelId[])} options={SHOP_IDS.map(c => ({ value: c, label: t(CHANNELS[c].name) }))} />
         <span className="small muted">{channels.map(c => t(CHANNELS[c].name)).join(', ')}</span></div>}
       {tried && errors.length > 0 && <p className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Check:')} {errors.map(e => t(e)).join(', ')}.</p>}

@@ -1,7 +1,7 @@
 // Changes to the catalogue kept in this browser: products made here, changed cards, removed ones, their shops and photos.
 // IndexedDB, because photos do not fit into localStorage. Orders, stock movements and money start anew on a reload, so a product comes back with the stock it was made with.
 // shortcut: the last open tab wins and nothing leaves this browser; move it to the server together with the catalogue.
-import { PRODUCTS, GONE, LISTINGS, ORDERS, type Listings, type Product } from './data.ts'
+import { PRODUCTS, GONE, LISTINGS, ORDERS, cardInfo, type Listings, type Product } from './data.ts'
 import { keepCost, whyStays, TRANSFERS } from './stock.ts'
 import { FILES } from './photos.ts'
 
@@ -9,7 +9,7 @@ type Card = Partial<Product>
 export interface Kept { /** as they were made, stock included */ own: Record<string, Product>; edited: Record<string, Card>; removed: string[]; listings: Listings; photos: Record<string, Blob> }
 const empty = (): Kept => ({ own: {}, edited: {}, removed: [], listings: {}, photos: {} })
 let kept = empty()
-const card = (p: Product): Card => ({ name: p.name, sku: p.sku, category: p.category, price: p.price, photos: p.photos, noPhoto: p.noPhoto, group: p.group, base: p.base, opts: p.opts })
+const card = (p: Product): Card => ({ name: p.name, sku: p.sku, category: p.category, price: p.price, photos: p.photos, noPhoto: p.noPhoto, group: p.group, base: p.base, opts: p.opts, ...cardInfo(p) })
 export const hasKept = (k = kept) => Object.keys(k.own).length + Object.keys(k.edited).length + k.removed.length + Object.keys(k.listings).length > 0
 
 /** Puts what was kept on top of the demo catalogue. `urls`: the photo addresses of the last visit and the ones they have now. */

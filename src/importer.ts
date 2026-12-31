@@ -3,20 +3,22 @@ import { NOW, ME, PRODUCTS, phoneKey, type ChannelId, type Customer, type Order,
 import { fromShown, t } from './i18n.ts'
 
 export interface Table { head: string[]; rows: string[][] }
-/** Splits an export into cells; the separator is taken from the header line. shortcut: a line break inside a quoted cell is not supported, add a real CSV reader when such files show up. */
+/** Splits an export into cells; the separator is taken from the header line. A quoted cell may hold line breaks; empty rows are left out. */
 export function parseTable(text: string): Table {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim())
-  if (!lines.length) return { head: [], rows: [] }
-  const sep = ['\t', ';', ','].find(s => lines[0].includes(s)) ?? ','
-  const cells = (l: string) => { const out: string[] = []; let cur = '', q = false
-    for (let i = 0; i < l.length; i++) { const ch = l[i]
-      if (q) { if (ch !== '"') cur += ch; else if (l[i + 1] === '"') { cur += '"'; i++ } else q = false }
-      else if (ch === '"') q = true
-      else if (ch === sep) { out.push(cur.trim()); cur = '' } else cur += ch }
-    out.push(cur.trim()); return out }
-  const [head, ...rows] = lines.map(cells)
+  const s = text.replace(/^\uFEFF/, '').trimStart(), first = s.split(/\r?\n/, 1)[0], sep = ['\t', ';', ','].find(x => first.includes(x)) ?? ','
+  const all: string[][] = [[]]; let cell = '', q = false
+  const put = () => { all[all.length - 1].push(cell.trim()); cell = '' }
+  for (let i = 0; i < s.length; i++) { const ch = s[i]
+    if (q) { if (ch !== '"') cell += ch; else if (s[i + 1] === '"') { cell += '"'; i++ } else q = false }
+    else if (ch === '"' && !cell.trim()) { q = true; cell = '' }   // a quote inside a cell is just a sign, as in 5"
+    else if (ch === sep) put()
+    else if (ch === '\n') { put(); all.push([]) } else cell += ch }
+  put()
+  const [head = [], ...rows] = all.filter(r => r.some(Boolean))
   return { head, rows }
 }
+/** The text of a chosen file; older exports are not in UTF-8. */
+export async function readText(f: File) { const buf = await f.arrayBuffer(); try { return new TextDecoder('utf-8', { fatal: true }).decode(buf) } catch { return new TextDecoder('windows-1251').decode(buf) } }
 
 export type ImportKind = 'customers' | 'orders'
 const F = {

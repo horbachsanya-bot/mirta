@@ -1,11 +1,13 @@
 import { can } from '../team'
-import { useState } from 'react'
-import { Store, ImagePlus, Check, RefreshCw } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, SHOP_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, product, listingStatus, money, parseProductRows, productErrors, productGaps, publishListing, suggestSku,
+import { useMemo, useState } from 'react'
+import { Store, ImagePlus, Check, RefreshCw, Upload } from 'lucide-react'
+import { CHANNELS, CHANNEL_IDS, SHOP_IDS, CHANNEL_CATALOG, LISTING, PRODUCTS, product, listingStatus, money, productGaps, publishListing,
   type ChannelId, type Product, type ProductInput } from '../data'
-import { useStore, Badge, Channel, Modal, Seg, Thumb, Opts, baseName } from '../ui'
+import { useStore, Badge, Channel, Modal, MultiSelect, Seg, Thumb, Opts, baseName } from '../ui'
 import { shopFeed, grouped, type FeedLine, type Sent } from '../feed'
-import { t, cur, toShown, fromShown } from '../i18n'
+import { COLS, FILE_EXAMPLE, colLabel, readProducts, readSheet } from '../catalog'
+import { readText } from '../importer'
+import { t, cur, toShown, fromShown, getLocale } from '../i18n'
 import { tp } from './Insights'
 import { ProductForm } from './ProductForm'
 
@@ -49,6 +51,40 @@ export function Listings({ p, all = [p], buffer, onEdit }: { p: Product; all?: P
   )
 }
 
+/** Products from a CSV file or pasted rows: new ones are added, cards with a known SKU are changed. */
+function FromFile({ onClose }: { onClose: () => void }) {
+  const { addProducts, patchCards, toast } = useStore(), [text, setText] = useState(''), [fixed, setFixed] = useState<Record<string, number>>({}), [channels, setChannels] = useState<ChannelId[]>(['instagram', 'shopify', 'site']), [bad, setBad] = useState(false)
+  const sheet = useMemo(() => readSheet(text), [text]), map = useMemo(() => ({ ...sheet.map, ...fixed }), [sheet, fixed]), rows = useMemo(() => readProducts(sheet, map), [sheet, map])
+  const put = (s: string) => { setText(s); setFixed({}) }
+  const good = rows.filter(r => !r.errors.length), fresh = good.flatMap(r => r.input ?? []), edits = good.flatMap(r => r.was && Object.keys(r.patch!).length ? [{ p: r.was, patch: r.patch! }] : []), wrong = rows.length - good.length, list = bad && wrong ? rows.filter(r => r.errors.length) : rows
+  const read = async (f?: File) => { if (!f) return
+    if (/\.xlsx?$/i.test(f.name)) return toast(t('This is an Excel workbook. Save the sheet as CSV and choose that file.'))
+    if (f.size > 5e6) return toast(t('The file is larger than 5 MB. Split it into parts.'))
+    put(await readText(f)) }
+  const say = (k: string, v: unknown) => k === 'price' ? `${t('Price')} ${money(v as number, 2)}` : k === 'category' ? t(String(v)) : t(({ name: 'Name', desc: 'Description', barcode: 'Barcode', weight: 'Weight, g', size: 'Dimensions, cm', supplier: 'Supplier' } as Record<string, string>)[k])
+  const save = () => { if (fresh.length) addProducts(fresh, channels); if (edits.length) patchCards(edits); if (edits.length) toast(t('New: {0}, changed: {1}', fresh.length, edits.length)); onClose() }
+  return <>
+    <div className="sec col" style={{ gap: 14 }} data-testid="from-file" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); void read(e.dataTransfer.files[0]) }}>
+      <div className="row wrap" style={{ gap: '8px 12px' }}><label className="btn" style={{ cursor: 'pointer' }}><Upload size={15} />{t('Choose a CSV file')}<input type="file" accept=".csv,.tsv,.txt,text/csv,.xlsx,.xls" hidden onChange={e => { void read(e.target.files?.[0]); e.target.value = '' }} /></label>
+        <span className="small muted">{t('or paste the rows below')}</span><span className="grow" /><button className="btn ghost sm" onClick={() => put(FILE_EXAMPLE[getLocale()])}>{t('Show an example')}</button></div>
+      <textarea className="field" style={{ minHeight: 96, fontFamily: 'ui-monospace, monospace', fontSize: 12.5, whiteSpace: 'pre', overflowX: 'auto' }} value={text} onChange={e => put(e.target.value)} aria-label={t('Rows to import')} placeholder={t('The first line is the column names')} />
+      {!rows.length && <p className="small muted">{t('Columns are found by their names: name, SKU, barcode, category, price, cost, stock, description, weight, dimensions, supplier, colour, size. Rows with one name and different colours or sizes become variants. A SKU that is already here changes that card; stock and cost of such a product stay.')} {t('Excel: save the sheet as CSV first.')}</p>}
+      {rows.length > 0 && <>
+        <details open={sheet.from === 1}><summary className="small muted" style={{ cursor: 'pointer' }}>{t('Which column is what. Check the guesses.')}{sheet.attrs.length > 0 && ' ' + t('Attributes: {0}.', sheet.attrs.map(a => t(a.name)).join(', '))}</summary>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginTop: 8 }}>{[...COLS].reverse().map(c => <label key={c} className="col" style={{ gap: 3 }}><span className="small muted">{t(colLabel(c))}</span>
+            <select className="btn" style={{ width: '100%' }} value={map[c]} onChange={e => setFixed(x => ({ ...x, [c]: Number(e.target.value) }))}><option value={-1}>{t('Not in the file')}</option>{sheet.head.map((h, i) => <option key={i} value={i}>{h || t('Column {0}', i + 1)}</option>)}</select></label>)}</div></details>
+        <div className="row wrap" style={{ gap: '6px 12px' }} data-testid="file-summary"><b style={{ fontWeight: 600 }}>{t('New: {0}, changed: {1}', fresh.length, edits.length)}</b>{wrong > 0 && <button type="button" className={'btn sm' + (bad ? ' primary' : '')} aria-pressed={bad} onClick={() => setBad(v => !v)}>{t('With mistakes: {0}', wrong)}</button>}</div>
+        <div className="lst" data-testid="import-preview">{list.slice(0, 100).map(r => <div key={r.line} className="lst-r imp">
+          <span className="small faint num">{t('Row')} {r.line}</span><span className="ellipsis">{r.name ? t(r.name) : <span className="faint">{t('No name')}</span>} <span className="small muted num">{r.sku}</span></span>
+          <span className="num">{r.input && r.input.price > 0 ? money(r.input.price, 2) : ''}</span>
+          {r.errors.length ? <span className="small" style={{ color: 'var(--tone-red)' }}>{r.errors.map(e => t(e)).join(', ')}</span> : r.input ? <Badge tone="green" dot={false}>{t('New')}</Badge> : Object.keys(r.patch!).length ? <span className="small">{Object.entries(r.patch!).map(([k, v]) => say(k, v)).join(', ')}</span> : <span className="small muted">{t('No changes')}</span>}</div>)}</div>
+        {list.length > 100 && <span className="small muted">{t('and {0} more', list.length - 100)}</span>}
+        {fresh.length > 0 && <div className="row wrap" style={{ gap: '8px 12px' }}><span>{t('Create drafts in these shops')}</span><MultiSelect label={t('Pick shops')} value={channels} onChange={v => setChannels(v as ChannelId[])} options={SHOP_IDS.map(c => ({ value: c, label: chName(c) }))} /><span className="small muted">{channels.map(chName).join(', ')}</span></div>}</>}
+    </div>
+    <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={!fresh.length && !edits.length} onClick={save}>{t('Import')}</button></div>
+  </>
+}
+
 const SHOPS = CHANNEL_IDS.filter(c => CHANNEL_CATALOG[c])
 
 /** Three ways to add products: one by hand, many from a pasted list, or those a connected shop already has. All start as drafts. */
@@ -56,25 +92,14 @@ export function AddProducts({ onClose }: { onClose: () => void }) {
   const { addProducts } = useStore()
   const taken = PRODUCTS.map(p => p.sku)
   const [way, setWay] = useState<'hand' | 'list' | 'shop'>('hand')
-  const [text, setText] = useState(''), [shop, setShop] = useState<ChannelId>(SHOPS[0]), [off, setOff] = useState<string[]>([])
-  // typed prices are in the interface currency; a Ukrainian header row is skipped like the English one
-  const rows = parseProductRows(text.replace(/\s*(₴|грн\.?)/g, ''), taken).filter((r, i) => !(i === 0 && Number.isNaN(r.input.price) && /назва|артикул|ціна/i.test(r.input.name + r.input.sku + r.input.category)))
-    .map(r => ({ ...r, input: { ...r.input, price: fromShown(r.input.price), cost: fromShown(r.input.cost) } })), good = rows.filter(r => !r.errors.length)
+  const [shop, setShop] = useState<ChannelId>(SHOPS[0]), [off, setOff] = useState<string[]>([])
   const cat = (CHANNEL_CATALOG[shop] ?? []).map(x => ({ x, here: taken.some(t => t.toLowerCase() === x.sku.toLowerCase()) }))
   const picked = cat.filter(c => !c.here && !off.includes(c.x.sku)).map(c => c.x)
   const done = (list: ProductInput[], ch: ChannelId[]) => { addProducts(list, ch); onClose() }
   return (
     <Modal onClose={onClose} title={t('Add products')} className="doc-modal">
       <div className="sec col" style={{ gap: 14 }} data-testid="add-products">
-        <Seg value={way} onChange={setWay} options={[{ value: 'hand', label: t('By hand') }, { value: 'list', label: t('Paste a list') }, { value: 'shop', label: t('From a shop') }]} />
-        {way === 'list' && <>
-          <p className="small muted">{t('Copy rows from a sheet or a CSV file. Columns in this order: name, SKU, category, price, cost, stock. A header row is fine; an empty SKU gets one.')}</p>
-          <textarea className="field" style={{ minHeight: 110, fontFamily: 'ui-monospace, monospace', fontSize: 12.5 }} value={text} onChange={e => setText(e.target.value)} aria-label={t('Rows to import')} placeholder={t('Linen napkins, set of 4; ; Kitchen; 26; 11; 48\nOlive wood spoon; KI-3002; Kitchen; 12; 4; 120')} />
-          {rows.length > 0 && <div className="lst" data-testid="import-preview">{rows.map(r => <div key={r.line} className="lst-r imp">
-            <span className="small faint num">{t('Row')} {r.line}</span><span className="ellipsis">{r.input.name || <span className="faint">{t('No name')}</span>} <span className="small muted num">{r.input.sku}</span></span>
-            <span className="num">{r.input.price > 0 ? money(r.input.price, 2) : ''}</span>
-            {r.errors.length ? <span className="small" style={{ color: 'var(--tone-red)' }}>{r.errors.map(e => t(e)).join(', ')}</span> : <Badge tone="green" dot={false}>{t('Ready')}</Badge>}</div>)}</div>}
-        </>}
+        <Seg value={way} onChange={setWay} options={[{ value: 'hand', label: t('By hand') }, { value: 'list', label: t('File or list') }, { value: 'shop', label: t('From a shop') }]} />
         {way === 'shop' && <>
           <div className="row wrap"><span>{t('Take products from')}</span><Seg value={shop} onChange={setShop} options={SHOPS.map(c => ({ value: c, label: chName(c) }))} /></div>
           <div className="lst" data-testid="shop-catalog">{cat.map(({ x, here }) => <label key={x.sku} className="lst-r imp" style={{ opacity: here ? .55 : 1 }}>
@@ -84,8 +109,7 @@ export function AddProducts({ onClose }: { onClose: () => void }) {
           <p className="small muted">{t('Demo list: no shop is really connected. Imported products are linked to {0} as drafts and can be added to other shops later.', chName(shop))}</p>
         </>}
       </div>
-      {way === 'hand' ? <ProductForm onClose={onClose} /> : <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={onClose}>{t('Cancel')}</button>
-        {way === 'list' && <button className="btn primary" disabled={!good.length} onClick={() => done(good.map(r => r.input), ['instagram', 'shopify', 'site'])}>{good.length ? t('Import {0} of {1}', good.length, rows.length) : t('Nothing to import yet')}</button>}
+      {way === 'hand' ? <ProductForm onClose={onClose} /> : way === 'list' ? <FromFile onClose={onClose} /> : <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}><button className="btn" onClick={onClose}>{t('Cancel')}</button>
         {way === 'shop' && <button className="btn primary" disabled={!picked.length} onClick={() => done(picked, [shop])}>{tp(picked.length, 'Import {0} product', 'Import {0} products')}</button>}
       </div>}
     </Modal>

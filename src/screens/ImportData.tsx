@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Upload } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, CUSTOMERS, type ChannelId } from '../data'
-import { EXAMPLES, FIELDS, fieldLabel, guessColumns, parseTable, readImport, type ImportKind } from '../importer'
+import { EXAMPLES, FIELDS, fieldLabel, guessColumns, parseTable, readImport, readText, type ImportKind } from '../importer'
 import { useStore, Modal, Seg } from '../ui'
 import { t, tn } from '../i18n'
 
@@ -17,8 +17,7 @@ export default function ImportData({ kind: first, onClose }: { kind: ImportKind;
   const n = res.customers.length + res.orders.length
   const read = async (f?: File) => { if (!f) return
     if (f.size > 5e6) { toast(t('The file is larger than 5 MB. Split it into parts.')); return }
-    const buf = await f.arrayBuffer()
-    try { setText(new TextDecoder('utf-8', { fatal: true }).decode(buf)) } catch { setText(new TextDecoder('windows-1251').decode(buf)) }   // older exports are not in UTF-8
+    setText(await readText(f))
   }
   return (
     <Modal onClose={onClose} title={t('Import from another system')}>

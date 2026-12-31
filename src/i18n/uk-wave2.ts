@@ -608,7 +608,7 @@ export const W: Record<string, string> = {
   'This buyer cancelled or returned {0} of {1} orders.': 'Цей покупець скасував або повернув {0} із {1} замовлень.',
   'This order is already paid.': 'Це замовлення вже оплачене.',
   'Barcode or SKU, then Enter': 'Штрихкод або артикул, потім Enter',
-  'A scanner types the code like a keyboard. In the demo the barcode is the SKU. You can also tick a line by hand.': 'Сканер вводить код як клавіатура. У демо штрихкод збігається з артикулом. Рядок можна позначити й вручну.',
+  'A scanner types the code like a keyboard. The barcode from the product card or the SKU works. You can also tick a line by hand.': 'Сканер вводить код як клавіатура. Підходить штрихкод із картки товару або артикул. Рядок можна позначити й вручну.',
   '{0} is not in this order. Put it back.': '{0} немає в цьому замовленні. Покладіть назад.',
   'Some of these units are kept for orders that ship from that warehouse': 'Частину цих одиниць тримають для замовлень із того складу', 'Enter what has come, not more than was on the way': 'Вкажіть, скільки приїхало, не більше, ніж було в дорозі',
   'A transfer to or from this warehouse is still on the way. Receive it or send it back first.': 'Переміщення на цей склад або з нього ще в дорозі. Спершу прийміть його або поверніть.',

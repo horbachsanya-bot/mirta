@@ -726,3 +726,11 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
 .conn { display: flex; align-items: center; gap: 10px; padding: 8px 12px 8px 8px; border-radius: 12px; text-align: left; min-width: 0; } .conn .grow { min-width: 0; line-height: 1.25; } .conn b { font-weight: 600; } .conn b, .conn .small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conn > svg { flex: none; color: var(--text-2); } .conn:not(.on) > svg { color: var(--text); } .conn:hover { background: var(--hover); } .conn .chan-dot { width: 30px; height: 30px; border-radius: 9px; font-size: 12px; }
 @media (max-width: 480px) { .conn { gap: 8px; padding-right: 8px; } .conn b, .conn .small { white-space: normal; } }
+/* the catalogue: a panel with limits, marks on rows and cards, more fields in a variant row */
+.lim { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 6px; } .lim > span { grid-column: 1 / -1; }
+.m-tick { display: flex; } .m-tick > .check { margin: 26px 0 0 16px; position: relative; } .m-tick > .mrow { flex: 1; min-width: 0; padding-left: 12px; } .m-tick:has(.check.on) { background: var(--accent-soft); }
+.p-tick { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; } .p-tick > .check { position: absolute; z-index: 1; top: 16px; left: 16px; width: 20px; height: 20px; background-color: var(--surface); } .p-tick > .check.on { background-color: var(--cta); } .p-tick.on > .card { border-color: var(--text); }
+.check::after { content: ''; position: absolute; } .m-tick > .check::after, .p-tick > .check::after { inset: -12px; }
+@media (min-width: 861px) { .v-row { grid-template-columns: 38px minmax(70px, 1fr) minmax(0, 1.25fr) minmax(0, 1.8fr) repeat(3, minmax(0, .9fr)) 28px; } }
+@media (max-width: 860px) { .bulk { gap: 6px; } .bulk > * { flex: none; } .bulk > b { white-space: nowrap; } .bulk > .grow { flex: 1; } .bulk > select { flex: 0 1 auto; min-width: 0; max-width: 130px; } }
+@media (max-width: 860px) { .v-row .v-n + .v-f + .v-f { flex-basis: 100%; } .card-f > label { flex: 1 1 40%; } }

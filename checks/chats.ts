@@ -1,5 +1,5 @@
 // Run with `npm run check`. Rules of the Direct manager's day in src/data.ts.
-import { CHANNELS, FEES, SHOP_IDS, kindOf, CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, parseProductRows, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, PAST_ORDERS, TXNS, periodBefore, growth, conversion, chatRecord, chatStats, sourceStats, sourceOf, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
+import { CHANNELS, FEES, SHOP_IDS, kindOf, CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, PAST_ORDERS, TXNS, periodBefore, growth, conversion, chatRecord, chatStats, sourceStats, sourceOf, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
 const MIN = 60e3
@@ -117,12 +117,25 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const taken = PRODUCTS.map(q => q.sku)
   ok(suggestSku('Kitchen', taken) === 'KI-2027' && suggestSku('', []) === 'PR-1001', 'a suggested SKU takes the category letters and the next number')
   ok(productErrors({ name: 'A', sku: 'ki-1040', category: 'K', price: 5, cost: 1, stock: 1 }, taken).join().includes('already used') && productErrors({ name: '', sku: 'N-1', category: '', price: 0, cost: 0, stock: 1.5 }, taken).length === 3, 'a new product needs a name, a free SKU, a price and whole stock')
-  const rows = parseProductRows('Name;SKU;Category;Price;Cost;Stock\nNapkins;;Kitchen;26;11;48\nSpoon;KI-1040;Kitchen;12;4;120\nBowl;;Kitchen;abc;4;1\nPlate;;Kitchen;9,5;;\n\nCup;KI-2027;Kitchen;8;3;10', taken)
-  ok(rows.length === 5 && rows[0].input.sku === 'KI-2027' && !rows[0].errors.length && rows[0].input.stock === 48, 'a pasted list skips the header and gives an empty SKU a number')
-  ok(rows[1].errors.join().includes('already used') && rows[2].errors.join().includes('price') && !rows[3].errors.length && rows[3].input.price === 9.5 && rows[3].input.sku === 'KI-2028', 'bad rows are named and good ones keep going')
-  ok(rows[4].errors.join().includes('already used'), 'a SKU taken by an earlier row of the same list is refused')
-  ok(parseProductRows('Mug\tMU-1\tKitchen\t$24.00\t9\t5', taken)[0].errors.length === 0, 'rows copied from a sheet are split by tabs')
-  const made = makeProduct(rows[0].input, 99)
+  const cg = await import('../src/catalog.ts'), file = (text: string) => cg.readProducts(cg.readSheet(text))
+  const rows = file('Name;SKU;Category;Price;Cost;Stock\nNapkins;;Kitchen;26;11;48\nSpoon;KI-2050;Kitchen;abc;4;120\nPlate;;Kitchen;9,5;;\n\nCup;KI-2050;Kitchen;8;3;10\nCup two;ki-2050;Kitchen;8;3;10')
+  ok(rows.length === 5 && rows[0].input!.sku === 'KI-2027' && !rows[0].errors.length && rows[0].input!.stock === 48 && rows[0].line === 2, 'a file gives an empty SKU a number')
+  ok(rows[1].errors.join().includes('price') && !rows[2].errors.length && rows[2].input!.price === 9.5 && rows[2].input!.sku === 'KI-2028', 'bad rows are named and good ones keep going')
+  ok(!rows[3].errors.length && rows[4].errors.join().includes('already used'), 'a SKU taken by an earlier row of the same file is refused')
+  const plain = file('Mug\tMU-1\tKitchen\t$24.00\t9\t5\nBowl\tMU-2\tKitchen\t1,250.50\t9\t5'); ok(plain.length === 2 && plain.every(x => !x.errors.length) && plain[1].input!.price === 1250.5, 'without a header row the columns come in the usual order')
+  const dress = file('Назва;Colour;Size;Ціна;Вага, кг;Габарити;Штрихкод\nСукня;Black;S;50;0,35;30x20x5;4006381333931\nСукня;Black;M;50;;;4006381333932\nСукня;Black;S;50;;;\nСукня;Black;;50;;;\nLinen shirt;Red;M;48;;;')
+  ok(dress[0].input!.weight === 350 && dress[0].input!.size!.join() === '30,20,5' && dress[0].input!.group!.startsWith('f') && dress[0].input!.opts!.Size === 'S', 'rows with attributes are variants, kilograms become grams')
+  ok(dress[1].errors.join().includes('has a mistake') && dress[2].errors.join().includes('already there') && dress[3].errors.join().includes('differ') && dress[4].input!.group === 'g1' && !dress[4].errors.length, 'a wrong barcode and a repeated variant are refused, a new colour joins the product that is here')
+  const change = file('SKU;Price;Stock;Description;Barcode\nKI-1040;40;999;"Two lines\nand a ""quote""";\nKI-1047;24;1;;')
+  ok(change.length === 2 && change[0].was!.sku === 'KI-1040' && change[0].patch!.price === 40 && change[0].patch!.desc!.includes('\n') && !('stock' in change[0].patch!) && !Object.keys(change[1].patch!).length, 'a known SKU changes its card, an empty cell and the stock change nothing')
+  const back = file(cg.toCsv(PRODUCTS, true)); ok(back.length === PRODUCTS.length && back.every(x => x.was && !x.errors.length && !Object.keys(x.patch!).length), 'an exported file comes back without changes')
+  ok(cg.toCsv([{ ...PRODUCTS[0], desc: '=1+1' }], false).includes("'=1+1"), 'a text cannot run as a formula in Excel')
+  ok(cg.movePrice(10, 'up', 15, false) === 11.5 && cg.movePrice(10, 'up', 15, true) === 12 && cg.movePrice(10, 'down', 100, false) === null && cg.movePrice(10, 'set', NaN, true) === null, 'prices move by percent and never to nothing')
+  const L1 = { a: { site: { state: 'active' as const, price: 9 }, prom: { state: 'draft' as const } }, b: {} }, two = [{ ...PRODUCTS[0], id: 'a' }, { ...PRODUCTS[0], id: 'b', noPhoto: true }]
+  const pub = cg.moveShops(two, L1, ['site', 'prom'], 'publish'); ok(pub.set.length === 1 && pub.set[0].l.state === 'review' && pub.lack.length === 1 && cg.moveShops(two, L1, ['site'], 'pause').set[0].l.price === 9, 'publishing skips what is on sale and names what lacks a photo')
+  const see = (f: object) => PRODUCTS.filter(p => cg.fits(p, { ...cg.NO_PICK, ...f }, { listings: LISTINGS, promos: [], buffers: {}, options: [] }))
+  ok(see({}).length === PRODUCTS.length && see({ lo: '20', hi: '40' }).every(p => p.price >= 20 && p.price <= 40) && see({ mark: ['barcode'] }).every(p => !p.barcode) && see({ mark: ['barcode', 'weight'] }).length > see({ mark: ['barcode'] }).length && see({ q: PRODUCTS[0].barcode }).length === 1 && !see({ mlo: '99' }).length, 'price, margin, gaps in the card and the barcode find products')
+  const made = makeProduct(rows[0].input!, 99)
   ok(made.id === 'n99' && made.reserved === 0 && made.hue >= 0 && made.hue < 360, 'a new product starts with nothing reserved')
   // templates and labels
   const hugo = CHATS[0], o = ORDERS.filter(x => x.customerId === hugo.customerId).sort((a, b) => b.createdAt - a.createdAt)[0]
