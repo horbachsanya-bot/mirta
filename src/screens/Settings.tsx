@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { X, Plus, ArrowUp, ArrowDown, Trash2, Zap, Sparkles, FlaskConical } from 'lucide-react'
+import { X, Plus, ArrowUp, ArrowDown, Trash2, Zap, Sparkles, FlaskConical, Plug, Settings2 } from 'lucide-react'
 import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, SUB_STATUSES, subsOf, addSub, PIPELINES, MAIN_PIPE, pipeOf, addPipe, dropPipe, addStage, renameStage, shiftStage, dropStage, type OrderStatus, TEAM, ME, MANAGERS, CUSTOMERS, type Member, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
 import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg, Look } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale, dateLocale } from '../i18n'
@@ -141,8 +141,8 @@ export default function Settings() {
   const setRules = (f: (x: boolean[]) => boolean[]) => setRulesState(x => { const n = f(x); RULES_ON.splice(0, RULES_ON.length, ...n); return n })
   const [link, setLink] = useState<{ id: string; name: string; icon: ReactNode } | null>(null)
   const done = (v: boolean) => { if (!link) return; setOn(o => LINKED = { ...o, [link.id]: v }); toast(`${link.name} ${v ? t('connected') : t('disconnected')}`); setLink(null) }
-  const card = (id: string, name: string, icon: ReactNode, sub?: string) => <div key={id} className="card row" style={{ padding: 14 }}>{icon}<div className="grow" style={{ minWidth: 0 }}><div style={{ fontWeight: 600 }}>{name}</div><div className={'small ' + (on[id] ? 'ok-text' : 'muted')}>{on[id] ? t('Connected') : sub ?? t('Not connected')}</div></div>
-    <button className={'btn sm' + (on[id] ? ' ghost' : '')} onClick={() => setLink({ id, name, icon })}>{on[id] ? t('Manage') : t('Connect')}</button></div>
+  const card = (id: string, name: string, icon: ReactNode, sub?: string) => { const say = t(on[id] ? 'Manage' : 'Connect'); return <button key={id} className={'card conn' + (on[id] ? ' on' : '')} title={say} aria-label={`${name}: ${say}`} onClick={() => setLink({ id, name, icon })}>{icon}
+    <span className="grow"><b>{name}</b><span className={'small ' + (on[id] ? 'ok-text' : 'muted')}>{on[id] ? t('Connected') : sub ?? t('Not connected')}</span></span>{on[id] ? <Settings2 size={16} aria-hidden="true" /> : <Plug size={16} aria-hidden="true" />}</button> }
   const examples = EXAMPLES[getLocale()]
   return (
     <div className="col" style={{ height: '100%' }}>

@@ -44,7 +44,7 @@ export interface Store {
   /** Saves the card of a product and of its variants; `was` is empty for a variant added now. Stock and cost of what exists do not change here. */
   editProducts: (fam: Family, list: { was?: Product; x: ProductInput }[]) => void
   /** Out of the catalogue: the reason when it cannot be done. Units left are written off, unless the card was never used (`leaves`: how many and what they cost). */
-  dropProducts: (list: Product[]) => string | null; whyStays: (p: Product) => string; leaves: (list: Product[]) => { units: number; cost: number }
+  dropProducts: (list: Product[]) => string | null; whyStays: (p: Product, leaving?: Product[]) => string; leaves: (list: Product[]) => { units: number; cost: number }
   /** Units kept back per product by the oversell guard, 3 when missing. */
   buffers: Record<string, number>; setBuffer: (id: string, n: number) => void
   /** Prices and stock for the shops (src/feed.ts): what waits, what was sent (newest first); `auto` sends every change at once. */

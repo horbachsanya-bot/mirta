@@ -318,12 +318,12 @@ export const reserveShift = (o: Pick<Order, 'id' | 'items'>, items: OrderItem[])
   : [...new Set([...o.items, ...items].map(i => i.productId))].map(id => { const n = (l: OrderItem[]) => l.reduce((s, i) => i.productId === id ? s + i.qty : s, 0); return { productId: id, qty: n(items) - n(o.items) } }).filter(l => l.qty)
 
 // --- Taking a product or a variant out of the catalogue
-/** Why it has to stay, or '' when it can go. Units in stock do not hold it: they are written off (see `writeOff`). */
-export function whyStays(p: Product, x: { orders: Order[]; transfers: Transfer[]; incoming: Incoming[]; promos: Promo[] }, now = NOW): string {
+/** Why it has to stay, or '' when it can go. A promotion on all variants holds only the last of them (`leaving` is all that goes). Units in stock do not hold it: they are written off (see `writeOff`). */
+export function whyStays(p: Product, x: { orders: Order[]; transfers: Transfer[]; incoming: Incoming[]; promos: Promo[] }, now = NOW, leaving = [p]): string {
   if (x.orders.some(o => !imported(o) && o.items.some(i => i.productId === p.id) && (notShipped(o) || o.status === 'shipped' || toReceive(o) || o.held))) return 'It is in orders that are not closed yet'
   if (onRoad(x.transfers).some(y => y.road!.some(l => l.productId === p.id))) return 'Units of it are on the way between warehouses'
   if (x.incoming.some(y => y.lines.some(l => l.productId === p.id))) return 'A supplier is to bring it: receive or cancel that delivery first'
-  if (x.promos.some(y => y.productId === p.id && promoState(y, now) !== 'over')) return 'It has a promotion: end it first'
+  if (x.promos.some(y => promoState(y, now) !== 'over' && (y.productId === p.id || !!y.group && covers(y, p) && !promoProducts(y).some(v => !leaving.includes(v))))) return 'It has a promotion: end it first'
   return ''
 }
 /** Never sold, moved or counted: a card made by mistake, whose units are only a typed number. */

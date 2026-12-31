@@ -163,10 +163,10 @@ export default function App() {
       setListings(all => ({ ...all, ...Object.fromEntries(fresh.map(p => [p.id, Object.fromEntries(Object.keys(all[fam.list[0].id] ?? {}).map(c => [c, { state: 'draft' as const }]))])) }))
       setToast(t('Product saved'))
     },
-    whyStays: p => whyStays(p, { orders, transfers, incoming, promos }),
+    whyStays: (p, leaving) => whyStays(p, { orders, transfers, incoming, promos }, NOW, leaving),
     leaves: list => list.filter(p => !untouched(p, { orders, transfers, counts: stockCounts })).reduce((s, p) => ({ units: s.units + p.stock, cost: s.cost + p.stock * p.cost }), { units: 0, cost: 0 }),
     dropProducts: list => {
-      const no = list.map(p => store.whyStays(p)).find(Boolean); if (no) return no
+      const no = list.map(p => store.whyStays(p, list)).find(Boolean); if (no) return no
       const cs = writeOff(list.filter(p => !untouched(p, { orders, transfers, counts: stockCounts })), extra), ids = list.map(p => p.id)
       setExtra(cs.reduce((m, c) => applyCount(PRODUCTS, m, c.wh, c.lines), extra))
       if (cs.length) setStockCounts(l => [...cs.map((c, i) => ({ id: 'sc' + (l.length + 1 + i), num: l.length + 1 + i, at: NOW, by: ME.name, ...c })).reverse(), ...l])
