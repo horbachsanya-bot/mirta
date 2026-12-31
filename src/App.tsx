@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
@@ -61,6 +61,12 @@ export default function App() {
   useEsc(() => { setBell(false); setMeOpen(false); setMake(false) })
   const [collapsed, setCollapsed] = useState(true)
   const [menu, setMenu] = useState(false)
+  // the menu opens under a mouse and closes when it leaves: the rail over the page (`peek`), the panel of a narrow window by its button. A short wait, so passing by does nothing; touch still taps.
+  const [peek, setPeek] = useState(false), hover = useRef<{ timer?: number; menuAt: number }>({ menuAt: 0 })
+  const soon = (ms: number, f: () => void) => { clearTimeout(hover.current.timer); hover.current.timer = window.setTimeout(f, ms) }
+  const overSide = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') soon(120, () => setPeek(true)) }
+  const offSide = (e: React.PointerEvent) => { if (e.pointerType === 'mouse') soon(250, () => { setPeek(false); if (hover.current.menuAt) { hover.current.menuAt = 0; setMenu(false) } }) }
+  const tapMenu = () => { clearTimeout(hover.current.timer); hover.current.menuAt = 0; setMenu(true) }
   const [orders, setOrders] = useState(ORDERS)
   const [deals, setDeals] = useState(DEALS)
   const [demoChats, setChats] = useState(CHATS)
@@ -337,9 +343,10 @@ export default function App() {
 
   return (
     <LookCtx.Provider value={look}><StoreCtx.Provider value={store}><ClinicCtx.Provider value={clinic}>
-      <div className={'app' + (collapsed ? ' collapsed' : '')}>
-        {menu && <div className="scrim" onClick={() => setMenu(false)} />}
-        <aside className={'side' + (menu ? ' open' : '')}>
+      <div className={'app' + (!collapsed ? '' : peek ? ' peek' : ' collapsed')}>
+        {/* a click meant for the button may land here while the panel slides in */}
+        {menu && <div className="scrim" onClick={() => { if (Date.now() - hover.current.menuAt > 400) setMenu(false) }} onPointerMove={() => { const at = hover.current.menuAt; if (at && Date.now() - at > 400) { hover.current.menuAt = 0; setMenu(false) } }} />}
+        <aside className={'side' + (menu ? ' open' : '')} onPointerEnter={overSide} onPointerLeave={offSide}>
           <div className="brand">
             <span className="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 14V5l6 6 6-6v9" /></svg></span>
             <div className="grow hide-c"><b>Mirta</b><span className="small faint">{inClinic ? CLINIC : shopName}</span></div>
@@ -359,21 +366,21 @@ export default function App() {
             <Avatar name={ME.name} hue={ME.hue} />
             <div className="grow hide-c"><div className="ellipsis" style={{ fontWeight: 550 }}>{ME.name}</div><div className="small faint">{t(ME.role)}</div></div>
           </div>
-          {meOpen && <><div className="bell-back" onClick={() => setMeOpen(false)} /><div className="me-pop" role="dialog" aria-label={t('Profile menu')} data-testid="me-pop">
+          {meOpen && <><div className="bell-back" onClick={() => { setMeOpen(false); setPeek(false) }} /><div className="me-pop" role="dialog" aria-label={t('Profile menu')} data-testid="me-pop">
             <div className="row" style={{ gap: 10 }}><Avatar name={ME.name} hue={ME.hue} /><div style={{ minWidth: 0 }}><div className="ellipsis" style={{ fontWeight: 550 }}>{ME.name}</div><div className="small faint">{t(ME.role)}</div></div></div>
             <Look compact />
             <div className="row between"><div><div>{t('I am away')}</div><div className="small muted">{t(inClinic ? 'The team sees it in Settings, Team' : 'New chats go to other managers meanwhile')}</div></div><button className={'switch' + (AWAY.has(ME.id) ? ' on' : '')} role="switch" aria-checked={AWAY.has(ME.id)} aria-label={t('I am away')} onClick={() => { if (!AWAY.delete(ME.id)) AWAY.add(ME.id); store.routeNow() }} /></div>
             {canOpen(settings) && <button className="btn" onClick={() => { setMeOpen(false); go(settings) }}><Cog size={15} />{t('Settings')}</button>}</div></>}
           {/* the same three marks in the same places whether the menu is wide or narrow */}
           {canOpen(settings) && <button className={'nav-item foot-item' + (route === settings ? ' on' : '')} onClick={() => go(settings)} title={t('Settings')} aria-label={t('Settings')}><Cog size={17} strokeWidth={1.8} /><span className="hide-c">{t('Settings')}</span></button>}
-          <button className="nav-item foot-item only-d" onClick={() => setCollapsed(c => !c)} title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} aria-label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')}><PanelLeft size={17} /><span className="hide-c">{t('Collapse menu')}</span></button>
+          <button className="nav-item foot-item only-d" onClick={() => { clearTimeout(hover.current.timer); setPeek(false); setCollapsed(c => !c) }} title={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')} aria-label={t(collapsed ? 'Expand sidebar' : 'Collapse sidebar')}><PanelLeft size={17} /><span className="hide-c">{t(collapsed ? 'Keep the menu open' : 'Collapse menu')}</span></button>
         </aside>
 
         <div className="main">
           <div className="sheet">
             {ME !== OWNER && <div className="as-bar" role="status"><span className="grow">{t('You see the app as {0}, {1}', ME.name, t(ME.role).toLowerCase())}</span><button className="btn sm" onClick={() => store.viewAs(OWNER.id)}>{t('Back to {0}', OWNER.name.split(' ')[0])}</button></div>}
             <header className={'top' + (route === 'chats' || route === 'c-chats' ? ' slim' : '')}>
-              <button className="btn ghost icon only-m" onClick={() => setMenu(true)} aria-label={t('Menu')}><Menu size={18} /></button>
+              <button className="btn ghost icon only-m" onClick={tapMenu} onPointerEnter={e => { if (e.pointerType === 'mouse') soon(120, () => { hover.current.menuAt = Date.now(); setMenu(true) }) }} onPointerLeave={() => { if (!menu) clearTimeout(hover.current.timer) }} aria-label={t('Menu')}><Menu size={18} /></button>
               <div className="grow" style={{ minWidth: 0 }}><h1 className="ellipsis">{isHome ? t(greeting, ME.name.split(' ')[0]) : t(TITLES[route])}</h1>
                 {isHome && <div className="top-sub ellipsis">{inClinic ? CLINIC : shopName} · {new Date(inClinic ? C_NOW : NOW).toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div>}</div>
               <button className="top-search only-d" onClick={() => setPalette(true)} aria-label={t('Search')}><Search size={15} /><span className="grow">{t(inClinic ? 'Search patients, screens' : 'Search orders, customers')}</span><kbd>Ctrl K</kbd></button>
@@ -408,7 +415,7 @@ export default function App() {
             <nav className="tabbar" aria-label={t('Main')}>
               {(inClinic ? NAV.slice(0, 4) : (can('sales') ? ['home', 'orders', 'chats', 'pipeline'] : ['home', 'orders', 'products', 'tasks']).map(id => SHOP_NAV.find(x => x.id === id)!)).map(({ id, label, icon: Icon }) =>
                 <button key={id} className={route === id ? 'on' : ''} onClick={() => go(id)}><Icon size={21} strokeWidth={1.8} />{t(label)}{(id === 'orders' || id === 'chats' || id === 'c-chats' || id === 'c-requests') && counts[id] ? <span className="pip">{counts[id]}</span> : null}</button>)}
-              <button className={menu ? 'on' : ''} onClick={() => setMenu(true)}><MoreHorizontal size={21} strokeWidth={1.8} />{t('More')}</button>
+              <button className={menu ? 'on' : ''} onClick={tapMenu}><MoreHorizontal size={21} strokeWidth={1.8} />{t('More')}</button>
             </nav>
           </div>
         </div>

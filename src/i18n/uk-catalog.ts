@@ -1,5 +1,6 @@
 // The catalogue with photos and variants, and what an order shows of it.
 export const UK: Record<string, string> = {
+  'Keep the menu open': 'Закріпити меню',
   '{0} ({1}, {2})': '{0} ({1}, {2})', '{0} ({1})': '{0} ({1})',   // names of variants: the parts are translated apart
   'Linen shirt': 'Лляна сорочка', 'Reed diffuser': 'Аромадифузор з паличками', '50 ml': '50 мл', '100 ml': '100 мл', '250 ml': '250 мл', '500 ml': '500 мл',
   Colour: 'Колір', Size: 'Розмір', Volume: 'Об’єм', Material: 'Матеріал', White: 'Білий', Black: 'Чорний', Grey: 'Сірий', Sand: 'Пісочний', Brown: 'Коричневий', Red: 'Червоний', Pink: 'Рожевий', Yellow: 'Жовтий', Green: 'Зелений', Blue: 'Синій',

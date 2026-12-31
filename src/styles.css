@@ -603,11 +603,11 @@ button.cal-item:not(:disabled):hover { filter: brightness(.96); }
 /* No room for a table (a narrow window, or the wide menu open next to it): the same rows as on a phone. */
 @media (max-width: 1020px) { .table { display: none; } .mlist { display: block; } }
 @media (max-width: 1364px) {   /* the wide menu takes 184 px more than the rail: the same dense orders table starts that much earlier */
-  .app:not(.collapsed) .table .o-cell .ellipsis { white-space: normal; overflow: visible; }
-  .app:not(.collapsed) .orders-t :is(th, td):not(:first-child, :last-child) { padding-left: 5px; padding-right: 5px; }
-  .app:not(.collapsed) .orders-t :is(th, td):last-child { padding-left: 5px; padding-right: 12px; }
+  .app:not(.collapsed, .peek) .table .o-cell .ellipsis { white-space: normal; overflow: visible; }
+  .app:not(.collapsed, .peek) .orders-t :is(th, td):not(:first-child, :last-child) { padding-left: 5px; padding-right: 5px; }
+  .app:not(.collapsed, .peek) .orders-t :is(th, td):last-child { padding-left: 5px; padding-right: 12px; }
 }
-@media (max-width: 1210px) { .app:not(.collapsed) .table { display: none; } .app:not(.collapsed) .mlist { display: block; } }
+@media (max-width: 1210px) { .app:not(.collapsed, .peek) .table { display: none; } .app:not(.collapsed, .peek) .mlist { display: block; } }
 
 /* Today as a board: widgets fill the grid without holes and swap places by the handle */
 .today { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); align-content: start; }
@@ -676,7 +676,7 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
 @media (max-width: 860px) { .o-subs { padding: 10px 14px 0; } .st-group { flex-wrap: wrap; } .st-name { width: 100%; } }
 /* the dense orders table: long statuses and tracking numbers are cut (the whole text is in the title), so nine columns fit */
 @media (max-width: 1180px) { .orders-t select.badge { max-width: 108px; } .orders-t td:nth-child(6) .badge { max-width: 88px; height: auto; padding: 3px 8px; line-height: 1.2; white-space: normal; } .orders-t td:nth-child(5) .o-cell { max-width: 90px !important; } }
-@media (max-width: 1364px) { .app:not(.collapsed) .orders-t select.badge { max-width: 108px; } .app:not(.collapsed) .orders-t td:nth-child(6) .badge { max-width: 88px; height: auto; padding: 3px 8px; line-height: 1.2; white-space: normal; } .app:not(.collapsed) .orders-t td:nth-child(5) .o-cell { max-width: 90px !important; } }
+@media (max-width: 1364px) { .app:not(.collapsed, .peek) .orders-t select.badge { max-width: 108px; } .app:not(.collapsed, .peek) .orders-t td:nth-child(6) .badge { max-width: 88px; height: auto; padding: 3px 8px; line-height: 1.2; white-space: normal; } .app:not(.collapsed, .peek) .orders-t td:nth-child(5) .o-cell { max-width: 90px !important; } }
 
 .pay-bar { height: 6px; border-radius: 999px; background: var(--raised); margin-top: 6px; overflow: hidden; } .pay-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tone-green); }
 .field:has(input:disabled) { opacity: .55; } .field input:disabled { cursor: not-allowed; }
@@ -713,4 +713,10 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
 @media (min-width: 861px) { .v-row + .v-row:not(.new) .v-l { display: none; } .v-row > :last-child { grid-column: -2 / -1; } .v-row { align-items: end; } span.v-f { padding-bottom: 8px; } }   /* one heading over the column is enough */
 /* nine columns and a photo: the marks give way, the carrier is named in words anyway */
 @media (max-width: 1180px) { .orders-t .chan-dot.mark { display: none; } .orders-t .chan-dot.lg { width: 22px; height: 22px; border-radius: 6px; font-size: 9.5px; } .orders-t .thumb { width: 30px; height: 30px; } .orders-t td .row { gap: 6px !important; } .orders-t :is(th, td):not(:first-child, :last-child) { padding-left: 4px; padding-right: 4px; } .orders-t :is(th, td):last-child { padding-right: 8px; } }
-@media (max-width: 1364px) { .app:not(.collapsed) .orders-t .chan-dot.mark { display: none; } .app:not(.collapsed) .orders-t .chan-dot.lg { width: 22px; height: 22px; border-radius: 6px; font-size: 9.5px; } .app:not(.collapsed) .orders-t .thumb { width: 30px; height: 30px; } .app:not(.collapsed) .orders-t td .row { gap: 6px !important; } }
+@media (max-width: 1364px) { .app:not(.collapsed, .peek) .orders-t .chan-dot.mark { display: none; } .app:not(.collapsed, .peek) .orders-t .chan-dot.lg { width: 22px; height: 22px; border-radius: 6px; font-size: 9.5px; } .app:not(.collapsed, .peek) .orders-t .thumb { width: 30px; height: 30px; } .app:not(.collapsed, .peek) .orders-t td .row { gap: 6px !important; } }
+/* the rail under a mouse: the menu opens over the page, nothing under it moves */
+@media (min-width: 861px) {
+  .side { width: var(--side); transition: width .28s var(--ease); position: relative; z-index: 39; }
+  .app.peek { --side: 68px; } .app.peek .side { width: 252px; background: var(--canvas); box-shadow: 18px 0 50px rgba(0, 0, 0, .14); }
+}
+.me-pop { white-space: normal; grid-template-columns: minmax(0, 1fr); }   /* the menu keeps its lines whole, this panel must wrap */
