@@ -1,5 +1,6 @@
 import type { ImportResult } from './importer'
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { X, Search, Plus, Globe, ArrowUp, ArrowDown, SlidersHorizontal, ChevronDown, Check } from 'lucide-react'
 import { LOGOS, BRANDS, type Logo } from './logos'
 import { t, getLocale } from './i18n'
@@ -103,8 +104,20 @@ export const Avatar = ({ name, hue, size }: { name: string; hue: number; size?: 
   <span className={'ava ' + (size ?? '')} style={h(hue)} title={name}>{initials(name)}</span>
 
 /** The main photo of a product, a letter when there is none. */
-export const Thumb = ({ p, size }: { p: Pick<Product, 'name' | 'hue' | 'photos'>; size?: 'md' | 'lg' }) => p.photos?.[0]
-  ? <span className={'thumb ' + (size ?? '')} style={h(p.hue)}><img src={p.photos[0]} alt="" loading="lazy" draggable={false} /></span> : <span className={'thumb ' + (size ?? '')} style={h(p.hue)}>{t(p.name)[0]}</span>
+export function Thumb({ p, size }: { p: Pick<Product, 'name' | 'hue' | 'photos'>; size?: 'md' | 'lg' }) {
+  const src = p.photos?.[0], [at, setAt] = useState<{ left: number; top: number } | null>(null), wait = useRef(0)
+  const hide = () => { clearTimeout(wait.current); setAt(null) }
+  useEffect(() => () => clearTimeout(wait.current), [])
+  useEffect(() => { if (!at) return; window.addEventListener('scroll', hide, true); return () => window.removeEventListener('scroll', hide, true) }, [at])
+  if (!src) return <span className={'thumb ' + (size ?? '')} style={h(p.hue)}>{t(p.name)[0]}</span>
+  // a finger does not hover, and a large photo needs no larger one
+  const show = (e: React.PointerEvent) => { if (e.pointerType !== 'mouse' || e.buttons || size === 'lg') return
+    const r = e.currentTarget.getBoundingClientRect(), right = r.right + 10
+    clearTimeout(wait.current); wait.current = window.setTimeout(() => setAt({ left: right + ZOOM + 8 > innerWidth ? Math.max(8, r.left - ZOOM - 10) : right, top: Math.max(8, Math.min(r.top + r.height / 2 - ZOOM / 2, innerHeight - ZOOM - 8)) }), 150) }
+  return <span className={'thumb ' + (size ?? '')} style={h(p.hue)} onPointerEnter={show} onPointerLeave={hide} onPointerDown={hide}><img src={src} alt="" loading="lazy" draggable={false} />
+    {at && createPortal(<img className="zoom" src={src} alt="" style={{ ...at, width: ZOOM, height: ZOOM }} />, document.body)}</span>
+}
+const ZOOM = 260
 /** What makes this variant different: colour, size and so on. Nothing for a product without variants. */
 export const Opts = ({ p }: { p: Product }) => p.opts ? <span className="opts">{Object.entries(p.opts).map(([k, v]) => <span key={k} className="opt-c" title={t(k)}>{SWATCH[v] && <i className="sw" style={{ background: SWATCH[v] }} />}{t(v)}</span>)}</span> : null
 /** The common name, without the attributes: `Opts` shows them next to it. */
