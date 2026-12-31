@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, GONE, SEEDED, nextN, makeProduct, families, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
+import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, GONE, offSale, SEEDED, nextN, makeProduct, families, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
 import Dashboard from './screens/Dashboard'
 import Orders, { OrderDrawer, NewOrder, CancelOrders } from './screens/Orders'
@@ -136,10 +136,12 @@ export default function App() {
     const say = (c: Chat, text: (l: Chat['lang']) => string) => store.sendMessage(c.id, forBuyer(() => text(c.lang), c.lang), c.lang === 'en' ? undefined : forBuyer(() => text('en')))
     // the user's own rules look at an order after every change; a status they ask for is set here
     let map = extra   // several orders may move in one go
-    // goods of a removed product may come back with an order: then it is in the catalogue again
-    const revive = (o: Order) => { const ids = o.items.map(i => i.productId), back = GONE.filter(p => ids.includes(p.id)); if (!back.length) return
-      PRODUCTS.push(...back); for (const p of back) GONE.splice(GONE.indexOf(p), 1); keepRemoved(back.map(p => p.id), false); setListings(l => ({ ...l })) }
-    const stock = (o: Order, to: OrderStatus) => { if (to !== o.status && to !== 'delivered') revive(o); const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
+    // goods of a removed product may come back with an order: then it is in the catalogue again, off sale in the shops until somebody puts it back
+    const came: string[] = []
+    const revive = (lines: { productId: string }[]) => { const ids = lines.map(i => i.productId), back = GONE.filter(p => ids.includes(p.id)); if (!back.length) return
+      PRODUCTS.push(...back); for (const p of back) GONE.splice(GONE.indexOf(p), 1); keepRemoved(back.map(p => p.id), false); came.push(...back.map(p => t(p.name)))
+      setListings(l => ({ ...l, ...Object.fromEntries(back.filter(p => l[p.id]).map(p => [p.id, offSale(l[p.id])])) })) }
+    const stock = (o: Order, to: OrderStatus) => { if (to !== o.status && to !== 'delivered' && to !== 'returned') revive(o.items); const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
     const custom = (next: Order) => { let moved = true; const st = runCustom(next, x => moved = stock(next, x)); if (!st) return
       setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.id === o.payLink?.chatId) ?? chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
@@ -252,7 +254,7 @@ export default function App() {
       const moved = (o: Order): Order => ({ ...withStatus(o, s), sub, ...(s === 'cancelled' && o.status !== s && !auto[o.id] && !o.received ? { held: o.status } : {}) })
       setOrders(os => os.map(o => ids.includes(o.id) ? { ...moved(o), events: [...o.events, { at: NOW, text: `Status changed to ${name}`, by: ME.name }, ...(auto[o.id] ? [{ at: NOW, text: auto[o.id] }] : [])] } : o))
       orders.filter(o => ids.includes(o.id)).forEach(o => custom(moved(o)))
-      setToast(short.length ? t('Not enough goods in the warehouse: {0}', short.map(o => '#' + o.num).join(', ')) : ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(name)) : t('Moved to {0}', t(name)))
+      setToast(short.length ? t('Not enough goods in the warehouse: {0}', short.map(o => '#' + o.num).join(', ')) : ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(name)) : t('Moved to {0}', t(name)) + (came.length ? '. ' + t('Back in the catalogue: {0}', came.join(', ')) : ''))
       done?.()
     },
     addOrder: (o: Order, chatId, method) => {
@@ -306,7 +308,8 @@ export default function App() {
     endPromo: id => setPromos(l => endPromo(l, id)),
     codes: withUses(codes, orders), addCode: x => { const r = addCode(codes, x); if (typeof r === 'string') return r; setCodes(r); return null },
     removeCode: code => setCodes(l => l.filter(c => c.code !== code)),
-    moveStock: (from, to, lines, order) => { const costs = from === 'purchase' ? lines.flatMap(l => { const p = PRODUCTS.find(x => x.id === l.productId); return p ? [{ p, was: p.cost, now: averageCost(p, l.qty, l.cost ?? p.cost) }] : [] }) : []
+    moveStock: (from, to, lines, order) => { if (from === 'return') revive(lines)
+      const costs = from === 'purchase' ? lines.flatMap(l => { const p = PRODUCTS.find(x => x.id === l.productId); return p ? [{ p, was: p.cost, now: averageCost(p, l.qty, l.cost ?? p.cost) }] : [] }) : []
       const r = from in SOURCES ? receiveStock(PRODUCTS, extra, to, lines) : moveStock(PRODUCTS, extra, from, to, lines); if (typeof r === 'string') return r
       if (!(from in SOURCES) && keptForOrders(lines, from, PRODUCTS, extra, orders)) return KEPT
       if (from === 'purchase') purchaseTxns(PRODUCTS, transfers.length + 1, lines).forEach(x => book({ ...x, transfer: 'tr' + (transfers.length + 1) }))

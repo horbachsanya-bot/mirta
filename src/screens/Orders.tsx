@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow, readCode, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, withItems, imported, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal, Kanban, List } from 'lucide-react'
-import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, type Product, type Family, families, familyOf, optionsOf, switchTo, SWATCH, place } from '../data'
+import { CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, GONE, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, type Product, type Family, families, familyOf, optionsOf, switchTo, SWATCH, place } from '../data'
 import { OrderMoney } from './OrderMoney'
 import { useStore, Filters, Seg, Delta, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Opts, baseName, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import { TAG_PRESETS } from '../data'
@@ -169,9 +169,9 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
   const units = o.items.reduce((s, i) => s + i.qty, 0), goodLines = goodUnits(o.items, good)
   const loss = goodLines ? orderProfit({ ...o, received: { wh: back, units: 0, lines: goodLines } }).goods : 0, lost = o.received ? orderProfit(o).goods : 0   // damaged units at cost
   const takeBack = () => { if (!goodLines) return
-    const n = goodLines.reduce((s, l) => s + l.qty, 0), err = n ? moveStock('return', back, goodLines) : null; if (err) return toast(t(err))
+    const n = goodLines.reduce((s, l) => s + l.qty, 0), again = GONE.filter(p => goodLines.some(l => l.productId === p.id)).map(p => t(p.name)).join(', '), err = n ? moveStock('return', back, goodLines) : null; if (err) return toast(t(err))
     patchOrder(o.id, { received: { at: NOW, wh: back, units: n, lines: goodLines } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
-    toast(n ? t('Goods taken back: {0}, {1} of {2}', t(whOf(back).name), n, units) : t('Return closed: no good units')) }
+    toast(n ? t('Goods taken back: {0}, {1} of {2}', t(whOf(back).name), n, units) + (again ? '. ' + t('Back in the catalogue: {0}', again) : '') : t('Return closed: no good units')) }
   const from = o.warehouse ?? MAIN, short = lacking(o, PRODUCTS, extra), tight = overPromised(o, PRODUCTS, extra, orders)
   return (
     <Drawer onClose={onClose}>
@@ -195,6 +195,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
           {o.items.map((it, i) => { const p = product(it.productId); return <label key={i} className="row gap6"><span className="grow ellipsis">{t(p.name)}</span>
             <span className="field" style={{ width: 70 }}><input type="number" inputMode="numeric" min={0} max={it.qty} value={good[i]} onChange={e => setGood(g => g.map((x, j) => j === i ? e.target.value : x))} aria-label={t('Good units of {0}', t(p.name))} /></span>
             <span className="small muted num" style={{ minWidth: 40 }}>{t('of {0}', it.qty)}</span></label> })}
+          {goodLines && GONE.some(p => goodLines.some(l => l.productId === p.id)) && <div className="hint t-amber" data-testid="comes-back"><PackagePlus size={15} /><span>{t('Removed from the catalogue: {0}. Good units bring it back, paused in the shops.', GONE.filter(p => goodLines.some(l => l.productId === p.id)).map(p => t(p.name)).join(', '))}</span></div>}
           <div className="row gap6 wrap"><select className="btn sm" value={back} onChange={e => setBack(e.target.value)} aria-label={t('To warehouse')}>{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
             <button className="btn sm primary" disabled={!goodLines} onClick={takeBack}><PackagePlus size={14} />{t(goodLines && !goodLines.length ? 'Close without goods' : 'Take the goods back')}</button></div>
           {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}{loss > 0.005 && can('money') && <b style={{ fontWeight: 550, display: 'block', color: 'var(--tone-red)' }}>{t('Loss on damaged goods: {0}. It goes to Money.', money(loss, 2))}</b>}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
@@ -210,7 +211,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
           {can('sales') && notShipped(o) && locked && <p className="small muted" style={{ marginBottom: 12 }}>{t(locked)}</p>}
           {editing && !locked ? <EditItems o={o} onClose={() => setEditing(false)} /> : <>
           <div className="col" style={{ gap: 10 }}>{o.items.map((it, i) => { const p = product(it.productId); return (
-            <div key={i} className="row"><Thumb p={p} size="md" /><div className="grow" style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }}>{baseName(p)}</div><Opts p={p} /><div className="small muted">{p.sku}, {p.stock < p.reserved ? <span style={{ color: 'var(--tone-red)' }}>{t('{0} short for all orders', p.reserved - p.stock)}</span> : t('{0} left in stock', p.stock - p.reserved)}</div></div>
+            <div key={i} className="row"><Thumb p={p} size="md" /><div className="grow" style={{ minWidth: 0 }}><div style={{ fontWeight: 500 }}>{baseName(p)}</div><Opts p={p} /><div className="small muted">{p.sku}, {GONE.includes(p) ? t('removed from the catalogue') : p.stock < p.reserved ? <span style={{ color: 'var(--tone-red)' }}>{t('{0} short for all orders', p.reserved - p.stock)}</span> : t('{0} left in stock', p.stock - p.reserved)}</div></div>
               <span className="muted num">{it.qty} × {money(it.price)}</span><span className="num" style={{ minWidth: 70, whiteSpace: 'nowrap', textAlign: 'right', fontWeight: 550 }}>{money(it.qty * it.price, 2)}</span></div>) })}</div>
           <div className="col gap6" style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed var(--line-strong)' }}>
             <div className="row between muted"><span>{t('Subtotal')}</span><span className="num">{money(sub, 2)}</span></div>

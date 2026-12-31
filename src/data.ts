@@ -855,6 +855,8 @@ export function refundPatch(o: Order, amount: number): Partial<Order> | null {
 export type ListingState = 'draft' | 'review' | 'active' | 'paused' | 'rejected' | 'archived'
 export type ListingStatus = ListingState | 'none' | 'out'
 export interface Listing { state: ListingState; reason?: string; price?: number }
+/** A removed product that is back in the catalogue: what was on sale waits until somebody puts it on sale again. */
+export const offSale = <T extends Partial<Record<ChannelId, Listing>>>(row: T): T => Object.fromEntries(Object.entries(row).map(([ch, l]) => [ch, l && (l.state === 'active' || l.state === 'review') ? { ...l, state: 'paused' } : l])) as T
 export type Listings = Record<string, Partial<Record<ChannelId, Listing>>>
 export const LISTING: Record<ListingStatus, { label: string; tone: string; hint: string }> = {
   none: { label: 'Not listed', tone: 'gray', hint: 'The product is not on this channel.' },
