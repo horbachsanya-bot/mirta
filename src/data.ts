@@ -122,7 +122,7 @@ export interface Order {
   /** Goods of a returned order taken back: the warehouse and how many good units (0: all damaged); cleared when the status changes. */
   received?: { at?: number; wh: string; units: number; lines: { productId: string; qty: number }[]; /** what the carrier took for bringing the parcel back */ back?: number }
   /** Demo receipts (src/seller.ts). */
-  receipts?: { at: number; no: number; kind: 'sale' | 'return'; sum: number; way: string }[]
+  receipts?: { at: number; no: number; kind: 'sale' | 'return'; sum: number; way: string; back?: number[] }[]
   /** A cancelled order whose goods were not put back (that rule is off): the status whose stock it still holds. */
   held?: OrderStatus
   /** The promo code that gave `discount`, when there was one. */

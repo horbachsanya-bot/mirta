@@ -3,7 +3,7 @@ import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check, 
 import { NOW, PAY, PAY_METHODS, REFUND_REASONS, HAND_METHODS, SELLER, canSendPayLink, canAskPart, askFor, linkSum, dueOf, payKey, isFull, prepayPatch, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order, place } from '../data'
 import { Modal, Mark, useStore } from '../ui'
 import { can } from '../team'
-import { ibanShown, nextReceipt, receiptDue, receiptNo } from '../seller'
+import { ibanShown, nextReceipt, receiptDue, receiptNo, backLeft, returnParts } from '../seller'
 import { imported } from '../stock'
 import { t, tn, cur, toShown, fromField, fromShown, inText } from '../i18n'
 
@@ -156,19 +156,22 @@ function RefundForm({ order: o, onClose }: { order: Order; onClose: () => void }
 /** Receipts of an order. Demo: it looks like one and is counted like one, but no cash register service or tax office gets it. */
 function ReceiptDoc({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const { orders, patchOrder, toast } = useStore(), made = o.receipts ?? []
-  const [way, setWay] = useState('Card'), [pick, setPick] = useState(0)
-  const next = nextReceipt(o, orders, way, NOW), draft = !!next && pick >= made.length, r = draft ? next : made[Math.min(pick, made.length - 1)]
-  useEffect(() => { setPick(receiptDue(o) ? made.length : made.length - 1) }, [made.length])   // eslint-disable-line react-hooks/exhaustive-deps
+  const [way, setWay] = useState('Card'), [pick, setPick] = useState(0), [back, setBack] = useState<number[]>()
+  const next = nextReceipt(o, orders, way, NOW, back), draft = !!next && pick >= made.length, r = draft ? next : made[Math.min(pick, made.length - 1)]
+  useEffect(() => { setPick(receiptDue(o) ? made.length : made.length - 1); setBack(undefined) }, [made.length])   // eslint-disable-line react-hooks/exhaustive-deps
   if (!r) return null
+  const ret = r.kind === 'return', units = r.back, parts = ret && units ? returnParts(o, r, draft ? made : made.filter(x => x.no < r.no)) : null, left = backLeft(o)
+  const row = (name: string, n: number, sign = '') => n > 0 && <div className="row between small"><span>{t(name)}</span><span className="num">{sign}{money(n, 2)}</span></div>
   const whole = r.kind === 'sale' && r.sum === o.total
   const issue = () => { patchOrder(o.id, { receipts: [...made, next!] }, `${next!.kind === 'sale' ? 'Demo receipt' : 'Demo return receipt'} ${receiptNo(next!.no)}: ${inText(next!.sum)}`); toast(t('Demo receipt issued')) }
   return <Modal onClose={onClose} title={t('Receipt for order #{0}', o.num)} className="doc-modal" top>
-    {made.length + (next ? 1 : 0) > 1 && <div className="sec row wrap gap6">{made.map((x, i) => <button key={x.no} className={'btn sm' + (i === pick ? ' primary' : '')} onClick={() => setPick(i)}>{receiptNo(x.no)}</button>)}{next && <button className={'btn sm' + (draft ? ' primary' : '')} onClick={() => setPick(made.length)}>{t('New')}</button>}</div>}
+    {made.length + (next ? 1 : 0) > 1 && <div className="sec row wrap gap6">{made.map((x, i) => <button key={x.no} className={'btn sm' + (i === pick ? ' primary' : '')} onClick={() => setPick(i)}>{receiptNo(x.no)}</button>)}{next && <button className={'btn sm' + (draft ? ' primary' : '')} onClick={() => setPick(made.length)}>{t('New receipt')}</button>}</div>}
     <div className="sec"><div className="paper doc receipt" data-testid="receipt">
       <div style={{ textAlign: 'center' }}><b>{SELLER.legal}</b><div className="small">{t(SELLER.kind === 'fop' ? 'Tax number' : 'Company code')} {SELLER.taxId}</div><div className="small">{SELLER.address}</div><b style={{ display: 'block', marginTop: 8 }}>{t(r.kind === 'sale' ? 'Sale receipt' : 'Return receipt')}</b></div>
-      <div className="col gap6 paper-sum" style={{ marginTop: 10 }}>{o.items.map((it, i) => { const p = product(it.productId); return <div key={i}><div>{p.uktzed ? p.uktzed + ' ' : ''}{t(p.name)}</div><div className="row between small"><span className="num">{it.qty} × {money(it.price, 2)}</span><span className="num">{money(it.qty * it.price, 2)}</span></div></div> })}</div>
-      <div className="col gap6 paper-sum" style={{ marginTop: 10 }}>{o.shipping > 0 && <div className="row between small"><span>{t('Delivery')}</span><span className="num">{money(o.shipping, 2)}</span></div>}{o.discount > 0 && <div className="row between small"><span>{t('Discount')}</span><span className="num">−{money(o.discount, 2)}</span></div>}
-        {!whole && <div className="row between small"><span>{t('Order total')}</span><span className="num">{money(o.total, 2)}</span></div>}
+      <div className="col gap6 paper-sum" style={{ marginTop: 10 }}>{ret && !units && <span>{t('Prepayment')}</span>}{units && !draft && units.every(n => !n) && <span>{t('Money only, no goods given back')}</span>}{draft && units && <span className="small">{t('Pick what the buyer gave back. Leave 0 when only money goes back.')}</span>}
+        {o.items.map((it, i) => { const p = product(it.productId), n = ret ? units?.[i] ?? 0 : it.qty; return (ret ? !!units && (draft ? left[i] > 0 : n > 0) : true) && <div key={i}><div>{p.uktzed ? p.uktzed + ' ' : ''}{t(p.name)}</div><div className="row between small"><span className="num row gap6">{draft && units ? <select className="btn sm" value={n} aria-label={t('Given back: {0}', t(p.name))} onChange={e => setBack(units.map((x, j) => j === i ? Number(e.target.value) : x))}>{Array.from({ length: left[i] + 1 }, (_, x) => <option key={x}>{x}</option>)}</select> : n} × {money(it.price, 2)}</span><span className="num">{money(n * it.price, 2)}</span></div></div> })}</div>
+      <div className="col gap6 paper-sum" style={{ marginTop: 10 }}>{parts && <>{row('Discount', parts.discount, '−')}{parts.goods > 0 && row(parts.other === o.shipping ? 'Delivery' : 'Other money back', parts.other)}{row('Given back earlier', parts.earlier, '−')}{row('Kept by the shop', parts.withheld, '−')}</>}{!ret && <>{row('Delivery', o.shipping)}{row('Discount', o.discount, '−')}</>}
+        {!ret && !whole && <div className="row between small"><span>{t('Order total')}</span><span className="num">{money(o.total, 2)}</span></div>}
         <div className="row between" style={{ fontWeight: 650, fontSize: 16 }}><span>{t(r.kind === 'return' ? 'Given back' : whole ? 'Total' : 'Paid by this receipt')}</span><span className="num" data-testid="receipt-sum">{money(r.sum, 2)}</span></div>
         <div className="row between small"><span>{t('Payment method')}</span><span>{t(r.way)}</span></div><div className="small">{t(SELLER.vat ? 'VAT is not shown apart: this demo does not calculate it.' : 'Without VAT: the seller is not a VAT payer.')}</div></div>
       <div className="small paper-sum" style={{ marginTop: 10, textAlign: 'center' }}>{draft ? t('Not issued yet') : <span className="num">{receiptNo(r.no)}, {dayLabel(r.at)}, {clock(r.at)}</span>}<b style={{ display: 'block' }}>{t('Demo, not a fiscal receipt')}</b></div>

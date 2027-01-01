@@ -704,6 +704,18 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   let m: Order = { ...o, status: 'confirmed', pay: 'unpaid', prepaid: 200 }; const give = () => { const x = f.nextReceipt(m, [m], 'Card', NOW); if (x) m = { ...m, receipts: [...m.receipts ?? [], x] }; return x && [x.kind, x.sum, x.no].join() }
   const seen = [give(), give()]; m = { ...m, pay: 'paid', prepaid: undefined }; seen.push(give()); m = { ...m, refunded: 150.5 }; seen.push(give()); m = { ...m, pay: 'refunded', refunded: 1000 }; seen.push(give(), give())
   ok(JSON.stringify(seen) === JSON.stringify(['sale,200,1', null, 'sale,800,2', 'return,150.5,3', 'return,849.5,4', null]), 'receipts follow the money: a prepayment, the rest, refunds ' + JSON.stringify(seen))
+  { // what a return receipt names, and an order that never left
+    const two: Order = { ...o, pay: 'paid', status: 'delivered', discount: 100, shipping: 60, total: 1560, items: [{ productId: p.id, qty: 2, price: 500 }, { productId: d.PRODUCTS[1].id, qty: 1, price: 600 }], receipts: [{ at: NOW, no: 1, kind: 'sale', sum: 1560, way: 'Card' }] }
+    const step = (x: Order, back?: number[]) => { const r = f.nextReceipt(x, [x], 'Card', NOW, back)!; return { r, parts: f.returnParts(x, r, x.receipts!), next: { ...x, receipts: [...x.receipts!, r] } as Order } }
+    const a = step({ ...two, refunded: 468.75 }, [1, 0]), b = step({ ...a.next, refunded: 518.75 }), c = step({ ...b.next, refunded: 1560, pay: 'refunded' })
+    ok(a.parts.discount === 31.25 && !a.parts.other && !a.parts.withheld && b.r.back!.every(n => !n) && b.parts.other === 50, 'a return names the goods given back, with their share of the discount ' + JSON.stringify([a.parts, b.parts]))
+    ok(c.r.back!.join() === '1,1' && f.backLeft(c.next).every(n => !n) && c.parts.discount === 68.75 && c.parts.other === 10 && !c.parts.earlier, 'the last return takes the goods that are left ' + JSON.stringify(c.parts))
+    const all = step({ ...two, refunded: 1560, pay: 'refunded' }), cut = step({ ...two, status: 'returned', refunded: 1000 })
+    ok(all.parts.other === 60 && cut.r.back!.join() === '2,1' && cut.parts.withheld === 500, 'a whole refund adds delivery, a smaller one shows what the shop kept')
+    ok([a, b, c, all, cut].every(x => Math.abs(x.parts.goods - x.parts.discount + x.parts.other - x.parts.earlier - x.parts.withheld - x.r.sum) < .005), 'the lines of a return add up to its sum')
+    ok(f.nextReceipt({ ...o, pay: 'unpaid', prepaid: undefined, receipts: [{ at: NOW, no: 1, kind: 'sale', sum: 200, way: 'Card' }] }, [], 'Card', NOW)!.back === undefined, 'a prepayment goes back without goods')
+    ok(v.neverLeft({ ...o, status: 'new' }) && v.neverLeft({ ...o, status: 'cancelled', tracking: '' }) && !v.neverLeft({ ...o, status: 'cancelled' }) && !v.neverLeft({ ...o, status: 'delivered', tracking: '' }) && !v.neverLeft({ ...o, id: 'imp1', status: 'new' }), 'only what left the shop can come back')
+  }
   ok(d.twinOf(d.CUSTOMERS, '0673102041')?.id === 'ua1' && !d.twinOf(d.CUSTOMERS, '', ''), 'a new buyer with a known phone is found')
 }
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

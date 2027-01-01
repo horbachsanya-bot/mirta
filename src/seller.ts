@@ -33,14 +33,25 @@ export function resetSeller() { Object.assign(SELLER, DEMO); try { localStorage.
 try { const k = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (k && !Object.keys(sellerErrors({ ...DEMO, ...k })).length) Object.assign(SELLER, k, { demo: false }) } catch { /* Node, or the storage is blocked or spoiled: the demo details stay */ }
 
 // --- Receipts
-export interface Receipt { at: number; no: number; kind: 'sale' | 'return'; sum: number; way: string }
+export interface Receipt { at: number; no: number; kind: 'sale' | 'return'; sum: number; way: string; /** On a return: units given back, by line of the order; missing when a prepayment went back. */ back?: number[] }
 /** Money of the buyer the shop holds now. */
 const held = (o: Order) => o.pay === 'refunded' ? 0 : o.pay === 'paid' ? o.total - (o.refunded ?? 0) : o.prepaid ?? 0
 /** What has no receipt yet: above zero a sale, below zero a return. */
 export const receiptDue = (o: Order) => kop(held(o) - (o.receipts ?? []).reduce((s, r) => s + (r.kind === 'sale' ? r.sum : -r.sum), 0))
 /** The next receipt of an order, or null when all its money has one. */
-export function nextReceipt(o: Order, orders: Order[], way: string, at: number): Receipt | null {
+export function nextReceipt(o: Order, orders: Order[], way: string, at: number, back?: number[]): Receipt | null {
   const due = receiptDue(o)
-  return due ? { at, no: Math.max(0, ...orders.flatMap(x => (x.receipts ?? []).map(r => r.no))) + 1, kind: due > 0 ? 'sale' : 'return', sum: Math.abs(due), way } : null
+  return due ? { at, no: Math.max(0, ...orders.flatMap(x => (x.receipts ?? []).map(r => r.no))) + 1, kind: due > 0 ? 'sale' : 'return', sum: Math.abs(due), way,
+    ...(due < 0 && (o.pay === 'paid' || o.pay === 'refunded') ? { back: back ?? (o.status === 'returned' || !held(o) ? backLeft(o) : o.items.map(() => 0)) } : {}) } : null
+}
+/** Units no return receipt has named yet, by line of the order. */
+export const backLeft = (o: Order) => o.items.map((it, i) => it.qty - (o.receipts ?? []).reduce((s, r) => s + (r.back?.[i] ?? 0), 0))
+/** How the sum of a return receipt is made up: the goods at their price less their share of the discount, and what the money differs by. `before`: the receipts issued earlier. */
+export function returnParts(o: Order, r: Pick<Receipt, 'sum' | 'back'>, before: Receipt[]) {
+  const worth = (n: number[]) => o.items.reduce((s, it, i) => s + it.price * (n[i] ?? 0), 0), all = worth(o.items.map(i => i.qty)), past = before.filter(x => x.back)
+  const cut = (v: number) => all ? kop(o.discount * v / all) : 0   // counted from the running total, so the shares add up to the whole discount
+  const done = past.reduce((s, x) => s + worth(x.back!), 0), goods = worth(r.back ?? []), discount = kop(cut(done + goods) - cut(done)), rest = kop(r.sum - goods + discount)
+  const ahead = Math.max(0, kop(past.reduce((s, x) => s + x.sum, 0) - done + cut(done))), earlier = Math.min(ahead, Math.max(0, -rest))
+  return { goods: kop(goods), discount, /** Money above the goods: delivery, a price cut. */ other: Math.max(0, rest), /** Went back earlier without goods. */ earlier, /** The shop kept it. */ withheld: kop(Math.max(0, -rest) - earlier) }
 }
 export const receiptNo = (n: number) => 'DEMO-' + String(n).padStart(6, '0')

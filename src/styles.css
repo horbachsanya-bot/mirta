@@ -761,4 +761,4 @@ input[type='search'] { appearance: none; -webkit-appearance: none; } input[type=
 
 /* payment details on an invoice, the demo receipt */
 .doc-pay { margin-top: 14px; padding: 10px 12px; border: 1px solid #c9c9d2; border-radius: 8px; display: grid; gap: 4px; } .doc-pay > div { display: grid; grid-template-columns: 170px 1fr; gap: 10px; } .doc-pay > div > :last-child { overflow-wrap: anywhere; }
-.receipt { width: min(340px, 100%); margin: 0 auto; } @media (max-width: 860px) { .doc-pay > div { grid-template-columns: 110px 1fr; } }
+.receipt { width: min(340px, 100%); margin: 0 auto; } .receipt select.btn { background-color: #fff; color: #17171c; border-color: #c9c9d2; color-scheme: light; } @media (max-width: 860px) { .doc-pay > div { grid-template-columns: 110px 1fr; } }

@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { getLocale, setLocale, dateLocale, t, tn, forBuyer, inText } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
-import { needsTracking, backTxns } from './delivery'
+import { needsTracking, neverLeft, backTxns } from './delivery'
 import { ShipOrders } from './screens/Shipment'
 import { SHIPPED_TEXT, etaOf, place, draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, GONE, offSale, SEEDED, nextN, makeProduct, cardInfo, families, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
 import { StoreCtx, LookCtx, Look, QUICK, Avatar, Modal, Seg, useEsc, type Route, type Store, type OrderPreset } from './ui'
@@ -102,7 +102,7 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null)
   const [creating, setCreating] = useState<{ customerId?: string; preset?: OrderPreset } | null>(null)
   const [leaving, setLeaving] = useState<{ ids: string[]; sub?: string; done?: () => void } | null>(null)   // orders that need a tracking number to be shipped
-  const [cancelling, setCancelling] = useState<{ ids: string[]; sub?: string; done?: () => void } | null>(null)   // orders that wait for a yes
+  const [cancelling, setCancelling] = useState<{ ids: string[]; sub?: string; done?: () => void; unsent?: boolean } | null>(null)   // orders that wait for a yes
   const [palette, setPalette] = useState(false)
   const [toast, setToast] = useState('')
   const clinic = useClinicState(setToast)
@@ -145,8 +145,8 @@ export default function App() {
       PRODUCTS.push(...back); for (const p of back) GONE.splice(GONE.indexOf(p), 1); keepRemoved(back.map(p => p.id), false); came.push(...back.map(p => t(p.name)))
       setListings(l => ({ ...l, ...Object.fromEntries(back.filter(p => l[p.id]).map(p => [p.id, offSale(l[p.id])])) })) }
     const stock = (o: Order, to: OrderStatus) => { if (to !== o.status && to !== 'delivered' && to !== 'returned') revive(o.items); const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
-    const custom = (next: Order) => { let moved = true; const bare = (x: OrderStatus) => x === 'shipped' && needsTracking(next), st = runCustom(next, x => moved = !bare(x) && stock(next, x)); if (!st) return
-      setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : bare(st) ? 'Automation: status not changed, there is no tracking number' : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
+    const custom = (next: Order) => { let moved = true; const home = (x: OrderStatus) => x === 'returned' && neverLeft(next), bare = (x: OrderStatus) => x === 'shipped' && needsTracking(next), st = runCustom(next, x => moved = !bare(x) && !home(x) && stock(next, x)); if (!st) return
+      setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : bare(st) ? 'Automation: status not changed, there is no tracking number' : home(st) ? 'Automation: status not changed, the order was never shipped' : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.id === o.payLink?.chatId) ?? chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => { const id = 'x' + ++booked; setTxns(l => [{ ...t, id, at: NOW }, ...l]) }
     const store: Store = {
@@ -242,6 +242,10 @@ export default function App() {
     patchCustomer: (id, patch) => setCustEdits(e => ({ ...e, [id]: { ...e[id], ...patch } })), go, toast: setToast,
     setStatus: (ids, s: OrderStatus, sub, done, sure) => {
       ids = orders.filter(o => ids.includes(o.id) && (o.status !== s || o.sub !== sub)).map(o => o.id); if (!ids.length) return done?.()
+      if (s === 'returned') { const home = orders.filter(o => ids.includes(o.id) && o.status !== s && neverLeft(o)); if (home.length) {
+        const rest = ids.filter(id => !home.some(o => o.id === id)), open = home.filter(o => o.status !== 'cancelled')
+        if (rest.length) store.setStatus(rest, s, sub)
+        return open.length ? setCancelling({ ids: open.map(o => o.id), done, unsent: true }) : setToast(t('Cancelled before shipping, there is nothing to return: {0}', home.map(o => '#' + o.num).join(', '))) } }
       if (s === 'cancelled' && !sure && orders.some(o => ids.includes(o.id) && o.status !== s)) return setCancelling({ ids, sub, done })
       if (s === 'shipped' && !sure && orders.some(o => ids.includes(o.id) && needsTracking(o))) return setLeaving({ ids, sub, done })
       const name = statusLabel(s, sub)
@@ -466,7 +470,7 @@ export default function App() {
         {open && <OrderDrawer key={open.id} order={open} onClose={() => setOpenId(null)} />}
         {creating && <NewOrder customerId={creating.customerId} preset={creating.preset} onClose={() => setCreating(null)} />}
         {leaving && <ShipOrders ids={leaving.ids} sub={leaving.sub} onClose={() => setLeaving(null)} onDone={rest => { if (rest.length) store.setStatus(rest, 'shipped', leaving.sub, undefined, true); leaving.done?.(); setLeaving(null) }} />}
-        {cancelling && <CancelOrders ids={cancelling.ids} onClose={() => setCancelling(null)} onYes={() => { store.setStatus(cancelling.ids, 'cancelled', cancelling.sub, cancelling.done, true); setCancelling(null) }} />}
+        {cancelling && <CancelOrders ids={cancelling.ids} unsent={cancelling.unsent} onClose={() => setCancelling(null)} onYes={() => { store.setStatus(cancelling.ids, 'cancelled', cancelling.sub, cancelling.done, true); setCancelling(null) }} />}
         {visit && <VisitDrawer visit={visit} />}
         {clinic.booking && <BookVisit />}
         {palette && <Palette onClose={() => setPalette(false)} />}

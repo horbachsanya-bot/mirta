@@ -2,12 +2,14 @@
 // Demo only: no carrier is asked. The pickup points below are made up; the real list comes from the carrier once it is linked.
 import { getLocale, t, kop } from './i18n.ts'
 import { orderProfit, type Order, type Txn } from './data.ts'
-import { imported } from './stock.ts'
+import { imported, notShipped } from './stock.ts'
 
 /** Handed over in person or by the shop's own courier: no carrier, so no tracking number. */
 export const OWN = 'Own delivery'
 /** An order cannot be called shipped while it has neither a tracking number nor own delivery. */
 export const needsTracking = (o: Pick<Order, 'id' | 'tracking' | 'carrier' | 'status'>) => o.status !== 'shipped' && !o.tracking && o.carrier !== OWN && !imported(o)
+/** The parcel never left the shop, so there is nothing to return: such an order is cancelled. */
+export const neverLeft = (o: Pick<Order, 'id' | 'tracking' | 'status'>) => !imported(o) && (notShipped(o) || o.status === 'cancelled' && !o.tracking)
 export const cleanTracking = (s: string) => s.replace(/[\s-]/g, '').toUpperCase()
 /** Why the number does not fit the carrier, or ''. `orders`: a number belongs to one parcel. */
 export function trackError(carrier: string, text: string, orders: Pick<Order, 'id' | 'num' | 'tracking'>[] = [], id = ''): string {

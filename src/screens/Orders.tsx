@@ -45,12 +45,13 @@ const managers = (now: string) => TEAM.filter(m => can('sales', m) || m.id === n
 /** A mark on orders with a comment, the text in the tooltip. */
 const Said = ({ o }: { o: Order }) => o.comment ? <span title={o.comment} aria-label={t('Comment') + ': ' + o.comment} style={{ marginLeft: 5, color: 'var(--tone-amber)' }}><StickyNote size={13} style={{ verticalAlign: -2 }} /></span> : null
 /** Asks before orders are cancelled and says what happens to the goods and to the money. */
-export function CancelOrders({ ids, onClose, onYes }: { ids: string[]; onClose: () => void; onYes: () => void }) {
+export function CancelOrders({ ids, unsent, onClose, onYes }: { ids: string[]; /** Asked to mark as returned what never left the shop. */ unsent?: boolean; onClose: () => void; onYes: () => void }) {
   const { orders } = useStore(), list = orders.filter(o => ids.includes(o.id) && o.status !== 'cancelled'), one = list.length === 1
   const paid = list.reduce((n, o) => n + refundLeft(o), 0), away = list.filter(o => o.status === 'shipped').length, goods = list.some(o => !o.received && !imported(o))
   return <Modal onClose={onClose} title={one ? t('Cancel order #{0}?', list[0].num) : t('Cancel {0} {1}?', list.length, tn(list.length, 'order', 'orders'))} top>
     <div className="sec col" style={{ gap: 10 }} data-testid="cancel-orders">
       {one && <span>{customer(list[0].customerId).name}, <span className="num">{money(list[0].total, 2)}</span></span>}
+      {unsent && <span>{t(one ? 'The parcel has not been shipped, so there is nothing to return. Cancel the order instead: delivery will not count as a loss.' : 'These parcels have not been shipped, so there is nothing to return. Cancel the orders instead: delivery will not count as a loss.')}</span>}
       {goods && <span>{t(ruleOn('When an order is cancelled') ? 'The goods go back to free stock.' : 'The goods stay kept: the rule that returns them to stock is off in Settings.')}</span>}
       {away > 0 && <span>{one ? t('The parcel is already with the carrier, stop it there yourself.') : t('Already with the carrier: {0}. Stop these parcels there yourself.', away)}</span>}
       {paid > 0 && <span>{t('Paid: {0}. The money does not go back by itself, make the refund in the order card.', money(paid, 2))}</span>}
