@@ -510,6 +510,9 @@ export const W: Record<string, string> = {
   'A code is 3 to 20 Latin letters and digits': 'Код — від 3 до 20 латинських літер і цифр',
   'There is already such a code': 'Такий код уже є',
   'Promo code saved: {0}, −{1}%': 'Промокод збережено: {0}, −{1}%',
+  'Promo code {0} applied, −{1}: the rest is held by the minimum price': 'Застосовано промокод {0}, −{1}: решту стримала мінімальна ціна',
+  'the rest is held by the minimum price': 'решту стримує мінімальна ціна',
+  'These goods are already at their minimum price': 'Ці товари вже за мінімальною ціною',
   'Promo code {0} applied, −{1}%': 'Застосовано промокод {0}, −{1}%',
   'Promo code {0} is deleted': 'Промокод {0} видалено',
   'Code, for example SPRING10': 'Код, наприклад SPRING10',
@@ -678,7 +681,7 @@ export const W: Record<string, string> = {
   // the order card with tabs, comments and changing the goods
   'Overview': 'Основне', 'Comment': 'Коментар', 'Change': 'Змінити', 'No orders here': 'Тут порожньо', 'Show more, {0} left': 'Показати ще, лишилось {0}', 'Any delivery': 'Уся доставка', 'Open the buyer card': 'Картка покупця', 'updated {0}': 'оновлено {0}', 'Save the goods': 'Зберегти товари',
   'Comment for your team': 'Коментар для команди', 'Save the comment': 'Зберегти коментар', 'Comment saved. The buyer does not see it': 'Коментар збережено. Покупець його не бачить', 'This buyer has no chat yet.': 'Чату з цим покупцем ще немає.',
-  'Not enough free units: {0}': 'Бракує вільних одиниць: {0}', 'The promo code {0} no longer fits this total and is taken off.': 'Промокод {0} не діє для цієї суми, знижку знято.',
+  'Not enough free units: {0}': 'Бракує вільних одиниць: {0}', 'The promo code {0} does not work for these goods and is taken off.': 'Промокод {0} не діє для цих товарів, тож його знято.',
   'The goods are changed': 'Товари змінено', 'Goods changed, total {0} → {1}': 'Товари змінено, сума {0} → {1}', 'Leave at least one item': 'Залиште хоча б один товар',
   'The goods can be changed only until the order ships.': 'Товари можна змінити лише до відправлення.', 'The order is already paid. To change the goods, refund it and create a new one.': 'Замовлення вже оплачено. Щоб змінити товари, поверніть кошти й створіть нове.',
   'Ad spend': 'Витрати на рекламу', 'Cost per order': 'Ціна замовлення', 'Add ad spend': 'Додати витрати', 'Which source it was for': 'На яке джерело витрачено', 'no orders': 'без замовлень',

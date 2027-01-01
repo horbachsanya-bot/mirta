@@ -242,7 +242,9 @@ export const promoState = (p: Promo, now = NOW): PromoState => now < p.from ? 's
 export const promoFor = (promos: Promo[], x: Product, now = NOW) => promos.find(p => covers(p, x) && promoState(p, now) === 'on')
 export const promoPrice = (price: number, pct: number) => Math.round(price * (100 - pct)) / 100
 /** The price to put into a new order: the promo price while a promotion is on. */
-export const priceNow = (promos: Promo[], p: Product, now = NOW) => { const pr = promoFor(promos, p, now); return pr ? promoPrice(p.price, pr.pct) : p.price }
+/** The same, but not below the minimum price of the card. */
+export const promoFloor = (price: number, pct: number, min?: number) => Math.max(promoPrice(price, pct), Math.min(min ?? 0, price))
+export const priceNow = (promos: Promo[], p: Product, now = NOW) => { const pr = promoFor(promos, p, now); return pr ? promoFloor(p.price, pr.pct, p.minPrice) : p.price }
 /** Returns the new list, or the reason as text when the promotion cannot be started. */
 export function addPromo(promos: Promo[], x: Omit<Promo, 'id'>, now = NOW): Promo[] | string {
   if (!x.productId && !x.category && !x.group) return 'Pick a product'
@@ -281,6 +283,13 @@ export function readCode(codes: PromoCode[], text: string, now = NOW): PromoCode
 }
 /** Money off an order: the percent of the goods, to the cent. */
 export const codeOff = (sub: number, pct: number) => Math.round(sub * pct) / 100
+/** How much can still be taken off each line before its product gets cheaper than the minimum price on the card. */
+const room = (i: OrderItem) => { const min = (PRODUCTS.find(p => p.id === i.productId) ?? GONE.find(p => p.id === i.productId))?.minPrice; return min === undefined ? i.qty * i.price : Math.max(0, i.qty * (i.price - min)) }
+/** The same by lines: each gives its percent, but stops at the minimum price. What is cut off one line is not moved to the others. */
+export function itemsOff(items: OrderItem[], pct: number): number {
+  const full = codeOff(items.reduce((s, i) => s + i.qty * i.price, 0), pct), held = items.reduce((s, i) => s + Math.min(i.qty * i.price * pct / 100, room(i)), 0)
+  return Math.min(full, held < full - .005 ? Math.floor(held * 100 + 1e-6) / 100 : full)
+}
 /** Returns the new list, or the reason as text. */
 export function addCode(codes: PromoCode[], x: { code: string; pct: number; to?: number; limit?: number; min?: number }, now = NOW): PromoCode[] | string {
   const code = x.code.trim().toUpperCase()
@@ -303,16 +312,16 @@ export const CODES: PromoCode[] = [
 /** Why the goods of an order cannot be changed, or '' when they can. */
 export const itemsLocked = (o: Pick<Order, 'id' | 'status' | 'pay'>) => !notShipped(o) ? 'The goods can be changed only until the order ships.'
   : o.pay === 'paid' || o.pay === 'refunded' ? 'The order is already paid. To change the goods, refund it and create a new one.' : ''
-/** The order with other goods: what to patch, or the reason it cannot be done. A promo code is counted again and falls off below its least total; any other discount stays as it was. */
+/** The order with other goods: what to patch, or the reason it cannot be done. A promo code is counted again and falls off below its least total or when the minimum prices leave nothing to take off; any other discount stays as it was, as far as the minimum prices let it. */
 export function withItems(o: Order, items: OrderItem[], codes: Pick<PromoCode, 'code' | 'pct' | 'min'>[]): Pick<Order, 'items' | 'discount' | 'total' | 'promoCode'> | string {
   const why = itemsLocked(o); if (why) return why
   if (!items.length || items.some(i => !Number.isInteger(i.qty) || i.qty < 1)) return 'Leave at least one item'
   const sum = (l: OrderItem[]) => l.reduce((s, i) => s + i.qty * i.price, 0), sub = sum(items), was = sum(o.items), code = codes.find(c => c.code === o.promoCode)
   const keeps = !code || !code.min || sub >= code.min
-  const discount = !o.promoCode ? Math.min(o.discount, sub) : !keeps ? 0 : codeOff(sub, code?.pct ?? (was ? Math.round(o.discount / was * 100) : 0))
+  const discount = !o.promoCode ? Math.min(o.discount, Math.floor(items.reduce((s, i) => s + room(i), 0) * 100 + 1e-6) / 100) : !keeps ? 0 : itemsOff(items, code?.pct ?? (was ? Math.round(o.discount / was * 100) : 0))
   const total = Math.round((sub + o.shipping - discount) * 100) / 100
   if (o.prepaid && total <= o.prepaid) return 'The new total must stay above the prepayment. Return a part of it first.'
-  return { items, discount, promoCode: keeps ? o.promoCode : undefined, total }
+  return { items, discount, promoCode: keeps && discount > 0 ? o.promoCode : undefined, total }
 }
 /** Units each product gains or loses in the reserve when the goods change; nothing for an imported order. */
 export const reserveShift = (o: Pick<Order, 'id' | 'items'>, items: OrderItem[]): Line[] => imported(o) ? []

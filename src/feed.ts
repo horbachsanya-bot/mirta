@@ -1,6 +1,6 @@
 // Prices and stock for the shops. No React. Demo only: "sent" means written down here, no shop is really connected.
 import { CHANNEL_IDS, SHOP_IDS, allocation, sellingOn, type ChannelId, type Listings, type Product } from './data.ts'
-import { promoFor, promoPrice, type Promo } from './stock.ts'
+import { promoFor, promoFloor, type Promo } from './stock.ts'
 
 export interface Sent { price: number; qty: number }
 /** What each shop was told last: product id, shop. */
@@ -12,7 +12,7 @@ export interface FeedLine { productId: string; ch: ChannelId; was?: Sent; now?: 
 export function shopFeed(p: Product, listings: Listings, promos: Promo[], buffer = 3): Partial<Record<ChannelId, Sent>> {
   const pr = promoFor(promos, p)
   return Object.fromEntries(allocation(p, buffer, sellingOn(p, listings).filter(c => SHOP_IDS.includes(c))).map(a => { const price = listings[p.id]?.[a.id]?.price ?? p.price
-    return [a.id, { price: pr ? promoPrice(price, pr.pct) : price, qty: a.qty }] }))
+    return [a.id, { price: pr ? promoFloor(price, pr.pct, p.minPrice) : price, qty: a.qty }] }))
 }
 export const feedAll = (products: Product[], listings: Listings, promos: Promo[], buffers: Record<string, number> = {}): SentMap => Object.fromEntries(products.map(p => [p.id, shopFeed(p, listings, promos, buffers[p.id])]))
 /** What has changed since the shops were told. */
