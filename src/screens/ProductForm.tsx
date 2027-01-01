@@ -4,6 +4,7 @@ import { ImagePlus, Plus, Star, Trash2, X, RotateCcw } from 'lucide-react'
 import { P_STATUS, UNITS, VAT, CHANNELS, SHOP_IDS, OPTIONS, SWATCH, PRODUCTS, combos, money, nextN, optionsOf, productErrors, suggestSku, variantName, type ChannelId, type Family, type Option, type Product, type ProductInput, type ProductStatus } from '../data'
 import { useStore, Badge, MultiSelect, Pop } from '../ui'
 import { readPhotos } from '../photos'
+import { COUNTRIES } from '../catalog'
 import { promoFor, promoPrice } from '../stock'
 import { t, cur, toShown, fromShown, homeCur, RATES, SIGN, type BuyCur } from '../i18n'
 import { tp } from './Insights'
@@ -12,7 +13,6 @@ const LIMIT = 60
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.') || NaN)
 const str = (usd: number) => String(+toShown(usd).toFixed(2)), buyStr = (usd: number, c: BuyCur) => String(+(usd * RATES[c]).toFixed(2))
 const sizeStr = (l?: number[]) => l?.join(' × ') ?? '', sizeOf = (s: string) => s.trim() ? s.split(/[xх×*]/i).map(num) : undefined
-const COUNTRIES = ['Ukraine', 'Poland', 'Turkey', 'China', 'Italy', 'Germany']
 /** A word picked by its translated name is stored under its own one. */
 const keyOf = (list: string[], s: string) => list.find(x => t(x).toLowerCase() === s.trim().toLowerCase()) ?? s.trim()
 
@@ -65,8 +65,8 @@ export function ProductForm({ fam, onClose }: { fam?: Family; onClose: () => voi
     photos: r.photo && photos.includes(r.photo) ? [r.photo, ...photos.filter(x => x !== r.photo)] : photos, noPhoto: !photos.length,
     barcode: many ? r.barcode ?? was?.barcode : f.barcode, desc: kept('desc', was, v => v), supplier: kept('supplier', was, v => keyOf(suppliers, v)),
     weight: (r.weight || f.weight).trim() ? num(r.weight || f.weight) : undefined, size: sizeOf(r.size || f.size),
-    status: f.status === 'active' ? undefined : f.status as ProductStatus, buyCur: buy === homeCur() && !one?.buyCur ? undefined : buy, oldPrice: kept('oldPrice', was, shown), minPrice: kept('minPrice', was, shown), minStock: kept('minStock', was, num),
-    uktzed: kept('uktzed', was, v => v.replace(/\s/g, '')), vat: f.vat === 'none' ? undefined : f.vat, unit: f.unit === 'pcs' ? undefined : f.unit, brand: kept('brand', was, v => v), country: kept('country', was, v => keyOf(COUNTRIES, v)), packNote: kept('packNote', was, v => v), ...more })
+    status: kept('status', was, v => v === 'active' ? undefined : v as ProductStatus), buyCur: buy === homeCur() && !one?.buyCur ? undefined : buy, oldPrice: kept('oldPrice', was, shown), minPrice: kept('minPrice', was, shown), minStock: kept('minStock', was, num),
+    uktzed: kept('uktzed', was, v => v.replace(/\s/g, '')), vat: kept('vat', was, v => v === 'none' ? undefined : v), unit: kept('unit', was, v => v === 'pcs' ? undefined : v), brand: kept('brand', was, v => v), country: kept('country', was, v => keyOf(COUNTRIES, v)), packNote: kept('packNote', was, v => v), ...more })
   const made = many ? live.map(l => ({ was: l.was, x: input(l.r, { name: l.was?.opts && base === fam?.name ? l.was.name : variantName(base, l.o), sku: l.sku, base, opts: l.o }, l.was) })) : [{ was: one, x: input({}, {}, one) }]
   const errors = [...new Set([...(f.oldPrice.trim() && f.price.trim() && num(f.oldPrice) <= num(f.price) ? ['old price must be above the price'] : []), ...(made.some(m => { const pr = m.was && promoFor(promos, m.was); return pr && m.x.minPrice !== undefined && promoPrice(m.x.price, pr.pct) < m.x.minPrice - .001 }) ? ['with the running promotion the price is below the minimum one'] : []), ...(!base ? ['no name'] : []), ...(!category ? ['no category'] : []), ...(many && options.some(o => !o.name.trim() || !o.values.length) ? ['pick values for every attribute'] : []), ...(many && filled.length && !live.length ? ['keep at least one variant'] : []), ...(all.length > LIMIT ? ['too many variants, 60 at most'] : []),
     ...(new Set(options.map(o => o.name.trim().toLowerCase())).size < options.length ? ['two attributes have the same name'] : []),

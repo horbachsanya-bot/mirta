@@ -1,8 +1,8 @@
 // Rules of the catalogue screen: filters, changes to many products at once, products from a file and into a file. No React.
-import { GONE, P_STATUS, lowAt, OPTIONS, PRODUCTS, families, listingSummary, optionsOf, productErrors, productGaps, publishListing, suggestSku, variantName, type ChannelId, type Family, type Listing, type Listings, type Product, type ProductInput } from './data.ts'
+import { GONE, P_STATUS, UNITS, VAT, lowAt, OPTIONS, PRODUCTS, families, listingSummary, optionsOf, productErrors, productGaps, publishListing, suggestSku, variantName, type ChannelId, type Family, type Listing, type Listings, type Product, type ProductInput } from './data.ts'
 import { priceNow, promoFor, type Promo } from './stock.ts'
 import { parseTable, type ColMap, type Table } from './importer.ts'
-import { cur, fromShown, getLocale, t, toShown } from './i18n.ts'
+import { RATES, SIGN, cur, fromShown, getLocale, homeCur, t, toShown } from './i18n.ts'
 
 // --- Filters
 export type StockState = 'in' | 'low' | 'out'
@@ -54,7 +54,10 @@ export function moveShops(list: Product[], listings: Listings, chs: ChannelId[],
 }
 
 // --- Products from a file
-const F = { barcode: ['Barcode', /barcode|штрих|ean|gtin/i], supplier: ['Supplier', /supplier|vendor|постач|поставщ/i], category: ['Category', /categor|категор|розділ|раздел/i], cost: ['Cost', /cost|собіварт|себестоим|закуп|вхідн/i],
+/** The first match wins, so "Old price" and "Min. stock" stand before "Price" and "Stock". */
+const F = { packNote: ['Note for packing', /pack.*note|note.*pack|нотатк|примітк|заметк/i], country: ['Country of origin', /country|країн|страна/i], brand: ['Brand', /brand|бренд|^виробник$/i], unit: ['Unit', /^unit( of|$)|^одиниц|^од\.? ?вим/i], vat: ['Tax group, VAT', /^(tax|vat|пдв|ндс|податк)/i], uktzed: ['UKTZED code', /uktzed|укт.?зед/i],
+  buyCur: ['Currency of the purchase', /currency of the purchase|purchase currency|валюта (закуп|собів)/i], status: ['Status', /^status|^статус/i], minStock: ['Min. stock, pcs', /min.*stock|мін.*залиш|мин.*остат/i], minPrice: ['Min. price (RRP)', /min.*price|мін.*цін|мин.*цен|rrp|ррц/i], oldPrice: ['Old price', /old price|стара ціна|старая цена/i],
+  barcode: ['Barcode', /barcode|штрих|ean|gtin/i], supplier: ['Supplier', /supplier|vendor|постач|поставщ/i], category: ['Category', /categor|категор|розділ|раздел/i], cost: ['Cost', /cost|собіварт|себестоим|закуп|вхідн/i],
   weight: ['Weight, g', /weight|вага|вес/i], size: ['Dimensions, cm', /dimension|габарит|розміри|размеры/i], desc: ['Description', /descr|опис/i], stock: ['In stock, pcs', /stock|qty|quantity|залиш|кільк|наявн|остат|колич/i],
   price: ['Price', /price|ціна|цена/i], sku: ['SKU', /sku|артикул|code|^код/i], name: ['Name', /name|title|product|назва|товар|найменув|наимен|назван/i] } as const
 type Col = keyof typeof F
@@ -65,6 +68,10 @@ const PLAIN: Col[] = ['name', 'sku', 'category', 'price', 'cost', 'stock']
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 /** A word typed the way it is shown is stored under its own name. */
 export const keyOf = (list: string[], s: string) => list.find(x => same(t(x), s) || same(x, s)) ?? s.trim()
+export const COUNTRIES = ['Ukraine', 'Poland', 'Turkey', 'China', 'Italy', 'Germany']
+/** The key of a word from a fixed list, typed as it is shown now, in English or as the key itself. */
+const bare = (s: string) => s.trim().replace(/\.$/, ''), pickKey = (l: Record<string, string>, s: string) => Object.keys(l).find(k => [k, l[k], t(l[k])].some(x => same(bare(x), bare(s))))
+const STATUS_WORDS = Object.fromEntries(Object.entries(P_STATUS).map(([k, x]) => [k, x.label]))
 const attrNames = () => [...new Set([...Object.keys(OPTIONS), ...optionsOf(PRODUCTS).map(o => o.name)])]
 
 export interface Sheet { head: string[]; rows: string[][]; /** line of the first row in the text */ from: number; map: ColMap; /** columns with an attribute: Colour, Size and so on */ attrs: { name: string; at: number }[] }
@@ -85,21 +92,31 @@ export function readProducts(sh: Sheet, map: ColMap = sh.map): FileRow[] {
     const line = sh.from + i, sku = at(r, 'sku'), name = at(r, 'name'), was = sku ? PRODUCTS.find(p => same(p.sku, sku)) : undefined, errors: string[] = []
     const w = at(r, 'weight'), g = w ? Math.round(num(w) * (kilo || /kg|кг/i.test(w) ? 1000 : 1)) : undefined
     const info: Partial<ProductInput> = { desc: at(r, 'desc') || undefined, barcode: at(r, 'barcode') || undefined, supplier: at(r, 'supplier') || undefined, weight: g, size: at(r, 'size') ? at(r, 'size').split(/[xх×*]/i).map(num) : undefined }
+    // an empty cell leaves the card alone; the usual value (on sale, no VAT, pieces) is kept as a missing one, so it can also be brought back by the file
+    const more: Partial<ProductInput> = {}, word = (c: 'status' | 'vat' | 'unit' | 'buyCur', l: Record<string, string>, usual?: string) => { const s = at(r, c); if (!s) return; const k = pickKey(l, s)
+      if (!k) errors.push(`unknown value: ${s}`); else Object.assign(more, { [c]: k === usual ? undefined : k }) }
+    word('status', STATUS_WORDS, 'active'); word('vat', VAT, 'none'); word('unit', UNITS, 'pcs'); word('buyCur', SIGN, was?.buyCur ? undefined : homeCur())
+    for (const c of ['brand', 'packNote'] as const) if (at(r, c)) more[c] = at(r, c)
+    if (at(r, 'country')) more.country = keyOf(COUNTRIES, at(r, 'country'))
+    if (at(r, 'uktzed')) more.uktzed = at(r, 'uktzed').replace(/\s/g, '')
+    if (at(r, 'minStock')) more.minStock = num(at(r, 'minStock'))
     const cat = at(r, 'category'), category = cat && keyOf(cats, cat), usd = (c: Col) => +fromShown(num(at(r, c))).toFixed(6)
+    for (const c of ['oldPrice', 'minPrice'] as const) if (at(r, c)) more[c] = usd(c)
     if (was) {
       if (seen.has(was.sku)) return { line, name: was.name, sku, errors: [`SKU ${sku} is already used`] }
       seen.add(was.sku)
-      const next: Partial<Product> = { ...Object.fromEntries(Object.entries(info).filter(([, v]) => v !== undefined)), ...(category ? { category } : {}) }
+      const next: Partial<Product> = { ...Object.fromEntries(Object.entries(info).filter(([, v]) => v !== undefined)), ...(category ? { category } : {}), ...more }
       if (at(r, 'price') && Math.round(num(at(r, 'price')) * 100) !== Math.round(toShown(was.price) * 100)) next.price = usd('price')
+      for (const c of ['oldPrice', 'minPrice'] as const) if (was[c] !== undefined && Math.round(num(at(r, c)) * 100) === Math.round(toShown(was[c]!) * 100)) delete next[c]   // a figure nobody touched keeps its cents
       if (name && !was.opts && !same(name, t(was.name)) && !same(name, was.name)) next.name = name
-      if (next.desc && was.desc && same(next.desc, t(was.desc))) delete next.desc
-      const patch = Object.fromEntries(Object.entries(next).filter(([k, v]) => String(v) !== String(was[k as keyof Product] ?? ''))) as Partial<Product>
+      for (const c of ['desc', 'packNote', 'country'] as const) if (next[c] && was[c] && same(next[c]!, t(was[c]!))) delete next[c]
+      const patch = Object.fromEntries(Object.entries(next).filter(([k, v]) => String(v ?? '') !== String(was[k as keyof Product] ?? ''))) as Partial<Product>
       errors.push(...productErrors({ ...was, stock: 0, ...patch }, [], codes.filter(c => c !== was.barcode)))
       if (patch.barcode && !errors.length) codes.push(patch.barcode)
       return { line, name: was.name, sku: was.sku, was, patch, errors }
     }
     const opts = Object.fromEntries(sh.attrs.flatMap(a => { const v = (r[a.at] ?? '').trim(); return v ? [[a.name, keyOf([...new Set([...(OPTIONS[a.name] ?? []), ...(options.find(o => o.name === a.name)?.values ?? [])])], v)]] : [] })) as Record<string, string>
-    const many = Object.keys(opts).length > 0, input: ProductInput = { name: many && name ? variantName(name, opts) : name, sku: sku || suggestSku(category, used), category, price: usd('price'), cost: at(r, 'cost') ? usd('cost') : 0, stock: at(r, 'stock') ? num(at(r, 'stock')) : 0, noPhoto: true, ...info }
+    const many = Object.keys(opts).length > 0, input: ProductInput = { name: many && name ? variantName(name, opts) : name, sku: sku || suggestSku(category, used), category, price: usd('price'), cost: at(r, 'cost') ? num(at(r, 'cost')) / RATES[more.buyCur ?? homeCur()] : 0, stock: at(r, 'stock') ? num(at(r, 'stock')) : 0, noPhoto: true, ...info, ...more }
     errors.push(...productErrors(input, used, codes))
     if (many && name) { const k = name.toLowerCase(), shape = Object.keys(opts).sort().join('|'), combo = JSON.stringify(Object.entries(opts).sort())
       let gr = groups.get(k)
@@ -122,8 +139,10 @@ export function toCsv(list: Product[], money: boolean): string {
   const dot = getLocale() === 'uk' ? ',' : '.', n = (v?: number) => v === undefined ? '' : String(+v.toFixed(2)).replace('.', dot), attrs = optionsOf(list).map(o => o.name)
   const cell = (s: string) => { const x = /^[=+@-]/.test(s) && !/^="\w+"$/.test(s) ? "'" + s : s; return /[";\r\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x }   // a text that starts like a formula must not run in Excel
   const cols: [string, (p: Product) => string][] = [[t('Name'), p => t(p.base ?? p.name)], [t('SKU'), p => p.sku], [t('Barcode'), p => p.barcode ? `="${p.barcode}"` : ''],   // as text, or Excel shows 4,82E+12
-    [t('Category'), p => t(p.category)], [`${t('Price')}, ${cur()}`, p => n(toShown(p.price))], ...(money ? [[`${t('Cost')}, ${cur()}`, (p: Product) => n(toShown(p.cost))] as [string, (p: Product) => string]] : []), [t('In stock, pcs'), p => String(p.stock)],
-    ...attrs.map(a => [t(a), (p: Product) => p.opts?.[a] ? t(p.opts[a]) : ''] as [string, (p: Product) => string]), [t('Description'), p => p.desc ? t(p.desc) : ''], [t('Weight, g'), p => String(p.weight ?? '')], [t('Dimensions, cm'), p => p.size?.join('×') ?? ''], [t('Supplier'), p => p.supplier ?? '']]
+    [t('Category'), p => t(p.category)], [`${t('Price')}, ${cur()}`, p => n(toShown(p.price))], ...(money ? [[t('Cost'), (p: Product) => n(p.cost * RATES[p.buyCur ?? homeCur()])], [t('Currency of the purchase'), (p: Product) => p.buyCur ?? homeCur()]] as [string, (p: Product) => string][] : []), [t('In stock, pcs'), p => String(p.stock)],
+    ...attrs.map(a => [t(a), (p: Product) => p.opts?.[a] ? t(p.opts[a]) : ''] as [string, (p: Product) => string]), [t('Description'), p => p.desc ? t(p.desc) : ''], [t('Weight, g'), p => String(p.weight ?? '')], [t('Dimensions, cm'), p => p.size?.join('×') ?? ''], [t('Supplier'), p => p.supplier ?? ''],
+    [`${t('Old price')}, ${cur()}`, p => p.oldPrice ? n(toShown(p.oldPrice)) : ''], [`${t('Min. price (RRP)')}, ${cur()}`, p => p.minPrice ? n(toShown(p.minPrice)) : ''], [t('Min. stock, pcs'), p => String(p.minStock ?? '')], [t('Status'), p => t(P_STATUS[p.status ?? 'active'].label)],
+    [t('UKTZED code'), p => p.uktzed ? `="${p.uktzed}"` : ''], [t('Tax group, VAT'), p => t(VAT[p.vat ?? 'none'])], [t('Unit'), p => t(UNITS[p.unit ?? 'pcs'])], [t('Brand'), p => p.brand ?? ''], [t('Country of origin'), p => p.country ? t(p.country) : ''], [t('Note for packing'), p => p.packNote ? t(p.packNote) : '']]
   return '\uFEFF' + [cols.map(c => cell(c[0])), ...list.map(p => cols.map(c => cell(c[1](p))))].map(r => r.join(';')).join('\r\n')
 }
 /** The variants of the shown products that a change touches: what all variants share goes to all of them, the rest only to those the filters left. */

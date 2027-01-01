@@ -129,6 +129,18 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const change = file('SKU;Price;Stock;Description;Barcode\nKI-1040;40;999;"Two lines\nand a ""quote""";\nKI-1047;24;1;;')
   ok(change.length === 2 && change[0].was!.sku === 'KI-1040' && change[0].patch!.price === 40 && change[0].patch!.desc!.includes('\n') && !('stock' in change[0].patch!) && !Object.keys(change[1].patch!).length, 'a known SKU changes its card, an empty cell and the stock change nothing')
   const back = file(cg.toCsv(PRODUCTS, true)); ok(back.length === PRODUCTS.length && back.every(x => x.was && !x.errors.length && !Object.keys(x.patch!).length), 'an exported file comes back without changes')
+  // the rest of the card in a file: both languages, both ways
+  { const { setLocale } = await import('../src/i18n.ts')
+  const x0 = PRODUCTS[0], full = { status: 'waiting' as const, oldPrice: 59.9, minPrice: 20.05, minStock: 0, buyCur: 'EUR' as const, uktzed: '0901210000', vat: '20', unit: 'pack', brand: 'Hearth', country: 'Ukraine', packNote: 'Fragile' }, keep0 = { ...x0 }
+  for (const lang of ['en', 'uk'] as const) { setLocale(lang); Object.assign(x0, full)
+    const text = cg.toCsv([x0], true), same0 = file(text)[0]; ok(!same0.errors.length && !Object.keys(same0.patch!).length, 'every new field comes back without changes: ' + lang + ' ' + JSON.stringify(same0))
+    for (const k of Object.keys(full)) delete x0[k as 'brand']
+    const fresh = file(text)[0]; ok(!fresh.errors.length && Object.entries(full).every(([k, v]) => String(fresh.patch![k as 'brand']) === String(v)), 'an empty card takes every new field: ' + lang + ' ' + JSON.stringify(fresh.patch))
+    Object.assign(x0, keep0) }
+  setLocale('en')
+  x0.status = 'archived'; const on = file(`SKU;Status\n${x0.sku};Active`)[0], on2 = file(`SKU;Status\n${x0.sku};`)[0]; ok('status' in on.patch! && on.patch!.status === undefined && !('status' in on2.patch!), 'a file brings a product back on sale, an empty cell does not'); delete x0.status
+  const buy = file('Назва;Категорія;Ціна;Собівартість;Валюта закупівлі;Статус;Мін. ціна (РРЦ);Мін. залишок\nA;Home;50;9,25;€;Draft;40;5\nB;Home;50;9;біткоїн;;;\nC;Home;50;9;;;60;')
+  ok(Math.abs(buy[0].input!.cost - 10) < 1e-9 && buy[0].input!.price === 50 && buy[0].input!.minPrice === 40 && buy[0].input!.minStock === 5 && buy[0].input!.status === 'draft' && buy[0].input!.stock === 0 && buy[1].errors.length === 1 && buy[2].errors.length === 1, 'the cost is read in the currency of the purchase, an unknown word and a price below the minimum are refused ' + JSON.stringify(buy)) }
   ok(cg.toCsv([{ ...PRODUCTS[0], desc: '=1+1' }], false).includes("'=1+1"), 'a text cannot run as a formula in Excel')
   ok(cg.movePrice(10, 'up', 15, false) === 11.5 && cg.movePrice(10, 'up', 15, true) === 12 && cg.movePrice(10, 'down', 100, false) === null && cg.movePrice(10, 'set', NaN, true) === null, 'prices move by percent and never to nothing')
   const L1 = { a: { site: { state: 'active' as const, price: 9 }, prom: { state: 'draft' as const } }, b: {} }, two = [{ ...PRODUCTS[0], id: 'a' }, { ...PRODUCTS[0], id: 'b', noPhoto: true }]
