@@ -1,6 +1,6 @@
 // Demo data. Everything here is generated locally — swap for your API.
 import { artOf } from './photos.ts'
-import { t as t_, money, dateLocale, getLocale, toShown, fromShown, forBuyer, type BuyCur } from './i18n.ts'
+import { t as t_, money, dateLocale, getLocale, fromShown, forBuyer, inText, kop, usd, UAH_RATE, type BuyCur } from './i18n.ts'
 
 export type ChannelId = 'instagram' | 'amazon' | 'etsy' | 'ebay' | 'shopify' | 'prom' | 'rozetka' | 'site'
   | 'facebook' | 'telegram' | 'viber' | 'whatsapp' | 'tiktok' | 'olx' | 'epicentr' | 'kasta' | 'allo' | 'horoshop'
@@ -88,7 +88,7 @@ export type Product = { id: string; name: string; sku: string; category: string;
   group?: string; base?: string; opts?: Record<string, string>
   /** For the shops and the carriers: the text of the listing, the code on the pack, grams, centimetres (length, width, height), who it is bought from. Each variant has its own; the form fills in one value for all of them. */
   desc?: string; barcode?: string; weight?: number; size?: number[]; supplier?: string } & CardMore
-/** The rest of the card. Money in dollars; `buyCur` is the currency the cost is typed in, the cost itself is kept in dollars like all money. */
+/** The rest of the card. Money in hryvnias; `buyCur` is the currency the cost is typed in, the cost itself is kept in hryvnias like all money. */
 export interface CardMore {
   /** missing: on sale */ status?: ProductStatus; /** the price before, shown crossed out */ oldPrice?: number; /** the recommended retail price: never sold below it */ minPrice?: number; /** below this many free units the product is running out */ minStock?: number; buyCur?: BuyCur
   /** for the receipt; missing: no VAT, pieces */ uktzed?: string; vat?: string; unit?: string
@@ -126,7 +126,7 @@ export interface Order {
   /** The promo code that gave `discount`, when there was one. */
   promoCode?: string
   /** The pay link sent to the buyer: when it went out, was opened and was paid. */
-  /** `ask`: the part the link asks for, in dollars; without it the link asks for all that is due. Kept after the payment: the link brought a prepayment. */
+  /** `ask`: the part the link asks for; without it the link asks for all that is due. Kept after the payment: the link brought a prepayment. */
   payLink?: { sentAt: number; openedAt?: number; paidAt?: number; ask?: number; /** the chat it went to */ chatId?: string }
   /** Money given back so far; the order is 'refunded' once it reaches the total. */
   refunded?: number
@@ -192,7 +192,7 @@ const productSeed: [string, string, number][] = [
   ['Travel pouch, olive', 'Accessories', 27], ['Wall calendar 2027', 'Stationery', 21], ['Incense holder', 'Home', 17],
 ]
 export const PRODUCTS: Product[] = productSeed.map(([name, category, price], i) => ({
-  id: 'p' + (i + 1), name, category, price, cost: Math.round(price * (0.38 + rnd() * 0.15)),
+  id: 'p' + (i + 1), name, category, price: usd(price), cost: usd(Math.round(price * (0.38 + rnd() * 0.15))),
   sku: category.slice(0, 2).toUpperCase() + '-' + (1040 + i * 7),
   stock: i % 6 === 3 ? int(0, 6) : int(12, 240), reserved: int(0, 9), sold30: int(8, 190), hue: (i * 47) % 360,
 }))
@@ -233,9 +233,9 @@ export const ORDERS: Order[] = Array.from({ length: 250 }, (_, i) => {
     : weighted([['delivered', 12], ['returned', 1], ['cancelled', 1], ['shipped', 1]] as [OrderStatus, number][])
   const pay: PayStatus = status === 'returned' ? 'refunded' : status === 'cancelled' ? weighted([['unpaid', 2], ['refunded', 1]] as [PayStatus, number][])
     : status === 'new' ? weighted([['unpaid', 3], ['paid', 3], ['cod', 1]] as [PayStatus, number][]) : weighted([['paid', 8], ['cod', 1.5], ['unpaid', 0.7]] as [PayStatus, number][])
-  const shipping = pick([0, 4.9, 6.5, 9, 12])
+  const shipping = usd(pick([0, 4.9, 6.5, 9, 12]))
   const sub = items.reduce((s, it) => s + it.qty * it.price, 0)
-  const discount = rnd() < 0.15 ? Math.round(sub * 0.1) : 0
+  const discount = rnd() < 0.15 ? usd(Math.round(sub / UAH_RATE * 0.1)) : 0
   const manager = pick(TEAM.slice(0, 3))
   const shippedLike = ['shipped', 'delivered', 'returned'].includes(status)
   const events: OrderEvent[] = [{ at: createdAt, text: `Order received from ${CHANNELS[channel].name}` }]
@@ -245,7 +245,7 @@ export const ORDERS: Order[] = Array.from({ length: 250 }, (_, i) => {
   if (status === 'delivered') events.push({ at: createdAt + 70 * H, text: 'Delivered' })
   events.forEach(e => { e.at = Math.min(e.at, NOW) })   // nothing in the history is later than the demo clock
   return {
-    id: 'o' + (i + 1), num: 0, createdAt, customerId: cust.id, channel, status, pay, items, shipping, discount, total: Math.round((sub + shipping - discount) * 100) / 100,
+    id: 'o' + (i + 1), num: 0, createdAt, customerId: cust.id, channel, status, pay, items, shipping, discount, total: kop(sub + shipping - discount),
     carrier: pick(carriers), tracking: shippedLike ? String(int(1e9, 9e9)) + String(int(10, 99)) : '', managerId: manager.id, note: pick(notes), events,
   }
 }).sort((a, b) => b.createdAt - a.createdAt)
@@ -277,14 +277,14 @@ for (const o of ORDERS) {
 }
 
 // Seasonal product for the demo journey: Instagram chat -> order -> shipment
-PRODUCTS.push({ id: 'p19', name: 'Glass reindeer ornament, hand-blown', sku: 'SE-2026', category: 'Seasonal', price: 14, cost: 5, stock: 40, reserved: 2, sold30: 164, hue: 350 })
+PRODUCTS.push({ id: 'p19', name: 'Glass reindeer ornament, hand-blown', sku: 'SE-2026', category: 'Seasonal', price: usd(14), cost: usd(5), stock: 40, reserved: 2, sold30: 164, hue: 350 })
 // Products with variants, added after the generators. Their prices and costs are those of the products whose order lines they take over, so no total changes.
 {
   const costOf = (id: string) => PRODUCTS.find(p => p.id === id)!.cost
   const shirts = ['Sand', 'Black'].flatMap((c, i) => ['S', 'M', 'L'].map((s, k): Product => ({ id: 'v' + (i * 3 + k + 1), group: 'g1', base: 'Linen shirt', opts: { Colour: c, Size: s }, name: `Linen shirt (${c}, ${s})`, sku: `AC-1300-${i * 3 + k + 1}`, category: 'Accessories',
-    price: 48, cost: costOf('p11'), stock: [34, 41, 5, 28, 0, 19][i * 3 + k], reserved: 0, sold30: [14, 22, 9, 12, 17, 8][i * 3 + k], hue: i ? 220 : 38, photos: [artOf(i ? 'shirtBlack' : 'shirtSand')!, artOf(i ? 'shirtSand' : 'shirtBlack')!] })))
+    price: usd(48), cost: costOf('p11'), stock: [34, 41, 5, 28, 0, 19][i * 3 + k], reserved: 0, sold30: [14, 22, 9, 12, 17, 8][i * 3 + k], hue: i ? 220 : 38, photos: [artOf(i ? 'shirtBlack' : 'shirtSand')!, artOf(i ? 'shirtSand' : 'shirtBlack')!] })))
   const scents = ([['50 ml', 'p13', 22, 46, 21], ['100 ml', 'p15', 34, 25, 13]] as const).map(([v, like, price, stock, sold30], i): Product => ({ id: 'v' + (i + 7), group: 'g2', base: 'Reed diffuser', opts: { Volume: v }, name: `Reed diffuser (${v})`, sku: `HO-1310-${i + 1}`, category: 'Home',
-    price, cost: costOf(like), stock, reserved: 0, sold30, hue: 25, photos: [artOf(i ? 'diffuser100' : 'diffuser50')!] }))
+    price: usd(price), cost: costOf(like), stock, reserved: 0, sold30, hue: 25, photos: [artOf(i ? 'diffuser100' : 'diffuser50')!] }))
   PRODUCTS.push(...shirts, ...scents)
   const take = (from: string, to: string[], every: number) => ORDERS.flatMap(o => o.items.filter(i => i.productId === from)).forEach((it, n) => { if (n % every === 0) it.productId = to[(n / every) % to.length] })
   take('p11', ['v2', 'v4', 'v1', 'v6'], 2); take('p13', ['v7'], 2); take('p15', ['v8'], 3)
@@ -310,7 +310,7 @@ export const STAGES: Stage[] = [
 const dealTitles = ['Wholesale candles, 120 pcs', 'Corporate gift boxes', 'Custom engraving on boards', 'Café opening order', 'Wedding favours', 'Restock for a boutique', 'Team welcome kits', 'Holiday bundle, 40 sets', 'Aprons with logo', 'Studio mugs, 60 pcs', 'Pop-up shop supply', 'Hotel room sets', 'Planters for an office', 'Subscription box trial', 'Notebook print run', 'Market stall pack', 'Showroom samples', 'Bulk tote order']
 const nexts = ['Send price list', 'Call back tomorrow', 'Waiting for logo files', 'Follow up on invoice', 'Confirm delivery date', 'Send samples', 'Reply in direct']
 export const DEALS: Deal[] = dealTitles.map((title, i) => ({
-  id: 'd' + (i + 1), title, customerId: pick(CUSTOMERS).id, channel: weighted(chanWeights), value: int(18, 420) * 10,
+  id: 'd' + (i + 1), title, customerId: pick(CUSTOMERS).id, channel: weighted(chanWeights), value: usd(int(18, 420) * 10),
   stage: STAGES[weighted<number>([[0, 4], [1, 4], [2, 3], [3, 2], [4, 2]])].id, managerId: pick(TEAM.slice(0, 3)).id, createdAt: NOW - rnd() * 14 * D, next: pick(nexts),
 }))
 
@@ -371,7 +371,7 @@ CHATS.unshift({ id: 'ch0', customerId: CUSTOMERS[0].id, channel: 'instagram', un
 const expCats: [string, number, number][] = [['Carrier fees', 120, 480], ['Packaging', 60, 260], ['Ads', 150, 700], ['Marketplace fees', 90, 380], ['Supplier payment', 600, 2400], ['Subscriptions', 20, 90]]
 export const TXNS: Txn[] = [
   ...ORDERS.filter(o => o.pay === 'paid').map((o, i) => ({ id: 't' + i, at: Math.min(o.createdAt + 0.6 * H, NOW), kind: 'income' as const, category: 'Order payment', amount: o.total, method: pick(['Card', 'Card', 'PayPal', 'Bank transfer', 'Marketplace payout']), ref: '#' + o.num })),
-  ...Array.from({ length: 30 }, (_, i) => { const [category, a, b] = pick(expCats); return { id: 'e' + i, at: NOW - rnd() * 30 * D, kind: 'expense' as const, category, amount: int(a, b), method: pick(['Card', 'Bank transfer']), ref: pick(['Invoice', 'Receipt', 'Auto-charge']) } }),
+  ...Array.from({ length: 30 }, (_, i) => { const [category, a, b] = pick(expCats); return { id: 'e' + i, at: NOW - rnd() * 30 * D, kind: 'expense' as const, category, amount: usd(int(a, b)), method: pick(['Card', 'Bank transfer']), ref: pick(['Invoice', 'Receipt', 'Auto-charge']) } }),
 ].sort((a, b) => b.at - a.at)
 /** What a buyer can pick on the pay page. Demo: nothing is charged. */
 export const PAY_METHODS = ['Card', 'Apple Pay', 'Google Pay', 'monobank', 'Privat24', 'PayPal'] as const
@@ -411,20 +411,20 @@ export const DAY = D
 
 // Demo fee rates. Replace with the seller's real marketplace and payment fees.
 export const FEES: Record<ChannelId, { pct: number; fixed: number; ads: number }> = {
-  instagram: { pct: 0.029, fixed: 0.3, ads: 0.11 },
-  amazon: { pct: 0.15, fixed: 0.99, ads: 0.06 },
-  etsy: { pct: 0.095, fixed: 0.45, ads: 0.03 },
-  ebay: { pct: 0.13, fixed: 0.3, ads: 0.02 },
-  shopify: { pct: 0.029, fixed: 0.3, ads: 0.08 },
+  instagram: { pct: 0.029, fixed: usd(0.3), ads: 0.11 },
+  amazon: { pct: 0.15, fixed: usd(0.99), ads: 0.06 },
+  etsy: { pct: 0.095, fixed: usd(0.45), ads: 0.03 },
+  ebay: { pct: 0.13, fixed: usd(0.3), ads: 0.02 },
+  shopify: { pct: 0.029, fixed: usd(0.3), ads: 0.08 },
   prom: { pct: 0.08, fixed: 0, ads: 0.02 },
   rozetka: { pct: 0.12, fixed: 0, ads: 0 },
-  site: { pct: 0.029, fixed: 0.3, ads: 0.05 },
+  site: { pct: 0.029, fixed: usd(0.3), ads: 0.05 },
   // demo figures, not the real price lists of these services
-  facebook: { pct: 0.029, fixed: 0.3, ads: 0.09 },
+  facebook: { pct: 0.029, fixed: usd(0.3), ads: 0.09 },
   telegram: { pct: 0.015, fixed: 0, ads: 0.02 },
   viber: { pct: 0.015, fixed: 0, ads: 0.01 },
   whatsapp: { pct: 0.015, fixed: 0, ads: 0.01 },
-  tiktok: { pct: 0.029, fixed: 0.3, ads: 0.12 },
+  tiktok: { pct: 0.029, fixed: usd(0.3), ads: 0.12 },
   olx: { pct: 0.02, fixed: 0, ads: 0.03 },
   epicentr: { pct: 0.15, fixed: 0, ads: 0 },
   kasta: { pct: 0.2, fixed: 0, ads: 0 },
@@ -439,7 +439,7 @@ export function orderProfit(o: Order): Profit {
   const goods = o.items.reduce((s, i) => s + i.qty * (i.cost ?? product(i.productId).cost), 0)
     - (o.received?.lines ?? []).reduce((s, l) => s + l.qty * (o.items.find(i => i.productId === l.productId)?.cost ?? product(l.productId).cost), 0)   // units that came back are not spent
   const fee = o.total * f.pct + f.fixed
-  const delivery = 4.6 + 0.9 * (pcs - 1)          // what the carrier charges the seller
+  const delivery = usd(4.6 + 0.9 * (pcs - 1))          // what the carrier charges the seller
   const ads = o.total * f.ads
   const profit = o.total - goods - fee - delivery - ads - (o.refunded ?? 0)   // money given back is gone, the costs stay
   return { revenue: o.total, goods, fee, delivery, ads, discount: o.discount, profit, margin: o.total ? profit / o.total : 0 }
@@ -547,14 +547,14 @@ export function parseRule(text: string): ParsedRule | null {
   const ch = CHANNEL_IDS.filter(id => t.includes(CHANNELS[id].name.toLowerCase()) || (id === 'site' && /website|site|сайт/.test(t)))
   if (ch.length) { when.push('order from ' + ch.map(c => CHANNELS[c].name).join(' or ')); tests.push(o => ch.includes(o.channel)) }
   // Ukrainian wording is read next to the English one; an amount without $ is in the currency of the interface
-  const usd = (n: string, sign: string) => sign ? Number(n) : +fromShown(Number(n)).toFixed(4)
+  const sum = (n: string, sign: string) => sign ? usd(Number(n)) : fromShown(Number(n))
   if (/not paid|unpaid|awaiting payment|isn’t paid|isn't paid|не оплачен|неоплачен|не сплачен|очікує оплати/.test(t)) { when.push('not paid yet'); tests.push(o => o.pay === 'unpaid') }
   else if (/cash on delivery|\bcod\b|післяплат|накладен/.test(t)) { when.push('cash on delivery'); tests.push(o => o.pay === 'cod') }
   else if (/paid|payment (comes|arrives|received)|оплачен|сплачен|оплата надходить/.test(t)) { when.push('paid'); tests.push(o => o.pay === 'paid') }
   const amount = t.match(/(?:over|above|more than|from|понад|більше ніж|більше|від)\s*(\$?)\s*(\d+)(?!\s*(?:шт|товар))/)
-  if (amount) { const n = usd(amount[2], amount[1]); when.push('total over $' + n); tests.push(o => o.total > n) }
+  if (amount) { const n = sum(amount[2], amount[1]); when.push('total over ₴' + n); tests.push(o => o.total > n) }
   const under = t.match(/(?:under|below|less than|менше ніж|менше|до)\s*(\$?)\s*(\d+)/)
-  if (under) { const n = usd(under[2], under[1]); when.push('total under $' + n); tests.push(o => o.total < n) }
+  if (under) { const n = sum(under[2], under[1]); when.push('total under ₴' + n); tests.push(o => o.total < n) }
   if (/returned|return|повернен|повернут/.test(t)) { when.push('returned'); tests.push(o => o.status === 'returned') }
   if (/delivered|доставлен/.test(t) && !/not delivered|не доставлен/.test(t)) { when.push('delivered'); tests.push(o => o.status === 'delivered') }
   if (/\d+\s*(items|pcs|pieces) or more|more than \d+ (items|pcs|pieces)|\d+\s*(шт\.?|штук|товарів|товари)\s*(і|або|чи) більше/.test(t)) { const n = Number(t.match(/(\d+)\s*(?:items|pcs|pieces|шт|товар)/)![1]); when.push(n + ' pieces or more'); tests.push(o => o.items.reduce((s, i) => s + i.qty, 0) >= n) }
@@ -572,7 +572,7 @@ export function parseRule(text: string): ParsedRule | null {
 
 // Delivery: demo carrier prices and transit times. Replace with live carrier rates.
 export const CARRIERS: Record<string, { days: number; price: number }> = {
-  InPost: { days: 2, price: 4.6 }, DPD: { days: 3, price: 6.2 }, 'Nova Poshta': { days: 3, price: 5.4 }, Ukrposhta: { days: 5, price: 3.4 }, Meest: { days: 4, price: 3.9 }, DHL: { days: 2, price: 9.4 }, UPS: { days: 2, price: 9.9 }, FedEx: { days: 2, price: 11.5 },
+  InPost: { days: 2, price: usd(4.6) }, DPD: { days: 3, price: usd(6.2) }, 'Nova Poshta': { days: 3, price: usd(5.4) }, Ukrposhta: { days: 5, price: usd(3.4) }, Meest: { days: 4, price: usd(3.9) }, DHL: { days: 2, price: usd(9.4) }, UPS: { days: 2, price: usd(9.9) }, FedEx: { days: 2, price: usd(11.5) },
 }
 export const etaOf = (carrier: string, from = NOW) => from + (CARRIERS[carrier]?.days ?? 3) * DAY
 export const NEW_YEAR = new Date('2026-12-31T23:59:00').getTime()
@@ -741,7 +741,7 @@ export const PAST_CHATS: ChatRecord[] = PROFILE.flatMap(([managerId, n, reply, s
   const sale = pastRnd() < sales, end = pastRnd()
   let w = pastRnd() * 20
   return { managerId, at: NOW - (.5 + pastRnd() * 29.5) * D, replyMin, late: replyMin > SLA_MIN, sale,
-    revenue: sale && end < win ? Math.round(20 + pastRnd() * 200) : undefined,
+    revenue: sale && end < win ? usd(Math.round(20 + pastRnd() * 200)) : undefined,
     lost: sale && end >= win && end < win + .4 ? LOST_WEIGHTS.find(p => (w -= p[1]) <= 0)![0] : undefined }
 }))
 // Sources of the past chats: a second pass, so the figures above stay as they were. Ads bring many, recommendations and earlier buyers order more often.
@@ -769,7 +769,7 @@ export function chatStats(chats: Chat[], orders: Order[], days: number, past: Ch
   return { rows, lost, lostTotal: lostAll.length, sales: recs.filter(r => r.sale).length }
 }
 
-export interface SourceStat { id: string; label: string; chats: number; orders: number; lost: number; revenue: number; /** paid for ads in the period, dollars */ spent: number }
+export interface SourceStat { id: string; label: string; chats: number; orders: number; lost: number; revenue: number; /** paid for ads in the period */ spent: number }
 /** Sources one can pay for: a recommendation and a returning buyer cost no ads. */
 export const AD_SOURCES = Object.keys(LEAD_SOURCES).filter(k => k !== 'friend' && k !== 'again')
 // the generated ad expenses get a source, newest first
@@ -844,8 +844,8 @@ export const REFUND_TEXT: Record<Lang, (n: number, sum: string) => string> = {
   uk: (n, sum) => `Ми повернули ${sum} за замовлення #${n}. Гроші зазвичай надходять протягом кількох днів.`,
 }
 export const REFUND_REASONS = ['Item returned', 'Arrived damaged', 'Wrong item sent', 'Order cancelled', 'Goodwill']
-// Refunds are counted in the smallest coin of the shown currency (a cent, or a kopiyka in the Ukrainian interface), so 1000 ₴ stays 1000 ₴.
-const cents = (n: number) => Math.round(toShown(n) * 100), back = (c: number) => fromShown(c / 100)
+// Payments and refunds are added up in whole kopiykas.
+const cents = (n: number) => Math.round(n * 100), back = (c: number) => c / 100
 /** What can still be given back: only money that was paid, minus earlier refunds. */
 export const refundLeft = (o: Order) => o.pay === 'paid' ? back(cents(o.total) - cents(o.refunded ?? 0)) : payKey(o) === 'part' ? o.prepaid! : 0
 /** What the buyer still has to pay. */
@@ -896,7 +896,7 @@ LISTINGS.p5.etsy = { state: 'rejected', reason: 'The main photo has text on it' 
 LISTINGS.p7.ebay = { state: 'draft' }
 LISTINGS.p9.shopify = { state: 'paused' }
 LISTINGS.p12.site = { state: 'archived' }
-LISTINGS.p12.etsy = { state: 'active', price: 79 }
+LISTINGS.p12.etsy = { state: 'active', price: usd(79) }
 
 const freeOf = (p: Product) => Math.max(p.stock - p.reserved, 0)
 /** The status to show: stock overrides an active listing (sold out, or held back by the oversell guard on automatic channels). */
@@ -954,14 +954,14 @@ export const makeProduct = (x: ProductInput, n: number): Product => ({ id: 'n' +
 /** Demo: products that sit in a connected shop and are not in the CRM yet (the first one already is). */
 export const CHANNEL_CATALOG: Partial<Record<ChannelId, ProductInput[]>> = {
   shopify: [
-    { name: 'Linen apron, sand', sku: 'KI-1040', category: 'Kitchen', price: 38, cost: 17, stock: 60 },
-    { name: 'Linen napkins, set of 4', sku: 'KI-2101', category: 'Kitchen', price: 26, cost: 11, stock: 48 },
-    { name: 'Olive wood spoon', sku: 'KI-2102', category: 'Kitchen', price: 12, cost: 4, stock: 120 },
-    { name: 'Wool cushion cover, oat', sku: 'HO-2103', category: 'Home', price: 44, cost: 19, stock: 22 },
+    { name: 'Linen apron, sand', sku: 'KI-1040', category: 'Kitchen', price: usd(38), cost: usd(17), stock: 60 },
+    { name: 'Linen napkins, set of 4', sku: 'KI-2101', category: 'Kitchen', price: usd(26), cost: usd(11), stock: 48 },
+    { name: 'Olive wood spoon', sku: 'KI-2102', category: 'Kitchen', price: usd(12), cost: usd(4), stock: 120 },
+    { name: 'Wool cushion cover, oat', sku: 'HO-2103', category: 'Home', price: usd(44), cost: usd(19), stock: 22 },
   ],
   etsy: [
-    { name: 'Hand-poured candle, fig', sku: 'HO-2201', category: 'Home', price: 24, cost: 9, stock: 35 },
-    { name: 'Ceramic spoon rest', sku: 'KI-2202', category: 'Kitchen', price: 15, cost: 6, stock: 40 },
+    { name: 'Hand-poured candle, fig', sku: 'HO-2201', category: 'Home', price: usd(24), cost: usd(9), stock: 35 },
+    { name: 'Ceramic spoon rest', sku: 'KI-2202', category: 'Kitchen', price: usd(15), cost: usd(6), stock: 40 },
   ],
 }
 
@@ -1094,8 +1094,8 @@ export function mergeInto(keep: Customer, others: Customer[]) {
     o.orders = 0; o.spent = 0; o.mergedInto = keep.id }
 }
 
-// Sales plans of the managers. A plan is revenue for 30 days, in dollars; set in Settings (Team), kept while the app is open.
-export const PLANS: Record<string, number> = { m1: 7000, m2: 9500, m3: 8500 }
+// Sales plans of the managers. A plan is revenue for 30 days, set in Settings (Team), kept while the app is open.
+export const PLANS: Record<string, number> = { m1: usd(7000), m2: usd(9500), m3: usd(8500) }
 export type PlanPeriod = 'day' | 'week' | 'month'
 export const PLAN_DAYS: Record<PlanPeriod, number> = { day: 1, week: 7, month: 30 }
 export interface ManagerResult { id: string; fact: number; plan: number; orders: number; pct: number | null }
@@ -1118,17 +1118,31 @@ export function ledger(txns: Txn[], f: { kind?: 'all' | Txn['kind']; days?: numb
   return { rows, inc: sum('income'), exp: sum('expense'), loss: sum('loss') }
 }
 /** Damaged units of returned orders at cost, a line per order. Read from the orders, so a return that is taken back takes its loss away. */
-export const lossTxns = (orders: Order[]): Txn[] => orders.filter(o => o.status === 'returned' && o.received).map((o): Txn => ({ id: 'loss' + o.id, at: o.received!.at ?? NOW, kind: 'loss', category: 'Damaged goods', amount: orderProfit(o).goods, method: 'Write-off', ref: '#' + o.num })).filter(x => x.amount > 0.005)
+export const lossTxns = (orders: Order[]): Txn[] => orders.filter(o => o.status === 'returned' && o.received).map((o): Txn => ({ id: 'loss' + o.id, at: o.received!.at ?? NOW, kind: 'loss', category: 'Damaged goods', amount: kop(orderProfit(o).goods), method: 'Write-off', ref: '#' + o.num })).filter(x => x.amount > 0.005)
 export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Other income']
 /** The ledger after a line typed by hand is changed, or deleted when `patch` is null. Lines written by orders, purchases and refunds stay as they are. */
 export const editLine = (txns: Txn[], id: string, patch: Partial<Txn> | null) => patch ? txns.map(x => x.id === id && x.hand ? { ...x, ...patch } : x) : txns.filter(x => x.id !== id || !x.hand)
 
+/** A phone as it is kept: a Ukrainian one in any spelling becomes +380 67 123 45 67, another country needs its code. Null when it is not a phone. */
+export function normPhone(text: string): string | null {
+  const x = text.trim(), plus = x.startsWith('+') || /^00/.test(x); let d = x.replace(/\D/g, '').replace(/^00/, '')
+  if (!/^[+\d\s().-]+$/.test(x) || /^(\d)\1*$/.test(d.slice(-9))) return null
+  if (!plus && /^0\d{9}$/.test(d)) d = '38' + d
+  if (d.startsWith('380')) return /^380[1-9]\d{8}$/.test(d) ? `+380 ${d.slice(3, 5)} ${d.slice(5, 8)} ${d.slice(8, 10)} ${d.slice(10)}` : null
+  return plus && /^[1-9]\d{7,14}$/.test(d) ? x.replace(/^00/, '+') : null
+}
+export const PHONE_HELP = 'Enter the phone as +380 67 123 45 67, or with the code of another country'
+/** What is missing in the delivery of a new order, by field. */
+export function deliveryErrors(d: Delivery): Partial<Record<keyof Delivery, string>> {
+  return { ...(d.name.trim().length < 2 ? { name: 'Enter the name of the recipient' } : {}), ...(normPhone(d.phone) ? {} : { phone: PHONE_HELP }), ...(/[\p{L}\d]{2}/u.test(d.address) ? {} : { address: 'Enter the address or the pickup point' }) }
+}
+
 /** A buyer card made by hand, or the reason as text. Ids are `i…`, like imported buyers, so the card shows in the list without orders. */
 export function newCustomer(existing: Customer[], x: { name: string; phone: string; email: string; city: string; channel: ChannelId }): Customer | string {
-  const name = x.name.trim().replace(/\s+/g, ' '), phone = x.phone.trim(), email = x.email.trim().toLowerCase()
+  const name = x.name.trim().replace(/\s+/g, ' '), typed = x.phone.trim(), phone = normPhone(typed) ?? '', email = x.email.trim().toLowerCase()
   if (name.length < 2) return 'Enter the name'
-  if (!phone && !email) return 'Enter a phone number or an email'
-  if (phone && !phoneKey(phone)) return 'This does not look like a phone number'
+  if (!typed && !email) return 'Enter a phone number or an email'
+  if (typed && !phone) return PHONE_HELP
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return 'This does not look like an email'
   const twin = existing.find(c => !c.mergedInto && ((phone && phoneKey(c.phone) === phoneKey(phone)) || (email && c.email.toLowerCase() === email)))
   if (twin) return `This contact is already on the card of ${twin.name}`
@@ -1154,7 +1168,7 @@ for (const o of ORDERS) { const l = subsOf(o.status).filter(x => (x.id !== 'prep
 // Some open orders come with a prepayment, 30% of the total, and its line in the ledger.
 for (const o of ORDERS) if ((o.pay === 'unpaid' || o.pay === 'cod') && o.sub !== 'prepay' && (o.status === 'confirmed' || o.status === 'packing' || o.status === 'shipped') && o.num % 2 === 0) {
   o.prepaid = Math.round(o.total * 30) / 100; const at = Math.min(NOW, o.createdAt + 0.5 * H)
-  o.events.push({ at, text: `Prepayment received: $${o.prepaid.toFixed(2)}, monobank` }); TXNS.push({ id: 'pp' + o.num, at, kind: 'income', category: 'Prepayment', amount: o.prepaid, method: 'monobank', ref: '#' + o.num }) }
+  o.events.push({ at, text: `Prepayment received: ${inText(o.prepaid)}, monobank` }); TXNS.push({ id: 'pp' + o.num, at, kind: 'income', category: 'Prepayment', amount: o.prepaid, method: 'monobank', ref: '#' + o.num }) }
 TXNS.sort((a, b) => b.at - a.at)
 
 // --- Pipelines: each has its own stages. Every one ends with the shared Won, Lost is outside of the list. Chats sell through the main one,

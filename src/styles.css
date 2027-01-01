@@ -752,3 +752,6 @@ select.badge { field-sizing: content; max-width: 150px; text-overflow: ellipsis;
 .v-row .ms-pop { text-align: left; } .v-row .ms-pop .v-f { order: 0; flex: none; } @media (max-width: 860px) { .pf .half > .row > label:not(.name-f label) { flex: 1 1 40%; } }
 /* type="search" keeps password managers away; it should look like any other field */
 input[type='search'] { appearance: none; -webkit-appearance: none; } input[type='search']::-webkit-search-cancel-button, input[type='search']::-webkit-search-decoration { display: none; }
+
+/* a field with a mistake in it */
+.field:has(input[aria-invalid="true"]) { border-color: var(--tone-red); }

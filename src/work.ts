@@ -2,6 +2,7 @@
 // Demo data is fixed (no rnd()), so the seeded generators in data.ts do not shift. No React.
 import { comingIn, isOverdue, type Incoming, onRoad, type Transfer } from './stock.ts'
 import { CUSTOMERS, DEALS, NOW, DAY, TEAM, stageById, PRODUCTS, customer, etaOf, invoiceNo, waitingSince, followUpDue, isLate, restockList, type Chat, type Deal, type Order, type Txn } from './data.ts'
+import { usd } from './i18n.ts'
 
 const at = (days: number, hour = 12) => { const d = new Date(NOW + days * DAY); d.setHours(hour, 0, 0, 0); return d.getTime() }
 
@@ -93,12 +94,12 @@ export type ContractStatus = 'draft' | 'sent' | 'signed' | 'ended'
 export const CONTRACT_STATUS: Record<ContractStatus, [label: string, tone: string]> = { draft: ['Draft', 'gray'], sent: ['Waiting for signature', 'amber'], signed: ['Signed', 'green'], ended: ['Ended', 'gray'] }
 export interface Contract { id: string; num: string; companyId: string; title: string; amount: number; status: ContractStatus; from: number; to: number }
 export const CONTRACTS: Contract[] = [
-  { id: 'ct1', num: 'C-2026/14', companyId: 'co1', title: 'Supply of mugs and plates', amount: 4200, status: 'signed', from: at(-140), to: at(225) },
-  { id: 'ct2', num: 'C-2026/17', companyId: 'co2', title: 'Wholesale supply, quarterly', amount: 6800, status: 'signed', from: at(-80), to: at(285) },
-  { id: 'ct3', num: 'C-2026/21', companyId: 'co4', title: 'Room sets for the hotel', amount: 9500, status: 'sent', from: at(5), to: at(370) },
-  { id: 'ct4', num: 'C-2026/22', companyId: 'co7', title: 'Welcome kits for residents', amount: 2100, status: 'draft', from: at(10), to: at(190) },
-  { id: 'ct5', num: 'C-2025/08', companyId: 'co8', title: 'Purchase of ceramics', amount: 12000, status: 'signed', from: at(-300), to: at(20) },
-  { id: 'ct6', num: 'C-2025/03', companyId: 'co10', title: 'Packaging supply', amount: 1800, status: 'ended', from: at(-420), to: at(-55) },
+  { id: 'ct1', num: 'C-2026/14', companyId: 'co1', title: 'Supply of mugs and plates', amount: usd(4200), status: 'signed', from: at(-140), to: at(225) },
+  { id: 'ct2', num: 'C-2026/17', companyId: 'co2', title: 'Wholesale supply, quarterly', amount: usd(6800), status: 'signed', from: at(-80), to: at(285) },
+  { id: 'ct3', num: 'C-2026/21', companyId: 'co4', title: 'Room sets for the hotel', amount: usd(9500), status: 'sent', from: at(5), to: at(370) },
+  { id: 'ct4', num: 'C-2026/22', companyId: 'co7', title: 'Welcome kits for residents', amount: usd(2100), status: 'draft', from: at(10), to: at(190) },
+  { id: 'ct5', num: 'C-2025/08', companyId: 'co8', title: 'Purchase of ceramics', amount: usd(12000), status: 'signed', from: at(-300), to: at(20) },
+  { id: 'ct6', num: 'C-2025/03', companyId: 'co10', title: 'Packaging supply', amount: usd(1800), status: 'ended', from: at(-420), to: at(-55) },
 ]
 /** A signed contract that ends within 30 days needs renewing. */
 export const endsSoon = (ct: Contract, now = NOW) => ct.status === 'signed' && ct.to - now < 30 * DAY && ct.to > now
@@ -106,12 +107,12 @@ export const endsSoon = (ct: Contract, now = NOW) => ct.status === 'signed' && c
 // --- Services sold next to goods
 export interface Service { id: string; name: string; price: number; unit: 'per order' | 'per item' | 'per hour'; note: string; on: boolean }
 export const SERVICES: Service[] = [
-  { id: 'sv1', name: 'Gift wrapping', price: 4, unit: 'per order', note: 'Kraft paper, ribbon and a card', on: true },
-  { id: 'sv2', name: 'Engraving', price: 6, unit: 'per item', note: 'Name or logo, up to 20 characters', on: true },
-  { id: 'sv3', name: 'Logo print on textile', price: 3.5, unit: 'per item', note: 'From 10 pieces', on: true },
-  { id: 'sv4', name: 'Express packing', price: 5, unit: 'per order', note: 'Shipped the same day when ordered before 14:00', on: true },
+  { id: 'sv1', name: 'Gift wrapping', price: usd(4), unit: 'per order', note: 'Kraft paper, ribbon and a card', on: true },
+  { id: 'sv2', name: 'Engraving', price: usd(6), unit: 'per item', note: 'Name or logo, up to 20 characters', on: true },
+  { id: 'sv3', name: 'Logo print on textile', price: usd(3.5), unit: 'per item', note: 'From 10 pieces', on: true },
+  { id: 'sv4', name: 'Express packing', price: usd(5), unit: 'per order', note: 'Shipped the same day when ordered before 14:00', on: true },
   { id: 'sv5', name: 'Photo of the parcel before shipping', price: 0, unit: 'per order', note: 'Free, on request', on: true },
-  { id: 'sv6', name: 'Design of a corporate set', price: 25, unit: 'per hour', note: 'Selection of goods and a layout of the box', on: false },
+  { id: 'sv6', name: 'Design of a corporate set', price: usd(25), unit: 'per hour', note: 'Selection of goods and a layout of the box', on: false },
 ]
 
 // --- Invoices and payments: read from what the orders and the money journal already hold

@@ -3,7 +3,7 @@ import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check, 
 import { NOW, PAY, PAY_METHODS, REFUND_REASONS, HAND_METHODS, SELLER, canSendPayLink, canAskPart, askFor, linkSum, dueOf, payKey, isFull, prepayPatch, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order, place } from '../data'
 import { Modal, Mark, useStore } from '../ui'
 import { can } from '../team'
-import { t, tn, cur, toShown, fromShown } from '../i18n'
+import { t, tn, cur, toShown, fromField, fromShown } from '../i18n'
 
 type Open = 'pay' | 'invoice' | 'packing' | 'refund' | 'prepay' | 'ask' | null
 
@@ -107,7 +107,7 @@ function OrderDoc({ order: o, kind, onClose }: { order: Order; kind: 'invoice' |
 export function PrepayForm({ order: o, byLink, chatId, onClose }: { order: Order; byLink: boolean; chatId?: string; onClose: () => void }) {
   const { prepay, sendPayLink } = useStore(), due = dueOf(o), all = !byLink || canSendPayLink(o)
   const [amount, setAmount] = useState(''), [method, setMethod] = useState(HAND_METHODS[0]), [err, setErr] = useState(false)
-  const n = fromShown(Number(amount.replace(/\s/g, '').replace(',', '.'))), full = all && isFull(o, n), next = prepayPatch(o, n)
+  const n = fromField(Number(amount.replace(/\s/g, '').replace(',', '.')), due), full = all && isFull(o, n), next = prepayPatch(o, n)
   return (
     <Modal onClose={onClose} title={t(byLink ? 'Pay link for order #{0}' : 'Payment for order #{0}', o.num)} top>
       <form className="sec col" style={{ gap: 12 }} onSubmit={e => { e.preventDefault(); (byLink ? askFor(o, n) !== null && sendPayLink(o, n, chatId) : prepay(o.id, n, method)) ? onClose() : setErr(true) }} data-testid={byLink ? 'ask-part' : 'prepay'}>
@@ -115,7 +115,7 @@ export function PrepayForm({ order: o, byLink, chatId, onClose }: { order: Order
         <label><span className="label">{t('Amount, {0}', cur())}</span><span className="field"><input autoFocus inputMode="decimal" value={amount} onChange={e => { setAmount(e.target.value); setErr(false) }} aria-invalid={err} /></span></label>
         <div className="row gap6 wrap">{(all ? [10, 30, 50, 100] : [10, 30, 50]).map(p => <button key={p} type="button" className="btn sm" onClick={() => { setAmount(toShown(p === 100 ? due : due * p / 100).toFixed(2)); setErr(false) }}>{p === 100 ? t('All of it') : p + '%'}</button>)}</div>
         {!byLink && <label><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={method} onChange={e => setMethod(e.target.value)}>{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>}
-        {err ? <p className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{all ? t('Enter an amount from {0} to {1}', money(0.01, 2), money(due, 2)) : t('Enter an amount below {0}: the buyer pays the rest on delivery', money(due, 2))}</p>
+        {err ? <p className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{all ? t('Enter an amount from {0} to {1}', money(fromShown(.01), 2), money(due, 2)) : t('Enter an amount below {0}: the buyer pays the rest on delivery', money(due, 2))}</p>
           : (full || next) && <p className="small">{full ? t(byLink ? 'The link will ask for all that is due.' : 'The order will be marked paid.') : t('After that {0} is left to pay', money(dueOf({ ...o, ...next }), 2))}</p>}
         <p className="small muted">{t(byLink ? 'Demo: the link goes to the chat of the buyer inside the app, no real payment is made.' : 'Demo: the payment is written to Money and to the order, no money moves.')}</p>
         <div className="row"><span className="grow" /><button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary">{t(byLink ? 'Send pay link' : 'Write down')}</button></div>
@@ -128,9 +128,8 @@ function RefundForm({ order: o, onClose }: { order: Order; onClose: () => void }
   const { refundOrder } = useStore()
   const left = refundLeft(o)
   const [amount, setAmount] = useState(toShown(left).toFixed(2)), [reason, setReason] = useState(REFUND_REASONS[0]), [err, setErr] = useState('')
-  // typed in the shown currency, kept in dollars; refundPatch rounds to the smallest coin of that currency
-  const n = fromShown(Number(amount.replace(',', '.')))
-  const submit = () => refundOrder(o.id, n, reason) ? onClose() : setErr(t('Enter an amount from {0} to {1}', money(0.01, 2), money(left, 2)))
+  const n = fromField(Number(amount.replace(/\s/g, '').replace(',', '.')), left)
+  const submit = () => refundOrder(o.id, n, reason) ? onClose() : setErr(t('Enter an amount from {0} to {1}', money(fromShown(.01), 2), money(left, 2)))
   return (
     <Modal onClose={onClose} title={t('Refund for order #{0}', o.num)} top>
       <form className="sec col" style={{ gap: 12 }} onSubmit={e => { e.preventDefault(); submit() }} data-testid="refund">

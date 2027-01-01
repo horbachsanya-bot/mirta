@@ -126,7 +126,7 @@ Layout switches to the mobile version below 860 px: the sidebar becomes a drawer
 
 ## Languages
 
-The interface is Ukrainian with hryvnias by default; the UA/EN button in the top bar switches to English with dollars. Amounts are stored in dollars and shown at a fixed demo rate (42 ₴), not a live one. The demo has five Ukrainian buyers with four chats in Ukrainian; the other buyers and chats, and the automation rules, stay in English.
+The interface is Ukrainian with hryvnias by default; the UA/EN button in the top bar switches to English with dollars. Amounts are stored in hryvnias to the kopiyka; dollars are counted at a fixed demo rate (42 ₴), not a live one. The demo has five Ukrainian buyers with four chats in Ukrainian; the other buyers and chats, and the automation rules, stay in English.
 
 ## Live part: real Telegram chats
 

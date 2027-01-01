@@ -6,12 +6,12 @@ import { useStore, Badge, MultiSelect, Pop } from '../ui'
 import { readPhotos } from '../photos'
 import { COUNTRIES } from '../catalog'
 import { promoFor, promoPrice } from '../stock'
-import { t, cur, toShown, fromShown, homeCur, RATES, SIGN, type BuyCur } from '../i18n'
+import { t, cur, toShown, fromShown, homeCur, kop, RATES, SIGN, type BuyCur } from '../i18n'
 import { tp } from './Insights'
 
 const LIMIT = 60
 const num = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.') || NaN)
-const str = (usd: number) => String(+toShown(usd).toFixed(2)), buyStr = (usd: number, c: BuyCur) => String(+(usd * RATES[c]).toFixed(2))
+const str = (n: number) => String(+toShown(n).toFixed(2)), buyStr = (n: number, c: BuyCur) => String(+(n * RATES[c]).toFixed(2))
 const sizeStr = (l?: number[]) => l?.join(' × ') ?? '', sizeOf = (s: string) => s.trim() ? s.split(/[xх×*]/i).map(num) : undefined
 /** A word picked by its translated name is stored under its own one. */
 const keyOf = (list: string[], s: string) => list.find(x => t(x).toLowerCase() === s.trim().toLowerCase()) ?? s.trim()
@@ -53,15 +53,15 @@ export function ProductForm({ fam, onClose }: { fam?: Family; onClose: () => voi
   const next = Math.max(0, ...(fam?.list ?? []).map(p => Number(p.sku.match(/-(\d+)$/)?.[1] ?? 0)).filter(n => had.length && n < 1000))
   const lines = all.map((o, i) => { const id = idOf(filled, o), r = rows[id] ?? {}, was = old(o); return { id, o, r, was, sku: r.sku?.trim() || (become && was ? root : '') || `${root}-${had.length ? next + 1 + all.slice(0, i).filter(x => !old(x)).length : i + 1}` } })
   const live = lines.filter(l => !l.r.off), gone = lines.flatMap(l => l.was && l.r.off ? [l.was] : []), lost = leaves(dropping ? fam!.list : gone)
-  const usd = (v: string, was?: number) => was !== undefined && v === str(was) ? was : fromShown(num(v))   // a figure nobody touched keeps its cents
-  const buy = f.buyCur as BuyCur, usdBuy = (v: string, was?: number) => was !== undefined && v === buyStr(was, buy) ? was : num(v) / RATES[buy]
+  const typed = (v: string, was?: number) => was !== undefined && v === str(was) ? was : fromShown(num(v))   // a figure nobody touched keeps its cents
+  const buy = f.buyCur as BuyCur, bought = (v: string, was?: number) => was !== undefined && v === buyStr(was, buy) ? was : kop(num(v) / RATES[buy])
   // another currency: a cost that came from the card is counted over, one typed here is taken as typed
   const setBuy = (c: string) => { const over = (v: string | undefined, was?: number) => v !== undefined && was !== undefined && v === buyStr(was, buy) ? buyStr(was, c as BuyCur) : v
     setF(x => ({ ...x, buyCur: c, cost: over(x.cost, one?.cost)! })); setRows(l => Object.fromEntries(Object.entries(l).map(([id, r]) => [id, { ...r, cost: over(r.cost, lines.find(y => y.id === id)?.was?.cost) }]))) }
   // variants may differ in these: what nobody touched stays with each of them
   const kept = <K extends keyof typeof f & keyof ProductInput>(k: K, was: Product | undefined, read: (v: string) => ProductInput[K]) => f[k] === first[k] ? (was ?? one)?.[k] as ProductInput[K] : f[k].trim() ? read(f[k]) : undefined
-  const shown = (v: string) => +fromShown(num(v)).toFixed(6)
-  const input = (r: Row, more: Partial<ProductInput>, was?: Product): ProductInput => ({ name: base, sku: root, category, price: usd(r.price || f.price, was?.price ?? one?.price), cost: (r.cost || f.cost) ? usdBuy(r.cost || f.cost, was?.cost ?? one?.cost) : 0, stock: (r.stock || f.stock) ? num(r.stock || f.stock) : 0,
+  const shown = (v: string) => fromShown(num(v))
+  const input = (r: Row, more: Partial<ProductInput>, was?: Product): ProductInput => ({ name: base, sku: root, category, price: typed(r.price || f.price, was?.price ?? one?.price), cost: (r.cost || f.cost) ? bought(r.cost || f.cost, was?.cost ?? one?.cost) : 0, stock: (r.stock || f.stock) ? num(r.stock || f.stock) : 0,
     photos: r.photo && photos.includes(r.photo) ? [r.photo, ...photos.filter(x => x !== r.photo)] : photos, noPhoto: !photos.length,
     barcode: many ? r.barcode ?? was?.barcode : f.barcode, desc: kept('desc', was, v => v), supplier: kept('supplier', was, v => keyOf(suppliers, v)),
     weight: (r.weight || f.weight).trim() ? num(r.weight || f.weight) : undefined, size: sizeOf(r.size || f.size),
@@ -80,7 +80,7 @@ export function ProductForm({ fam, onClose }: { fam?: Family; onClose: () => voi
   const loss = lost.units > 0 && <> {can('money') ? t('{0} pcs left in stock are written off: {1} in Money as a shortage.', lost.units, money(lost.cost, 2)) : t('{0} pcs left in stock are written off.', lost.units)}</>
   const field = (k: keyof typeof f, label: string, more: object = {}) => <label className="grow" style={{ minWidth: 96 }}><span className="label">{label}</span><span className="field"><input value={f[k]} onChange={e => set(k, e.target.value)} aria-label={label} {...more} /></span></label>
   const pickOne = (k: 'status' | 'vat' | 'unit', label: string, l: Record<string, string>) => <label className="grow" style={{ minWidth: 96 }}><span className="label">{label}</span><select className="btn" style={{ width: '100%' }} value={f[k]} onChange={e => set(k, e.target.value)} aria-label={label}>{Object.entries(l).map(([v, x]) => <option key={v} value={v}>{t(x)}</option>)}</select></label>
-  const costUsd = num(f.cost) / RATES[buy]
+  const costHome = kop(num(f.cost) / RATES[buy])
   const cell = (l: typeof lines[0], k: 'sku' | 'barcode' | 'price' | 'cost' | 'stock' | 'weight' | 'size', label: string, hint: string) => <label className="v-f"><span className="v-l">{label}</span><span className="field"><input value={l.r[k] ?? ''} placeholder={hint} inputMode={k === 'sku' || k === 'size' ? undefined : k === 'barcode' ? 'numeric' : 'decimal'} disabled={l.r.off} onChange={e => setRow(l.id, { [k]: e.target.value })} aria-label={label + ', ' + Object.values(l.o).map(v => t(v)).join(', ')} /></span></label>
   return <>
     <div className="sec pf" data-testid="product-form">
@@ -91,7 +91,7 @@ export function ProductForm({ fam, onClose }: { fam?: Family; onClose: () => voi
         <div className="row wrap">{!had.length && field('sku', t('SKU'), { placeholder: suggestSku(category, taken) })}
         {field('price', `${t('Price')}, ${cur()}`, { inputMode: 'decimal' })}{field('oldPrice', `${t('Old price')}, ${cur()}`, { inputMode: 'decimal' })}{field('minPrice', `${t('Min. price (RRP)')}, ${cur()}`, { inputMode: 'decimal', title: t('The price, also with a promotion, cannot go below it.') })}
         {can('money') && <label className="grow" style={{ minWidth: 96 }}><span className="label">{t('Cost')}</span><span className="field cost-f"><input value={f.cost} inputMode="decimal" onChange={e => set('cost', e.target.value)} aria-label={t('Cost')} /><select value={buy} onChange={e => setBuy(e.target.value)} aria-label={t('Currency of the purchase')} title={t('Currency of the purchase')}>{(Object.keys(SIGN) as BuyCur[]).map(c => <option key={c} value={c}>{SIGN[c]}</option>)}</select></span>
-          {buy !== homeCur() && costUsd > 0 && <span className="small muted num" data-testid="cost-home">≈ {money(costUsd, 2)}, {t('demo rate')}</span>}</label>}{!fam && field('stock', t(many ? 'In stock of each, pcs' : 'In stock, pcs'), { inputMode: 'numeric' })}
+          {buy !== homeCur() && costHome > 0 && <span className="small muted num" data-testid="cost-home">≈ {money(costHome, 2)}, {t('demo rate')}</span>}</label>}{!fam && field('stock', t(many ? 'In stock of each, pcs' : 'In stock, pcs'), { inputMode: 'numeric' })}
         {field('minStock', t('Min. stock, pcs'), { inputMode: 'numeric', placeholder: '8', title: t('Below this many free units the product is shown as running out.') })}{pickOne('status', t('Status'), Object.fromEntries(Object.entries(P_STATUS).map(([k, x]) => [k, x.label])))}</div></div>
       {<div className="col" style={{ gap: 12 }}>
         {!had.length && <button type="button" className="row" role="switch" aria-checked={many} onClick={() => setMany(v => !v)} style={{ textAlign: 'left' }} data-testid="many"><span className={'switch' + (many ? ' on' : '')} /><span><b style={{ fontWeight: 600, display: 'block' }}>{t('The product has variants')}</b><span className="small muted">{t('Colours, sizes, volumes: each variant has its own SKU, price and stock.')}</span></span></button>}

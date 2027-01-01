@@ -1,6 +1,6 @@
 // Import from another system: reads a CSV export, finds the columns by their names and builds buyers and orders. No React.
 import { NOW, ME, PRODUCTS, phoneKey, type ChannelId, type Customer, type Order, type OrderStatus, type PayStatus } from './data.ts'
-import { fromShown, t } from './i18n.ts'
+import { fromShown, kop, t } from './i18n.ts'
 
 export interface Table { head: string[]; rows: string[][] }
 /** Splits an export into cells; the separator is taken from the header line. A quoted cell may hold line breaks; empty rows are left out. */
@@ -86,8 +86,8 @@ export function readImport(tb: Table, map: ColMap, kind: ImportKind, channel: Ch
     const b = buyer(r)
     if (!b.c) { res.skipped.push({ line, why: t('No buyer name') }); continue }
     const items = rows.map(x => { const p = find(x.r)!, price = amount(cell(x.r, 'price')), qty = Math.round(amount(cell(x.r, 'qty')))
-      return { productId: p.id, qty: qty > 0 ? qty : 1, price: price > 0 ? +fromShown(price).toFixed(4) : p.price } })
-    const status = statusOf(cell(r, 'status')), at = dateOf(cell(r, 'date')), total = items.reduce((s, i) => s + i.qty * i.price, 0)
+      return { productId: p.id, qty: qty > 0 ? qty : 1, price: price > 0 ? fromShown(price) : p.price } })
+    const status = statusOf(cell(r, 'status')), at = dateOf(cell(r, 'date')), total = kop(items.reduce((s, i) => s + i.qty * i.price, 0))
     res.orders.push({ id: 'imp' + (orders.length + res.orders.length + 1), num: ++num, createdAt: at, customerId: b.c.id, channel, status, pay: payOf(cell(r, 'pay'), status), items, shipping: 0, discount: 0, total,
       carrier: '', tracking: '', managerId: ME.id, note: '', events: [{ at, text: key.startsWith('row') ? 'Imported from a file' : `Imported from a file, old number ${key}` }] })
   }

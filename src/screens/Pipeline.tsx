@@ -4,7 +4,7 @@ import { priceNow } from '../stock'
 import { Kanban, List, Search, CalendarClock, MessageCircle, X, Plus } from 'lucide-react'
 import { PIPELINES, MAIN_PIPE, pipeOf, TEAM, MANAGERS, CUSTOMERS, CHANNELS, CHANNEL_IDS, ME, LOST_REASONS, customer, place, money, agoText, dayLabel, chatDeal, type Deal, type ChannelId } from '../data'
 import { useStore, useSort, useQuick, Seg, Channel, Avatar, Badge, Drawer, Modal } from '../ui'
-import { t, cur, toShown, fromShown } from '../i18n'
+import { t, cur, toShown, fromField } from '../i18n'
 
 // A chat card's title is an order number, product names ("Glass ornament × 2, …") or the buyer's own words: only the first two are translated.
 const dealTitle = (d: { title: string; chatId?: string }) => !d.chatId || d.title.startsWith('Order #') ? t(d.title) : d.title.replace(/(.+?)( × \d+)(, |$)/g, (_, n, q, s) => t(n) + q + s)   // a product name may hold a comma itself
@@ -14,7 +14,7 @@ export default function Pipeline() {
   // Lost chats are not deals for the forecast, but the board shows them in their own column so nothing disappears when a sale falls through.
   const lostChats = chats.filter(c => c.stage === 'lost').flatMap(c => { const d = chatDeal({ ...c, stage: 'new' }, orders, p => priceNow(store.promos, p)); return d ? [{ ...d, stage: 'lost', next: c.lostReason ? 'Lost: ' + LOST_REASONS[c.lostReason] : 'Lost' }] : [] })
   const deals: Deal[] = [...store.deals.map(d => d.stage === 'lost' && !d.chatId && d.lostReason ? { ...d, next: 'Lost: ' + LOST_REASONS[d.lostReason] } : d), ...lostChats]
-  const amount = (v: string) => { const n = fromShown(Number(v.replace(/\s/g, '').replace(',', '.'))); return n >= 0 ? n : NaN }   // typed in the shown currency, kept in dollars
+  const amount = (v: string, was = 0) => { const n = fromField(Number(v.replace(/\s/g, '').replace(',', '.')), was); return n >= 0 ? n : NaN }   // typed in the shown currency
   const [pipeId, choose] = useState(() => localStorage.getItem('mirta-pipe') ?? MAIN_PIPE), pipe = pipeOf({ pipe: pipeId })
   const setPipe = (id: string) => { choose(id); localStorage.setItem('mirta-pipe', id) }
   const blank = { pipe: pipe.id, title: '', customerId: CUSTOMERS.find(c => !c.mergedInto)!.id, channel: 'instagram' as ChannelId, value: '', managerId: ME.id, next: '' }
@@ -92,7 +92,7 @@ export default function Pipeline() {
           <div className="sec kv" data-testid="deal-card" style={{ gridTemplateColumns: '130px 1fr', alignItems: 'center' }}>
             <span>{t('Value')}</span>{d.chatId ? <span><b className="num" style={{ fontWeight: 600 }}>{d.value ? money(d.value) : t('No amount yet')}</b> <span className="small muted">{t('counted from the chat')}</span></span>
               : <label className="field" style={{ maxWidth: 200 }}><input key={d.id + d.value} disabled={locked(d)} inputMode="decimal" defaultValue={d.value ? String(Math.round(toShown(d.value) * 100) / 100) : ''} placeholder={t('Amount, {0}', cur())} aria-label={t('Amount, {0}', cur())}
-                  onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim() ? amount(e.target.value) : 0; if (Number.isNaN(v)) { toast(t('Enter the amount as a number')); e.target.value = d.value ? String(toShown(d.value)) : '' } else if (Math.abs(v - d.value) > 1e-6) patchDeal(d.id, { value: v }) }} /></label>}
+                  onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} onBlur={e => { const v = e.target.value.trim() ? amount(e.target.value, d.value) : 0; if (Number.isNaN(v)) { toast(t('Enter the amount as a number')); e.target.value = d.value ? String(toShown(d.value)) : '' } else if (Math.abs(v - d.value) > 1e-6) patchDeal(d.id, { value: v }) }} /></label>}
             <span>{t('Pipeline')}</span>{d.chatId ? <span>{t(pipeOf(d).name)} <span className="small muted">{t('chats sell through the main one')}</span></span>
               : <select className="btn" style={{ justifySelf: 'start' }} disabled={locked(d)} aria-label={t('Pipeline')} value={pipeOf(d).id} onChange={e => { const p = pipeOf({ pipe: e.target.value }); patchDeal(d.id, { pipe: p.id, ...(d.stage === 'won' || d.stage === 'lost' ? {} : { stage: p.stages[0].id }) }); setPipe(p.id); toast(t('Moved to {0}', t(p.name))) }}>{PIPELINES.map(p => <option key={p.id} value={p.id}>{t(p.name)}</option>)}</select>}
             <span>{t('Next step')}</span>{d.chatId || d.stage === 'lost' ? <span>{t(d.next)}</span>

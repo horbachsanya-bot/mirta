@@ -1,6 +1,6 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
 // Demo only: three warehouses at the start, a new one is kept while the app is open, a person marks when a transfer has come, nothing is sent to a carrier or to an accounting system.
-import { t } from './i18n.ts'
+import { kop, t, usd } from './i18n.ts'
 import { PRODUCTS, GONE, NOW, DAY, type Txn, type Order, type OrderItem, type OrderStatus, type Product } from './data.ts'
 
 export interface Warehouse { id: string; name: string; city: string; note: string; removed?: boolean }
@@ -39,6 +39,11 @@ export const shortAt = (items: Pick<OrderItem, 'productId' | 'qty'>[], wh: strin
   products.filter(p => { const need = items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, 0); return need > 0 && need > qtyAt(p, wh, extra) })
 type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse' | 'received' | 'held'>
 export const imported = (o: Pick<Order, 'id'>) => o.id.startsWith('imp')   // orders from another system touch no stock (src/importer.ts)
+/** A preorder and an order that waits for goods may be taken without free units. */
+export const mayLack = (sub?: string) => sub === 'preorder' || sub === 'goods'
+/** Goods the shop has too few free units of for these lines; `had`: the lines the order already keeps a reserve for. */
+export const lacksFree = (items: OrderItem[], products: Product[], had: OrderItem[] = []) => { const n = (l: OrderItem[], id: string) => l.reduce((s, i) => i.productId === id ? s + i.qty : s, 0)
+  return products.filter(p => { const more = n(items, p.id) - n(had, p.id); return more > 0 && more > p.stock - p.reserved }) }
 /** Goods an order that has not shipped yet lacks in its warehouse. */
 export const lacking = (o: StockOrder, products: Product[], extra: Extra) => notShipped(o) && !imported(o) ? shortAt(o.items, o.warehouse ?? MAIN, products, extra) : []
 /** A returned order whose goods have not been taken back yet. */
@@ -109,7 +114,7 @@ export const splitStock = (products: Product[]): Extra => Object.fromEntries(pro
 export const qtyAt = (p: Product, wh: string, extra: Extra): number => { const e = extra[p.id] ?? {}; return wh === MAIN ? p.stock - Object.values(e).reduce((s, n) => s + n, 0) : e[wh] ?? 0 }
 export const whStats = (wh: string, products: Product[], extra: Extra) => products.reduce((s, p) => { const n = qtyAt(p, wh, extra); return n > 0 ? { skus: s.skus + 1, units: s.units + n, value: s.value + n * p.cost } : s }, { skus: 0, units: 0, value: 0 })
 
-/** `cost`: what the supplier took for a unit, dollars; the cost on the product card when missing. `was`: the cost on the card before the purchase. */
+/** `cost`: what the supplier took for a unit; the cost on the product card when missing. `was`: the cost on the card before the purchase. */
 export interface Line { productId: string; qty: number; cost?: number; was?: number }
 /** Moves units between two warehouses: the new map, or the reason it cannot be done. A product's total does not change. */
 export function moveStock(products: Product[], extra: Extra, from: string, to: string, lines: Line[]): Extra | string {
@@ -140,11 +145,11 @@ export function receiveStock(products: Product[], extra: Extra, to: string, line
 
 /** What a purchase writes to Money: the cost of each product, nothing for one without a cost. Not rounded to cents: a price typed in hryvnias has to come back the same. */
 export const purchaseTxns = (products: Product[], num: number, lines: Line[]): Omit<Txn, 'id' | 'at'>[] => lines.flatMap(l => { const p = products.find(x => x.id === l.productId), cost = l.cost ?? p?.cost ?? 0
-  return p && cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: +(cost * l.qty).toFixed(6), method: 'Bank transfer', ref: `Purchase No. ${num}: ${p.name} × ${l.qty}` }] : [] })
+  return p && cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: kop(cost * l.qty), method: 'Bank transfer', ref: `Purchase No. ${num}: ${p.name} × ${l.qty}` }] : [] })
 
 /** The average cost of a unit after a purchase: what is in stock at the old cost plus what came at the new one. A purchase without a price does not change it; with nothing in stock or no cost on the card the new price is the cost. */
 export const averageCost = (p: Pick<Product, 'stock' | 'cost'>, qty: number, price: number) =>
-  !(price > 0) || !(qty > 0) ? p.cost : p.stock <= 0 || p.cost <= 0 ? price : +((p.stock * p.cost + qty * price) / (p.stock + qty)).toFixed(6)
+  !(price > 0) || !(qty > 0) ? p.cost : p.stock <= 0 || p.cost <= 0 ? price : kop((p.stock * p.cost + qty * price) / (p.stock + qty))
 /** Orders that already left keep the cost they were sold at, so a new purchase does not change their profit. */
 export const keepCost = (orders: Order[], p: Pick<Product, 'id' | 'cost'>): Order[] => orders.map(o => notShipped(o) || !o.items.some(i => i.productId === p.id && i.cost === undefined) ? o
   : { ...o, items: o.items.map(i => i.productId === p.id && i.cost === undefined ? { ...i, cost: p.cost } : i) })
@@ -152,13 +157,13 @@ export const keepCost = (orders: Order[], p: Pick<Product, 'id' | 'cost'>): Orde
 /** A cost typed by hand on the card: transfers forget the cost they would put back, so undoing an older purchase does not wipe it. */
 export const forgetCost = (transfers: Transfer[], id: string): Transfer[] => transfers.map(x => x.lines.some(l => l.productId === id && l.was !== undefined) ? { ...x, lines: x.lines.map(l => l.productId === id ? { ...l, was: undefined } : l) } : x)
 
-/** One change of a product's cost: by hand, by a purchase (`num`) or by undoing one. Dollars. */
+/** One change of a product's cost: by hand, by a purchase (`num`) or by undoing one. */
 export interface CostChange { productId: string; at: number; by: string; was: number; now: number; why: 'hand' | 'purchase' | 'undo'; num?: number }
 /** What undoing a purchase does to the costs; read it before `undoPurchase` changes the products. */
 export const undoneCosts = (products: Product[], x: Pick<Transfer, 'num' | 'lines'>, by: string): CostChange[] => x.lines.flatMap(l => { const p = products.find(y => y.id === l.productId)
   return p && l.was !== undefined && l.was !== p.cost ? [{ productId: p.id, at: NOW, by, was: p.cost, now: l.was, why: 'undo' as const, num: x.num }] : [] })
 
-export interface CountLine { productId: string; was: number; counted: number; /** of a unit on the day of the count, dollars */ cost: number }
+export interface CountLine { productId: string; was: number; counted: number; /** of a unit on the day of the count */ cost: number }
 /** Writes a count into stock: the warehouse gets what was counted, the product's total changes by the difference. Changes `product.stock` in place (demo data) and returns the new map. */
 export function applyCount(products: Product[], extra: Extra, wh: string, lines: CountLine[]): Extra {
   const next = { ...extra }
@@ -302,7 +307,7 @@ export function addCode(codes: PromoCode[], x: { code: string; pct: number; to?:
   return [{ code, pct: x.pct, to: x.to, used: 0, limit: x.limit, min: x.min || undefined }, ...codes]
 }
 export const CODES: PromoCode[] = [
-  { code: 'WELCOME10', pct: 10, used: 34, min: 20 },
+  { code: 'WELCOME10', pct: 10, used: 34, min: usd(20) },
   { code: 'XMAS15', pct: 15, to: day0(NOW + 6 * DAY) + DAY - 1, used: 12, limit: 100 },
   { code: 'BLOG5', pct: 5, used: 20, limit: 20 },
   { code: 'AUTUMN20', pct: 20, to: day0(NOW - 25 * DAY) + DAY - 1, used: 57 },
@@ -319,7 +324,7 @@ export function withItems(o: Order, items: OrderItem[], codes: Pick<PromoCode, '
   const sum = (l: OrderItem[]) => l.reduce((s, i) => s + i.qty * i.price, 0), sub = sum(items), was = sum(o.items), code = codes.find(c => c.code === o.promoCode)
   const keeps = !code || !code.min || sub >= code.min
   const discount = !o.promoCode ? Math.min(o.discount, Math.floor(items.reduce((s, i) => s + room(i), 0) * 100 + 1e-6) / 100) : !keeps ? 0 : itemsOff(items, code?.pct ?? (was ? Math.round(o.discount / was * 100) : 0))
-  const total = Math.round((sub + o.shipping - discount) * 100) / 100
+  const total = kop(sub + o.shipping - discount)
   if (o.prepaid && total <= o.prepaid) return 'The new total must stay above the prepayment. Return a part of it first.'
   return { items, discount, promoCode: keeps && discount > 0 ? o.promoCode : undefined, total }
 }

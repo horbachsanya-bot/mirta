@@ -2,7 +2,7 @@ import { can } from '../team'
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Truck, Undo2, X } from 'lucide-react'
-import { t, tn, cur, toShown, fromShown } from '../i18n'
+import { t, tn, cur, toShown, fromField, fromShown } from '../i18n'
 import { tp } from './Insights'
 import { inUse, lowAt, PRODUCTS, GONE, families, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Filters, Badge, freeText, Seg, Modal } from '../ui'
@@ -91,7 +91,7 @@ export function Transfers() {
   useQuick('receive', () => { setFrom('purchase'); setTo(MAIN); setPid(''); setArrived(''); setDraft(QUICK.lines); QUICK.lines = [] })
   // goods from outside may be of any product, also one that has run out; a product is picked once
   const p = prod(pid), there = (receive ? PRODUCTS : PRODUCTS.filter(x => left(x) > 0)).filter(x => !draft.some(l => l.productId === x.id))
-  const buy = from === 'purchase', n = Number(qty), cost = fromShown(Number(price.replace(/\s/g, '').replace(',', '.')))
+  const buy = from === 'purchase', n = Number(qty), cost = fromField(Number(price.replace(/\s/g, '').replace(',', '.')), p?.cost ?? 0)
   const filled = !!pid && !!qty && (!buy || cost >= 0), all: Line[] = filled ? [...draft, { productId: pid, qty: n, ...(buy ? { cost } : {}) }] : draft
   const ready = !!to && all.length > 0 && (filled || !pid), nextCost = p ? averageCost(p, n, cost) : 0, total = all.reduce((s, l) => s + l.qty * (l.cost ?? 0), 0)
   const pick = (id: string) => { setPid(id); setQty(''); const c = prod(id)?.cost; setPrice(c ? String(+toShown(c).toFixed(2)) : '') }

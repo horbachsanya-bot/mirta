@@ -2,7 +2,7 @@
 import { GONE, P_STATUS, UNITS, VAT, lowAt, OPTIONS, PRODUCTS, families, listingSummary, optionsOf, productErrors, productGaps, publishListing, suggestSku, variantName, type ChannelId, type Family, type Listing, type Listings, type Product, type ProductInput } from './data.ts'
 import { priceNow, promoFor, type Promo } from './stock.ts'
 import { parseTable, type ColMap, type Table } from './importer.ts'
-import { RATES, SIGN, cur, fromShown, getLocale, homeCur, t, toShown } from './i18n.ts'
+import { RATES, SIGN, cur, fromShown, getLocale, homeCur, kop, t, toShown } from './i18n.ts'
 
 // --- Filters
 export type StockState = 'in' | 'low' | 'out'
@@ -35,10 +35,10 @@ export function fits(p: Product, f: Pick, x: { listings: Listings; promos: Promo
 
 // --- Many products at once
 export type PriceMove = 'up' | 'down' | 'set'
-/** The new price in dollars, counted and rounded in the shown currency; null when it cannot be one. */
-export function movePrice(usd: number, move: PriceMove, n: number, whole: boolean): number | null {
-  const now = toShown(usd), v = move === 'set' ? n : now * (1 + (move === 'up' ? n : -n) / 100), r = whole ? Math.round(v) : Math.round(v * 100) / 100
-  return n > 0 && r > 0 ? +fromShown(r).toFixed(6) : null
+/** The new price, counted and rounded in the shown currency; null when it cannot be one. */
+export function movePrice(sum: number, move: PriceMove, n: number, whole: boolean): number | null {
+  const now = toShown(sum), v = move === 'set' ? n : now * (1 + (move === 'up' ? n : -n) / 100), r = whole ? Math.round(v) : Math.round(v * 100) / 100
+  return n > 0 && r > 0 ? fromShown(r) : null
 }
 export type ShopMove = 'draft' | 'publish' | 'pause' | 'resume' | 'archive'
 /** What changes when the products are put on sale, paused and so on in these shops; `lack` are those a shop would not take yet. */
@@ -100,13 +100,13 @@ export function readProducts(sh: Sheet, map: ColMap = sh.map): FileRow[] {
     if (at(r, 'country')) more.country = keyOf(COUNTRIES, at(r, 'country'))
     if (at(r, 'uktzed')) more.uktzed = at(r, 'uktzed').replace(/\s/g, '')
     if (at(r, 'minStock')) more.minStock = num(at(r, 'minStock'))
-    const cat = at(r, 'category'), category = cat && keyOf(cats, cat), usd = (c: Col) => +fromShown(num(at(r, c))).toFixed(6)
-    for (const c of ['oldPrice', 'minPrice'] as const) if (at(r, c)) more[c] = usd(c)
+    const cat = at(r, 'category'), category = cat && keyOf(cats, cat), sum = (c: Col) => fromShown(num(at(r, c)))
+    for (const c of ['oldPrice', 'minPrice'] as const) if (at(r, c)) more[c] = sum(c)
     if (was) {
       if (seen.has(was.sku)) return { line, name: was.name, sku, errors: [`SKU ${sku} is already used`] }
       seen.add(was.sku)
       const next: Partial<Product> = { ...Object.fromEntries(Object.entries(info).filter(([, v]) => v !== undefined)), ...(category ? { category } : {}), ...more }
-      if (at(r, 'price') && Math.round(num(at(r, 'price')) * 100) !== Math.round(toShown(was.price) * 100)) next.price = usd('price')
+      if (at(r, 'price') && Math.round(num(at(r, 'price')) * 100) !== Math.round(toShown(was.price) * 100)) next.price = sum('price')
       for (const c of ['oldPrice', 'minPrice'] as const) if (was[c] !== undefined && Math.round(num(at(r, c)) * 100) === Math.round(toShown(was[c]!) * 100)) delete next[c]   // a figure nobody touched keeps its cents
       if (name && !was.opts && !same(name, t(was.name)) && !same(name, was.name)) next.name = name
       for (const c of ['desc', 'packNote', 'country'] as const) if (next[c] && was[c] && same(next[c]!, t(was[c]!))) delete next[c]
@@ -116,7 +116,7 @@ export function readProducts(sh: Sheet, map: ColMap = sh.map): FileRow[] {
       return { line, name: was.name, sku: was.sku, was, patch, errors }
     }
     const opts = Object.fromEntries(sh.attrs.flatMap(a => { const v = (r[a.at] ?? '').trim(); return v ? [[a.name, keyOf([...new Set([...(OPTIONS[a.name] ?? []), ...(options.find(o => o.name === a.name)?.values ?? [])])], v)]] : [] })) as Record<string, string>
-    const many = Object.keys(opts).length > 0, input: ProductInput = { name: many && name ? variantName(name, opts) : name, sku: sku || suggestSku(category, used), category, price: usd('price'), cost: at(r, 'cost') ? num(at(r, 'cost')) / RATES[more.buyCur ?? homeCur()] : 0, stock: at(r, 'stock') ? num(at(r, 'stock')) : 0, noPhoto: true, ...info, ...more }
+    const many = Object.keys(opts).length > 0, input: ProductInput = { name: many && name ? variantName(name, opts) : name, sku: sku || suggestSku(category, used), category, price: sum('price'), cost: at(r, 'cost') ? kop(num(at(r, 'cost')) / RATES[more.buyCur ?? homeCur()]) : 0, stock: at(r, 'stock') ? num(at(r, 'stock')) : 0, noPhoto: true, ...info, ...more }
     errors.push(...productErrors(input, used, codes))
     if (many && name) { const k = name.toLowerCase(), shape = Object.keys(opts).sort().join('|'), combo = JSON.stringify(Object.entries(opts).sort())
       let gr = groups.get(k)

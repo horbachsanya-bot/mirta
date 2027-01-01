@@ -1,4 +1,5 @@
 // Run with `npm run check`. Rules of the Direct manager's day in src/data.ts.
+import { usd } from '../src/i18n.ts'
 import { CHANNELS, FEES, SHOP_IDS, kindOf, CHANNEL_IDS, LISTINGS, PRODUCTS, TAG_PRESETS, TEMPLATE_GROUPS, listingStatus, listingSummary, makeProduct, money, productErrors, productGaps, publishListing, sellingOn, suggestSku, type Listings, type Product, CHATS, NOW, PAY_LINK_TEXT, canSendPayLink, invoiceNo, paidPatch, payLinkState, payUrl, refundLeft, refundPatch, customerSummary, orderProfit, MANAGERS, PAST_CHATS, PAST_ORDERS, TXNS, periodBefore, growth, conversion, chatRecord, chatStats, sourceStats, sourceOf, TEMPLATES, customer, fillTemplate, ORDERS, STAGES, chatDeal, chatQueue, draftFromChat, followUpDue, igWindowEnd, isLate, span, stageOf, waitingSince, type Chat, type Message, type Order } from '../src/data.ts'
 
 const ok = (cond: boolean, what: string) => { if (!cond) throw new Error('FAILED: ' + what) }
@@ -120,18 +121,18 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   const cg = await import('../src/catalog.ts'), file = (text: string) => cg.readProducts(cg.readSheet(text))
   const rows = file('Name;SKU;Category;Price;Cost;Stock\nNapkins;;Kitchen;26;11;48\nSpoon;KI-2050;Kitchen;abc;4;120\nPlate;;Kitchen;9,5;;\n\nCup;KI-2050;Kitchen;8;3;10\nCup two;ki-2050;Kitchen;8;3;10')
   ok(rows.length === 5 && rows[0].input!.sku === 'KI-2027' && !rows[0].errors.length && rows[0].input!.stock === 48 && rows[0].line === 2, 'a file gives an empty SKU a number')
-  ok(rows[1].errors.join().includes('price') && !rows[2].errors.length && rows[2].input!.price === 9.5 && rows[2].input!.sku === 'KI-2028', 'bad rows are named and good ones keep going')
+  ok(rows[1].errors.join().includes('price') && !rows[2].errors.length && rows[2].input!.price === usd(9.5) && rows[2].input!.sku === 'KI-2028', 'bad rows are named and good ones keep going')
   ok(!rows[3].errors.length && rows[4].errors.join().includes('already used'), 'a SKU taken by an earlier row of the same file is refused')
-  const plain = file('Mug\tMU-1\tKitchen\t$24.00\t9\t5\nBowl\tMU-2\tKitchen\t1,250.50\t9\t5'); ok(plain.length === 2 && plain.every(x => !x.errors.length) && plain[1].input!.price === 1250.5, 'without a header row the columns come in the usual order')
+  const plain = file('Mug\tMU-1\tKitchen\t$24.00\t9\t5\nBowl\tMU-2\tKitchen\t1,250.50\t9\t5'); ok(plain.length === 2 && plain.every(x => !x.errors.length) && plain[1].input!.price === usd(1250.5), 'without a header row the columns come in the usual order')
   const dress = file('Назва;Colour;Size;Ціна;Вага, кг;Габарити;Штрихкод\nСукня;Black;S;50;0,35;30x20x5;4006381333931\nСукня;Black;M;50;;;4006381333932\nСукня;Black;S;50;;;\nСукня;Black;;50;;;\nLinen shirt;Red;M;48;;;')
   ok(dress[0].input!.weight === 350 && dress[0].input!.size!.join() === '30,20,5' && dress[0].input!.group!.startsWith('f') && dress[0].input!.opts!.Size === 'S', 'rows with attributes are variants, kilograms become grams')
   ok(dress[1].errors.join().includes('has a mistake') && dress[2].errors.join().includes('already there') && dress[3].errors.join().includes('differ') && dress[4].input!.group === 'g1' && !dress[4].errors.length, 'a wrong barcode and a repeated variant are refused, a new colour joins the product that is here')
   const change = file('SKU;Price;Stock;Description;Barcode\nKI-1040;40;999;"Two lines\nand a ""quote""";\nKI-1047;24;1;;')
-  ok(change.length === 2 && change[0].was!.sku === 'KI-1040' && change[0].patch!.price === 40 && change[0].patch!.desc!.includes('\n') && !('stock' in change[0].patch!) && !Object.keys(change[1].patch!).length, 'a known SKU changes its card, an empty cell and the stock change nothing')
+  ok(change.length === 2 && change[0].was!.sku === 'KI-1040' && change[0].patch!.price === usd(40) && change[0].patch!.desc!.includes('\n') && !('stock' in change[0].patch!) && !Object.keys(change[1].patch!).length, 'a known SKU changes its card, an empty cell and the stock change nothing')
   const back = file(cg.toCsv(PRODUCTS, true)); ok(back.length === PRODUCTS.length && back.every(x => x.was && !x.errors.length && !Object.keys(x.patch!).length), 'an exported file comes back without changes')
   // the rest of the card in a file: both languages, both ways
   { const { setLocale } = await import('../src/i18n.ts')
-  const x0 = PRODUCTS[0], full = { status: 'waiting' as const, oldPrice: 59.9, minPrice: 20.05, minStock: 0, buyCur: 'EUR' as const, uktzed: '0901210000', vat: '20', unit: 'pack', brand: 'Hearth', country: 'Ukraine', packNote: 'Fragile' }, keep0 = { ...x0 }
+  const x0 = PRODUCTS[0], full = { status: 'waiting' as const, oldPrice: usd(59.9), minPrice: usd(20.05), minStock: 0, buyCur: 'EUR' as const, uktzed: '0901210000', vat: '20', unit: 'pack', brand: 'Hearth', country: 'Ukraine', packNote: 'Fragile' }, keep0 = { ...x0 }
   for (const lang of ['en', 'uk'] as const) { setLocale(lang); Object.assign(x0, full)
     const text = cg.toCsv([x0], true), same0 = file(text)[0]; ok(!same0.errors.length && !Object.keys(same0.patch!).length, 'every new field comes back without changes: ' + lang + ' ' + JSON.stringify(same0))
     for (const k of Object.keys(full)) delete x0[k as 'brand']
@@ -140,13 +141,13 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   setLocale('en')
   x0.status = 'archived'; const on = file(`SKU;Status\n${x0.sku};Active`)[0], on2 = file(`SKU;Status\n${x0.sku};`)[0]; ok('status' in on.patch! && on.patch!.status === undefined && !('status' in on2.patch!), 'a file brings a product back on sale, an empty cell does not'); delete x0.status
   const buy = file('Назва;Категорія;Ціна;Собівартість;Валюта закупівлі;Статус;Мін. ціна (РРЦ);Мін. залишок\nA;Home;50;9,25;€;Draft;40;5\nB;Home;50;9;біткоїн;;;\nC;Home;50;9;;;60;')
-  ok(Math.abs(buy[0].input!.cost - 10) < 1e-9 && buy[0].input!.price === 50 && buy[0].input!.minPrice === 40 && buy[0].input!.minStock === 5 && buy[0].input!.status === 'draft' && buy[0].input!.stock === 0 && buy[1].errors.length === 1 && buy[2].errors.length === 1, 'the cost is read in the currency of the purchase, an unknown word and a price below the minimum are refused ' + JSON.stringify(buy)) }
+  ok(Math.abs(buy[0].input!.cost - usd(10)) < .01 && buy[0].input!.price === usd(50) && buy[0].input!.minPrice === usd(40) && buy[0].input!.minStock === 5 && buy[0].input!.status === 'draft' && buy[0].input!.stock === 0 && buy[1].errors.length === 1 && buy[2].errors.length === 1, 'the cost is read in the currency of the purchase, an unknown word and a price below the minimum are refused ' + JSON.stringify(buy)) }
   ok(cg.toCsv([{ ...PRODUCTS[0], desc: '=1+1' }], false).includes("'=1+1"), 'a text cannot run as a formula in Excel')
-  ok(cg.movePrice(10, 'up', 15, false) === 11.5 && cg.movePrice(10, 'up', 15, true) === 12 && cg.movePrice(10, 'down', 100, false) === null && cg.movePrice(10, 'set', NaN, true) === null, 'prices move by percent and never to nothing')
+  ok(cg.movePrice(usd(10), 'up', 15, false) === usd(11.5) && cg.movePrice(usd(10), 'up', 15, true) === usd(12) && cg.movePrice(10, 'down', 100, false) === null && cg.movePrice(10, 'set', NaN, true) === null, 'prices move by percent and never to nothing')
   const L1 = { a: { site: { state: 'active' as const, price: 9 }, prom: { state: 'draft' as const } }, b: {} }, two = [{ ...PRODUCTS[0], id: 'a' }, { ...PRODUCTS[0], id: 'b', noPhoto: true }]
   const pub = cg.moveShops(two, L1, ['site', 'prom'], 'publish'); ok(pub.set.length === 1 && pub.set[0].l.state === 'review' && pub.lack.length === 1 && cg.moveShops(two, L1, ['site'], 'pause').set[0].l.price === 9, 'publishing skips what is on sale and names what lacks a photo')
   const see = (f: object) => PRODUCTS.filter(p => cg.fits(p, { ...cg.NO_PICK, ...f }, { listings: LISTINGS, promos: [], buffers: {}, options: [] }))
-  ok(see({}).length === PRODUCTS.length && see({ lo: '20', hi: '40' }).every(p => p.price >= 20 && p.price <= 40) && see({ mark: ['barcode'] }).every(p => !p.barcode) && see({ mark: ['barcode', 'weight'] }).length > see({ mark: ['barcode'] }).length && see({ q: PRODUCTS[0].barcode }).length === 1 && !see({ mlo: '99' }).length, 'price, margin, gaps in the card and the barcode find products')
+  ok(see({}).length === PRODUCTS.length && see({ lo: '20', hi: '40' }).every(p => p.price >= usd(20) && p.price <= usd(40)) && see({ mark: ['barcode'] }).every(p => !p.barcode) && see({ mark: ['barcode', 'weight'] }).length > see({ mark: ['barcode'] }).length && see({ q: PRODUCTS[0].barcode }).length === 1 && !see({ mlo: '99' }).length, 'price, margin, gaps in the card and the barcode find products')
   const cardErr = (x: object) => productErrors({ name: 'A', sku: 'ZZ-1', category: 'Home', price: 10, cost: 2, stock: 1, ...x }, []).length
   ok(!cardErr({ minPrice: 10, oldPrice: 12, minStock: 0, uktzed: '3307490000' }) && [{ minPrice: 11 }, { minStock: -1 }, { minStock: 1.5 }, { uktzed: '33A7' }, { uktzed: '330' }, { barcode: 'AB-12' }, { oldPrice: -1 }, { weight: -5 }, { cost: -1 }].every(x => cardErr(x) === 1), 'the new fields of a card take only what makes sense')
   const plainCard = { ...PRODUCTS[0], stock: 20, reserved: 0 }; ok(see({ mark: ['s-active'] }).length === PRODUCTS.length && !see({ mark: ['s-draft'] }).length && !sellingOn({ ...plainCard, status: 'archived' }, LISTINGS).length && sellingOn(plainCard, LISTINGS).length > 0 && listingStatus({ ...plainCard, status: 'waiting' }, 'site', LISTINGS) === 'paused' && productGaps({ ...plainCard, status: 'draft' }).length === 1, 'a product that is not on sale leaves the shops')
@@ -208,19 +209,19 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
 }
 { // interface language: English in the checks, Ukrainian through the dictionary
   const { t, tn, money: m, setLocale, getLocale } = await import('../src/i18n.ts')
-  ok(getLocale() === 'en' && t('Orders') === 'Orders' && t('Sent to {0}', 'Ann') === 'Sent to Ann' && tn(2, 'order', 'orders') === 'orders' && m(1234.5, 2) === '$1,234.50', 'English text and dollars stay as written')
+  ok(getLocale() === 'en' && t('Orders') === 'Orders' && t('Sent to {0}', 'Ann') === 'Sent to Ann' && tn(2, 'order', 'orders') === 'orders' && m(usd(1234.5), 2) === '$1,234.50', 'English text and dollars stay as written')
   setLocale('uk')
-  ok(/₴$/.test(m(10)) && m(10).startsWith('420') && t('some text nobody translated') === 'some text nobody translated', 'Ukrainian shows hryvnias at the demo rate and falls back to English text')
+  ok(/₴$/.test(m(10)) && m(420).startsWith('420') && t('some text nobody translated') === 'some text nobody translated', 'Ukrainian shows hryvnias as they are stored and falls back to English text')
   { // a refund typed in hryvnias: 1000 ₴ stays 1000 ₴, the history line follows the currency, the limit holds
-    const o = { ...ORDERS[0], total: 219, pay: 'paid' as const, refunded: undefined }
-    const p = refundPatch(o, 1000 / 42)!
+    const o = { ...ORDERS[0], total: 9198, pay: 'paid' as const, refunded: undefined }
+    const p = refundPatch(o, 1000)!
     ok(m(p.refunded!, 2).startsWith('1') && /000,00/.test(m(p.refunded!, 2)) && p.pay === 'paid', 'a refund of 1000 hryvnias is booked as 1000 hryvnias')
     ok(refundPatch({ ...o, ...p }, refundLeft({ ...o, ...p }))?.pay === 'refunded' && refundPatch({ ...o, ...p }, refundLeft({ ...o, ...p }) + 0.01) === null, 'the rest can be refunded in full, and not a kopiyka more')
-    ok(/^Повернено 1.000,00\u00a0₴: /.test(t('Refunded $23.8095: Item returned')), 'an old refund line in the order history is shown in hryvnias')
+    ok(/^Повернено 1.000,00\u00a0₴: /.test(t('Refunded ₴1000.00: Item returned')), 'a refund line in the order history is shown in hryvnias')
   }
   ok(fillTemplate('{total}', CHATS.find(c => ORDERS.some(o => o.customerId === c.customerId))!).startsWith('$'), 'a template for the buyer keeps dollars in the Ukrainian interface')
   setLocale('en')
-  ok(t('Refunded $23.8095: Item returned') === 'Refunded $23.81: Item returned' && t('Refunded $12.00: Item returned') === 'Refunded $12.00: Item returned', 'in English the same line reads in dollars')
+  ok(t('Refunded ₴1000.00: Item returned') === 'Refunded $23.81: Item returned' && t('Refunded ₴504.00: Item returned') === 'Refunded $12.00: Item returned', 'in English the same line reads in dollars')
 }
 
 // The live part: every text of the real Telegram dialog has a Ukrainian line, and the database keeps the token closed.
@@ -300,7 +301,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   ok(o.orders[1].status === 'cancelled' && o.orders[1].pay === 'unpaid' && CS.some(x => x.id === o.orders[1].customerId) && o.orders[1].events[0].text === 'Imported from a file, old number 7002', 'an existing buyer is found by phone, the old number is kept in the history')
   ok(new Date(o.orders[1].createdAt).getHours() === 14 && o.orders.every(x => x.createdAt <= NOW && x.total === x.items.reduce((s, i) => s + i.qty * i.price, 0)), 'dates and totals are read')
   const priced = run('orders', `SKU;Price;Buyer\n${PS[0].sku};84;Test Buyer`)
-  ok(priced.orders[0].items[0].price === 84 && run('orders', 'Buyer;Phone\nA;1').skipped.length === 1, 'a price in the file wins over the product price; a row without a product is skipped')
+  ok(priced.orders[0].items[0].price === usd(84) && run('orders', 'Buyer;Phone\nA;1').skipped.length === 1, 'a price in the file wins over the product price; a row without a product is skipped')
   const all = [...CS, ...o.customers]; const before = all.find(x => x.id === o.orders[1].customerId)!.orders
   countImported(o, all)
   ok(o.customers[0].orders === 1 && o.customers[0].spent === o.orders[0].total && all.find(x => x.id === o.orders[1].customerId)!.orders === before + 1, 'buyers get their imported orders counted, a cancelled one adds no money')
@@ -318,8 +319,8 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   RULES_ON[paid] = true; ok(fire('When an order is paid', 'Order #1 confirmed after payment', '#1') && AUTO_LOG[0].ref === '#1' && ruleOn('When an order is paid'), 'a rule that is on runs and is logged first')
   const rule = parseRule('When a paid order is over $150, move it to Packing and tell the warehouse')!
   CUSTOM.push({ when: rule.when, then: rule.then, on: true, test: rule.test, done: new Set() })
-  const big = { ...OS[0], id: 'big', pay: 'paid' as const, status: 'confirmed' as const, total: 300 }
-  ok(runCustom({ ...big, total: 100 }) === undefined && runCustom(big) === 'packing' && AUTO_LOG[0].custom?.then.includes('move to Packing') === true, 'the user rule moves a matching order and is logged')
+  const big = { ...OS[0], id: 'big', pay: 'paid' as const, status: 'confirmed' as const, total: usd(300) }
+  ok(runCustom({ ...big, total: usd(100) }) === undefined && runCustom(big) === 'packing' && AUTO_LOG[0].custom?.then.includes('move to Packing') === true, 'the user rule moves a matching order and is logged')
   ok(runCustom(big) === undefined, 'a rule touches an order once')
   const poor = { ...big, id: 'poor' }
   ok(runCustom(poor, () => false) === 'packing' && AUTO_LOG[0].blocked === true && runCustom(poor) === 'packing' && !AUTO_LOG[0].blocked, 'a rule stopped by a lack of goods is logged as stopped and tries again later')
@@ -442,7 +443,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       ok([0, -1, 1.5].every(qty => typeof k.receiveStock(z, got, 'shop', [{ productId: 'z', qty }]) === 'string') && typeof k.receiveStock(z, got, 'shop', [{ productId: 'nope', qty: 1 }]) === 'string' && (z[0] as { stock: number }).stock === 5, 'a wrong receipt changes nothing') }
     { const [x, ...rest] = k.purchaseTxns([{ id: 'z', name: 'Linen apron, sand', cost: 2.35 }, { id: 'y', name: 'Free', cost: 0 }] as never[], 4, [{ productId: 'z', qty: 3 }, { productId: 'y', qty: 1 }])
       ok(!rest.length && x.kind === 'expense' && x.amount === 7.05 && d.EXPENSE_CATS.includes(x.category), 'a purchase writes its cost to Money, a product without a cost writes nothing')
-      ok(Math.abs(k.purchaseTxns([{ id: 'z', name: 'Z', cost: 9 }] as never[], 5, [{ productId: 'z', qty: 3, cost: 100 / 42 }])[0].amount * 42 - 300) < 0.001 && !k.purchaseTxns([{ id: 'z', name: 'Z', cost: 9 }] as never[], 5, [{ productId: 'z', qty: 3, cost: 0 }]).length, 'the price typed for a purchase wins over the cost on the card')
+      ok(Math.abs(k.purchaseTxns([{ id: 'z', name: 'Z', cost: 9 }] as never[], 5, [{ productId: 'z', qty: 3, cost: 33.33 }])[0].amount - 99.99) < 1e-9 && !k.purchaseTxns([{ id: 'z', name: 'Z', cost: 9 }] as never[], 5, [{ productId: 'z', qty: 3, cost: 0 }]).length, 'the price typed for a purchase wins over the cost on the card')
       ok(k.averageCost({ stock: 10, cost: 5 }, 10, 7) === 6 && k.averageCost({ stock: 0, cost: 5 }, 3, 7) === 7 && k.averageCost({ stock: 4, cost: 0 }, 3, 7) === 7 && k.averageCost({ stock: 10, cost: 5 }, 10, 0) === 5, 'a purchase moves the cost to the average over the stock')
       const os = ['delivered', 'packing'].map(status => ({ ...d.ORDERS[0], status, items: [{ productId: d.PRODUCTS[0].id, qty: 1, price: 50 }] })) as typeof d.ORDERS, kept = k.keepCost(os, { id: d.PRODUCTS[0].id, cost: 99 }), twice = k.keepCost(kept, { id: d.PRODUCTS[0].id, cost: 1 })
       ok(twice[0].items[0].cost === 99 && twice[1].items[0].cost === undefined && d.orderProfit(twice[0]).goods === 99, 'a shipped order keeps the cost it was sold at')
@@ -501,7 +502,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
       ok(d.askFor(cod) === null && d.askFor(cod, 100) === null && d.askFor(cod, 30) === 30 && !d.canAskPart({ ...cod, status: 'shipped' }) && !d.canAskPart({ ...cod, prepaid: 10 }) && !d.canAskPart({ ...o, status: 'cancelled' }) && d.askFor({ ...o, status: 'cancelled' }, 30) === null, 'cash on delivery takes only a part, once, before the parcel leaves')
       ok(d.linkSum(l(30)) === 30 && d.linkSum(l()) === 100 && d.linkSum({ ...l(30), total: 25 }) === 25, 'the link asks for the part, or for all when the order got cheaper')
       ok(Object.keys(PAY_LINK_TEXT).every(x => [true, false].every(c => { const s = d.PART_LINK_TEXT[x](7, 'P1', 'L2', 'U3', c); return ['#7', 'P1', 'L2', 'U3'].every(y => s.includes(y)) }) && ['#7', 'P1', 'L2'].every(y => d.PART_PAID_TEXT[x](7, 'P1', 'L2').includes(y))), 'every language names the part and the rest')
-      ok(['Prepayment link sent in the chat: $12.50', 'Prepayment link created: $12.50', 'Prepayment received by the pay link: $12.50, monobank'].every(x => !/[a-z]{5,}/i.test(L.t(x).replace('monobank', ''))), 'the history of a prepayment link is translated') }
+      ok(['Prepayment link sent in the chat: ₴12.50', 'Prepayment link created: ₴12.50', 'Prepayment received by the pay link: ₴12.50, monobank'].every(x => !/[a-z]{5,}/i.test(L.t(x).replace('monobank', ''))), 'the history of a prepayment link is translated') }
     const paid = { ...p, ...d.paidPatch(p) }
     ok(paid.pay === 'paid' && paid.prepaid === undefined && d.dueOf(paid) === 0 && d.refundLeft(paid) === 100, 'a paid order can be refunded in full')
     ok(d.refundLeft(p) === 30 && d.refundPatch(p, 31) === null && d.refundPatch(p, 10).prepaid === 20 && 'prepaid' in d.refundPatch(p, 30) && d.refundPatch(p, 30).prepaid === undefined && d.refundPatch(p, 30).pay === undefined, 'a prepayment goes back in part or in full, the order stays unpaid')
@@ -509,7 +510,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok(typeof k.withItems({ ...p, items: [{ productId: 'a', qty: 1, price: 100 }], shipping: 0, discount: 0, promoCode: undefined } as never, [{ productId: 'a', qty: 1, price: 25 }], []) === 'string', 'the total cannot fall below the prepayment')
     const part = d.ORDERS.filter((x: { prepaid?: number }) => x.prepaid)
     ok(part.length > 2 && part.every((x: { num: number; prepaid: number; total: number }) => x.prepaid < x.total && d.TXNS.filter((y: { ref: string; category: string; amount: number }) => y.ref === '#' + x.num && y.category === 'Prepayment' && y.amount === x.prepaid).length === 1), 'demo prepayments are in the ledger: ' + part.length)
-    ok(['Prepayment received: $12.50, monobank', 'Rest of the payment received: $20.00, confirmed automatically', 'Prepayment', 'Prepaid'].every(x => !/[a-z]{5,}/i.test(L.t(x).replace('monobank', ''))), 'prepayment texts are translated') }
+    ok(['Prepayment received: ₴12.50, monobank', 'Rest of the payment received: ₴20.00, confirmed automatically', 'Prepayment', 'Prepaid'].every(x => !/[a-z]{5,}/i.test(L.t(x).replace('monobank', ''))), 'prepayment texts are translated') }
   { // Changing the goods of an order
     const k = await import('../src/stock.ts')
     const o = { ...d.ORDERS[0], id: 'o1', status: 'new', pay: 'unpaid', items: [{ productId: 'a', qty: 2, price: 50 }], shipping: 5, discount: 10, total: 95, promoCode: 'TEN' }, codes = [{ code: 'TEN', pct: 10, min: 80 }]
@@ -519,7 +520,7 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok((k.withItems({ ...o, promoCode: undefined } as never, [it('b', 1, 8)], []) as typeof up).total === 5, 'a plain discount never goes below zero')
     ok([{ pay: 'paid' }, { status: 'shipped' }].every(x => typeof k.withItems({ ...o, ...x } as never, o.items, codes) === 'string') && typeof k.withItems(o as never, [], codes) === 'string' && typeof k.withItems(o as never, [it('a', 0, 5)], codes) === 'string', 'goods of a paid or shipped order stay, an order is never empty')
     ok(JSON.stringify(k.reserveShift(o as never, [it('a', 1, 50), it('b', 4, 8)])) === '[{"productId":"a","qty":-1},{"productId":"b","qty":4}]' && k.reserveShift({ ...o, id: 'imp1' } as never, []).length === 0, 'the reserve follows the goods, imported orders touch no stock')
-    ok(L.t('Goods changed, total $95.00 → $140.00') !== 'Goods changed, total $95.00 → $140.00', 'the change is translated in the history') }
+    ok(L.t('Goods changed, total ₴95.00 → ₴140.00') !== 'Goods changed, total ₴95.00 → ₴140.00', 'the change is translated in the history') }
   { // Money: the ledger
     const tx = [{ id: 'a', at: NOW - 2 * d.DAY, kind: 'income', category: 'Order payment', amount: 100, method: 'Card', ref: '#1' }, { id: 'b', at: NOW - d.DAY, kind: 'expense', category: 'Ads', amount: 30, method: 'Card', ref: 'Invoice' }, { id: 'c', at: NOW - 20 * d.DAY, kind: 'expense', category: 'Packaging', amount: 10, method: 'Card', ref: 'Receipt' }] as never
     const all = d.ledger(tx, {}), week = d.ledger(tx, { days: 7 }), ads = d.ledger(tx, { kind: 'expense', category: 'Ads' })
@@ -662,5 +663,24 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
   ok(d.product('n900').photos!.join() === 'blob:new' && !d.PRODUCTS.some(x => x.id === 'n901') && d.LISTINGS.n900.prom!.state === 'draft' && d.nextN() === 901, 'kept products come back with their photos and shops')
   ok(sale.price === 77 && sale.cost === was + 5 && Math.abs(d.orderProfit(d.ORDERS.find(o => o.id === done.id)!).goods - profit) < .001, 'a kept cost does not change orders that have shipped')
   ok(d.PRODUCTS.includes(open) && !kept.removed.includes(open.id) && (!free || (!d.PRODUCTS.includes(free) && d.product(free.id) === free)), 'a removed product is still found by old orders, one that open orders need comes back')
+}
+{ // money to the kopiyka, the phone, the address and the stock in a new order, a catalogue kept in dollars
+  const d = await import('../src/data.ts'), k = await import('../src/stock.ts'), L = await import('../src/i18n.ts'), kp = await import('../src/keep.ts')
+  const whole = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6
+  ok(d.ORDERS.every(o => whole(o.total) && whole(o.discount) && whole(o.shipping) && o.items.every(i => whole(i.price))) && d.PRODUCTS.every(p => whole(p.price) && whole(p.cost)) && d.TXNS.every(x => whole(x.amount)), 'all demo money is in whole kopiykas')
+  const o = { ...d.ORDERS[0], id: 'kk', status: 'new', pay: 'unpaid', prepaid: undefined, promoCode: undefined, shipping: 0, discount: 0, items: [], total: 999 }, buy = (qty: number, price: number) => (k.withItems(o as never, [{ productId: 'zz', qty, price }], []) as { total: number }).total
+  ok(buy(1, 999) === 999 && buy(2, 999) === 1998 && buy(3, 33.33) === 99.99 && buy(3, .1) === .3, 'a product for 999 hryvnias makes an order for 999, not 999.18')
+  L.setLocale('uk'); ok(L.fromShown(999) === 999 && /^999,00/.test(L.money(999, 2)), 'a typed hryvnia price is stored as typed')
+  L.setLocale('en'); ok(L.fromField(23.81, 1000) === 1000 && L.fromField(23.82, 1000) !== 1000 && L.money(1008) === '$24', 'in dollars an untouched amount stays whole')
+  const same = '+380 67 123 45 67'
+  ok(['0671234567', '067 123-45-67', '380671234567', '+38 (067) 123 45 67', '00380671234567'].every(x => d.normPhone(x) === same) && d.normPhone('+41 503 809 71') === '+41 503 809 71', 'a phone in any spelling is kept in one')
+  ok(['', 'abc', '123456789', '000000000', '0000000000', '+38067123456789', '+38067123456', '067123456a', '+1234'].every(x => d.normPhone(x) === null), 'what is not a phone is refused')
+  ok(d.CUSTOMERS.every(c => !c.phone || d.normPhone(c.phone)), 'every demo buyer has a real phone: ' + d.CUSTOMERS.find(c => c.phone && !d.normPhone(c.phone))?.phone)
+  ok(Object.keys(d.deliveryErrors({ name: ' ', phone: 'abc', address: ' ' })).join() === 'name,phone,address' && !Object.keys(d.deliveryErrors({ name: 'Олена', phone: '0671234567', address: 'Київ, відділення 12' })).length, 'an order needs a recipient, a phone and an address')
+  const ps = [{ id: 'a', stock: 5, reserved: 2 }] as Product[], l = (qty: number) => ({ productId: 'a', qty, price: 1 })
+  ok(!k.lacksFree([l(3)], ps).length && k.lacksFree([l(4)], ps).length === 1 && k.lacksFree([l(2), l(2)], ps).length === 1 && !k.lacksFree([l(5)], ps, [l(2)]).length && k.lacksFree([l(6)], ps, [l(2)]).length === 1 && !k.lacksFree([l(9)], ps, [l(9)]).length, 'an order takes only free units, two lines of a product together')
+  ok(k.mayLack('preorder') && k.mayLack('goods') && !k.mayLack('details') && !k.mayLack(), 'only a preorder goes on without goods')
+  const old = { own: { n1: { ...d.PRODUCTS[0], id: 'n1', price: 999 / 42, cost: 10, minPrice: 20, stock: 7 } }, edited: { p1: { price: 999 / 42, sku: 'A' } }, removed: ['p3'], listings: { p1: { prom: { state: 'active' as const, price: 50 }, site: { state: 'draft' as const } } }, photos: {} }, got = kp.toUah(old)
+  ok(got.own.n1.price === 999 && got.own.n1.cost === 420 && got.own.n1.minPrice === 840 && got.own.n1.stock === 7 && got.edited.p1.price === 999 && got.edited.p1.sku === 'A' && got.listings.p1.prom!.price === 2100 && got.listings.p1.site!.state === 'draft' && got.removed[0] === 'p3' && kp.toUah(got) === got && old.edited.p1.price < 24, 'a catalogue kept in dollars is turned into hryvnias once')
 }
 console.log(`Chat checks passed. ${CHATS.length} demo chats.`)

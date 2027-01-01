@@ -12,8 +12,8 @@ import { tp } from './Insights'
 import { ProductForm } from './ProductForm'
 
 const chName = (ch: ChannelId) => t(CHANNELS[ch].name)
-/** A stored dollar price as the number shown in a field. */
-const shown = (usd: number) => +toShown(usd).toFixed(2)
+/** A stored price as the number shown in a field. */
+const shown = (n: number) => +toShown(n).toFixed(2)
 
 /** Where the product is on sale: one row per shop with its status, its price there and the next step. */
 /** `all`: the variants of one product, they are put on sale and taken off together; a price is typed for the variant shown. */

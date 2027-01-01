@@ -4,12 +4,20 @@
 import { PRODUCTS, GONE, LISTINGS, ORDERS, cardInfo, type Listings, type Product } from './data.ts'
 import { keepCost, whyStays, TRANSFERS } from './stock.ts'
 import { FILES } from './photos.ts'
+import { usd } from './i18n.ts'
 
 type Card = Partial<Product>
-export interface Kept { /** as they were made, stock included */ own: Record<string, Product>; edited: Record<string, Card>; removed: string[]; listings: Listings; photos: Record<string, Blob> }
-const empty = (): Kept => ({ own: {}, edited: {}, removed: [], listings: {}, photos: {} })
+export interface Kept { /** as they were made, stock included */ own: Record<string, Product>; edited: Record<string, Card>; removed: string[]; listings: Listings; photos: Record<string, Blob>; /** money is in hryvnias; without the mark it was kept when money was in dollars */ uah?: true }
+const empty = (): Kept => ({ uah: true, own: {}, edited: {}, removed: [], listings: {}, photos: {} })
 let kept = empty()
 const card = (p: Product): Card => ({ name: p.name, sku: p.sku, category: p.category, price: p.price, photos: p.photos, noPhoto: p.noPhoto, group: p.group, base: p.base, opts: p.opts, ...cardInfo(p) })
+/** What was kept in dollars, in hryvnias. */
+export function toUah(k: Kept): Kept {
+  if (k.uah) return k
+  const sums = <T extends object>(x: T): T => Object.fromEntries(Object.entries(x).map(([f, v]) => [f, ['price', 'cost', 'oldPrice', 'minPrice'].includes(f) && typeof v === 'number' ? usd(v) : v])) as T
+  const all = <T extends object>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).map(([id, x]) => [id, sums(x)]))
+  return { ...k, uah: true, own: all(k.own), edited: all(k.edited), listings: Object.fromEntries(Object.entries(k.listings).map(([id, row]) => [id, all(row as Record<string, object>) as typeof row])) }
+}
 export const hasKept = (k = kept) => Object.keys(k.own).length + Object.keys(k.edited).length + k.removed.length + Object.keys(k.listings).length > 0
 
 /** Puts what was kept on top of the demo catalogue. `urls`: the photo addresses of the last visit and the ones they have now. */
@@ -24,7 +32,7 @@ export function applyKept(k: Kept, urls: Record<string, string> = {}): Kept {
   const removed = k.removed.filter(id => { const p = PRODUCTS.find(x => x.id === id); return !!p && !whyStays(p, { orders: ORDERS, transfers: TRANSFERS, incoming: [], promos: [] }) })
   for (const id of removed) GONE.push(...PRODUCTS.splice(PRODUCTS.findIndex(p => p.id === id), 1))
   Object.assign(LISTINGS, k.listings)
-  return { own, edited, removed, listings: k.listings, photos: Object.fromEntries(Object.entries(k.photos).map(([u, b]) => [urls[u] ?? u, b])) }
+  return { uah: true, own, edited, removed, listings: k.listings, photos: Object.fromEntries(Object.entries(k.photos).map(([u, b]) => [urls[u] ?? u, b])) }
 }
 
 const db = <T>(mode: IDBTransactionMode, act: (s: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((ok, no) => {
@@ -41,7 +49,7 @@ export async function restore() {
     if (!k) return
     const urls = Object.fromEntries(Object.entries(k.photos).map(([u, b]) => [u, URL.createObjectURL(b)]))
     for (const [u, b] of Object.entries(k.photos)) FILES.set(urls[u], b)
-    kept = applyKept(k, urls)
+    kept = applyKept(toUah(k), urls)
   } catch (e) { console.warn('The catalogue kept in this browser could not be read', e) }
 }
 let last: Promise<unknown> = Promise.resolve()

@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { priceNow, readCode, itemsOff, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, withItems, imported, MAIN, type PromoCode } from '../stock'
+import { priceNow, readCode, itemsOff, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, lacksFree, mayLack, withItems, imported, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal, Kanban, List } from 'lucide-react'
-import { inUse, CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, GONE, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, type Product, type Family, families, familyOf, optionsOf, switchTo, SWATCH, place } from '../data'
+import { inUse, CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, GONE, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, type Product, type Family, families, familyOf, optionsOf, switchTo, SWATCH, place, normPhone, deliveryErrors } from '../data'
 import { OrderMoney } from './OrderMoney'
 import { useStore, Filters, Seg, Delta, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Opts, baseName, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import { TAG_PRESETS } from '../data'
 import Shipment from './Shipment'
 import ImportData from './ImportData'
 import { fire, ruleOn } from '../automations'
-import { t, tn, forBuyer, getLocale, cur, fromShown } from '../i18n'
+import { t, tn, forBuyer, getLocale, cur, fromShown, inText, kop } from '../i18n'
 import { can, canOpen, canPassChat } from '../team'
 
 const pcs = (o: Order) => { const n = o.items.reduce((s, i) => s + i.qty, 0); return n + ' ' + tn(n, 'pc', 'pcs') }
@@ -289,17 +289,20 @@ function PickProduct({ onPick, onClose, onRemove }: { onPick: (f: Family, one?: 
       {!list.length && <p className="small muted" style={{ gridColumn: '1 / -1', padding: 8 }}>{t('No products found')}</p>}</div></div>
 }
 
+/** Too few free units: a preorder may go on, any other order may not. */
+const Short = ({ list, stop }: { list: Product[]; stop: boolean }) => list.length > 0 && <p className="small" role="alert" data-testid="short" style={{ color: stop ? 'var(--tone-red)' : 'var(--tone-amber)', marginTop: 8 }}>{t('Not enough free units: {0}', list.map(p => `${t(p.name)} (${Math.max(0, p.stock - p.reserved)})`).join(', '))}.{stop && ' ' + t('Order fewer, or pick the status “Preorder” or “Waiting for goods”.')}</p>
+
 /** Other goods in an order that has not shipped and is not paid yet. */
 function EditItems({ o, onClose }: { o: Order; onClose: () => void }) {
   const { setItems: save, codes } = useStore(), [items, setItems] = useState(o.items)
-  const noItem = items.some(i => !i.productId), next = noItem ? 'Pick a product' : withItems(o, items, codes), n = (l: OrderItem[], id: string) => l.reduce((s, i) => i.productId === id ? s + i.qty : s, 0)
-  const short = o.id.startsWith('imp') ? [] : PRODUCTS.filter(p => n(items, p.id) > n(o.items, p.id) && n(items, p.id) > p.stock - p.reserved + n(o.items, p.id))
-  return <form data-testid="edit-items" onSubmit={e => { e.preventDefault(); if (!noItem && save(o.id, items)) onClose() }}>
+  const noItem = items.some(i => !i.productId), next = noItem ? 'Pick a product' : withItems(o, items, codes)
+  const short = o.id.startsWith('imp') ? [] : lacksFree(items, PRODUCTS, o.items), stop = short.length > 0 && !mayLack(o.sub)
+  return <form data-testid="edit-items" onSubmit={e => { e.preventDefault(); if (!noItem && !stop && save(o.id, items)) onClose() }}>
     <ItemLines items={items} setItems={setItems} />
-    {short.length > 0 && <p className="small" style={{ color: 'var(--tone-red)', marginTop: 8 }}>{t('Not enough free units: {0}', short.map(p => t(p.name)).join(', '))}</p>}
+    <Short list={short} stop={stop} />
     {typeof next !== 'string' && o.promoCode && !next.promoCode && <p className="small" style={{ color: 'var(--tone-amber)', marginTop: 8 }}>{t('The promo code {0} does not work for these goods and is taken off.', o.promoCode)}</p>}
     <div className="row wrap" style={{ marginTop: 12 }}>{typeof next !== 'string' && <span className="num">{t('Total')} {next.total !== o.total && <s className="faint small">{money(o.total, 2)}</s>} <b style={{ fontWeight: 650 }}>{money(next.total, 2)}</b></span>}
-      <span className="row gap6" style={{ marginLeft: 'auto' }}><button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={noItem}>{t('Save the goods')}</button></span></div>
+      <span className="row gap6" style={{ marginLeft: 'auto' }}><button type="button" className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={noItem || stop}>{t('Save the goods')}</button></span></div>
   </form>
 }
 
@@ -319,14 +322,17 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   // a promo code takes its percent off the goods, on top of promo prices
   const [codeText, setCodeText] = useState(''), [code, setCode] = useState<PromoCode | null>(null), [codeErr, setCodeErr] = useState('')
   const taken = !!code && codeTaken(code, cust, orders), fits = code && !taken && codeFits(code, sub) ? code : null, off = fits ? itemsOff(items, fits.pct) : 0, live = off > 0 || !sub ? fits : null, held = !!live && off < codeOff(sub, live.pct),   // held: the minimum price of a product stopped the discount
-     total = Math.round((sub - off) * 100) / 100
+     total = kop(sub - off)
   // a prepayment is typed in the shown currency; it must leave something to pay. It has come already, or (`link`) the buyer is asked for it
-  const part = pay === 'paid' || !pre.trim() ? 0 : Math.round(fromShown(Number(pre.replace(/\s/g, '').replace(',', '.'))) * 1e4) / 1e4, noItem = items.some(i => !i.productId), badPre = !noItem && !(part >= 0 && part < total)
+  const part = pay === 'paid' || !pre.trim() ? 0 : fromShown(Number(pre.replace(/\s/g, '').replace(',', '.'))), noItem = items.some(i => !i.productId), badPre = !noItem && !(part >= 0 && part < total)
   const byLink = method === 'link' && pay !== 'paid', ask = byLink ? part : 0, prepaid = byLink ? 0 : part, how = method === 'link' ? HAND_METHODS[0] : method
+  const errs = deliveryErrors({ name: recipient, phone, address }), [tried, setTried] = useState(false), box = useRef<HTMLDivElement>(null), short = lacksFree(items, PRODUCTS), stop = short.length > 0 && !mayLack(readStatus(status)[1])
+  const wrong = (k: keyof typeof errs, v: string) => tried || v.trim() ? errs[k] : undefined, said = [wrong('name', recipient), wrong('phone', phone), wrong('address', address)].filter(Boolean) as string[]
   const applyCode = () => { const r = readCode(codes, codeText); if (typeof r === 'string') { setCode(null); setCodeErr(r) } else { setCode(r); setCodeErr(''); setCodeText('') } }
   const save = () => {
+    if (Object.keys(errs).length) { setTried(true); setTimeout(() => box.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus()); return }   // the button may be far below the field
     const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: readStatus(status)[0], sub: readStatus(status)[1] === 'prepay' && (prepaid || pay === 'paid') ? undefined : readStatus(status)[1], pay, items, shipping: 0, discount: off, total, promoCode: live?.code, prepaid: prepaid || undefined,
-      carrier, tracking: '', managerId: manager, comment: comment.trim() || undefined, note, payLink: preset?.chatId && pay === 'unpaid' && !ask ? { sentAt: NOW } : undefined, delivery: { name: recipient, phone, address }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: held ? `Promo code ${live.code} applied, −$${off.toFixed(2)}: the rest is held by the minimum price` : `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : []), ...(prepaid ? [{ at: NOW, text: `Prepayment received: $${prepaid.toFixed(2)}, ${how}`, by: ME.name }] : [])] }
+      carrier, tracking: '', managerId: manager, comment: comment.trim() || undefined, note, payLink: preset?.chatId && pay === 'unpaid' && !ask ? { sentAt: NOW } : undefined, delivery: { name: recipient.trim(), phone: normPhone(phone)!, address: address.trim() }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: held ? `Promo code ${live.code} applied, −${inText(off)}: the rest is held by the minimum price` : `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : []), ...(prepaid ? [{ at: NOW, text: `Prepayment received: ${inText(prepaid)}, ${how}`, by: ME.name }] : [])] }
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
     addOrder(o, preset?.chatId, pay === 'paid' || prepaid ? how : undefined); onClose()
     if (preset?.chatId) {
@@ -347,7 +353,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
           <label><span className="label">{t('Channel')}</span><select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId)}>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select></label>
         </div>
         <div><span className="label">{t('Items')}</span>
-          <ItemLines items={items} setItems={setItems} /></div>
+          <ItemLines items={items} setItems={setItems} /><Short list={short} stop={stop} /></div>
         <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
           <label style={{ flex: '1 1 130px', minWidth: 0 }}><span className="label">{t('Status')}</span><select className="btn" style={{ width: '100%' }} value={status} onChange={e => setStatus(e.target.value)} data-testid="new-status"><StatusOptions groups={['new', 'confirmed', 'packing']} /></select></label>
           <label style={{ flex: preset?.chatId ? '1 1 230px' : '1 1 130px', minWidth: 0 }}><span className="label">{t('Payment')}</span><select className="btn" style={{ width: '100%' }} value={pay} onChange={e => setPay(e.target.value as PayStatus)}>{(['unpaid', 'paid', 'cod'] as PayStatus[]).map(p => <option key={p} value={p}>{p === 'unpaid' && preset?.chatId ? t('Send a pay link in chat') : t(PAY[p].label)}</option>)}</select></label>
@@ -357,11 +363,13 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
           {(pay === 'paid' || !!pre.trim()) && <label style={{ flex: '1 1 210px', minWidth: 0 }}><span className="label">{t('Payment method')}</span><select className="btn" style={{ width: '100%' }} value={byLink ? 'link' : how} onChange={e => setMethod(e.target.value)} data-testid="new-method">{pay !== 'paid' && <option value="link">{t('Ask by a pay link')}</option>}{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label>}</div>
         {badPre && <p className="small" role="alert" style={{ color: 'var(--tone-red)', marginTop: -8 }}>{t('A prepayment must be less than the total, {0}', money(total, 2))}</p>}
         {ask > 0 && !badPre && !noItem && <p className="small muted" style={{ marginTop: -8 }} data-testid="new-ask">{t(pay === 'cod' ? 'The buyer gets a link for {0} and pays {1} on delivery.' : 'The buyer gets a link for {0}, {1} is left for later.', money(ask, 2), money(total - ask, 2))}</p>}
-        <div><span className="label">{t('Delivery')}</span>
+        <div ref={box}><span className="label">{t('Delivery')}</span>
           <div className="col" style={{ gap: 8 }}>
-            <div className="row wrap"><label className="field" style={{ flex: '1 1 110px', minWidth: 0 }}><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} placeholder={t('Recipient')} /></label><label className="field" style={{ flex: '1 1 156px', minWidth: 0 }}><input value={phone} onChange={e => setPhone(e.target.value)} aria-label={t('Phone')} placeholder={t('Phone')} /></label></div>
-            <div className="row wrap"><label className="field" style={{ flex: '1 1 200px' }}><input value={address} onChange={e => setAddress(e.target.value)} aria-label={t('Address or pickup point')} placeholder={t('Address or pickup point')} /></label>
+            <div className="row wrap"><label className="field" style={{ flex: '1 1 110px', minWidth: 0 }}><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} aria-invalid={!!wrong('name', recipient)} placeholder={t('Recipient')} /></label><label className="field" style={{ flex: '1 1 156px', minWidth: 0 }}><input value={phone} onChange={e => setPhone(e.target.value)} type="tel" aria-label={t('Phone')} aria-invalid={!!wrong('phone', phone)} placeholder="+380 67 123 45 67" /></label></div>
+            <div className="row wrap"><label className="field" style={{ flex: '1 1 200px' }}><input value={address} onChange={e => setAddress(e.target.value)} aria-label={t('Address or pickup point')} aria-invalid={!!wrong('address', address)} placeholder={t('Address or pickup point')} /></label>
               <select className="btn" style={{ flex: '0 1 auto', minWidth: 178 }} value={carrier} onChange={e => setCarrier(e.target.value)} aria-label={t('Carrier')}>{Object.entries(CARRIERS).map(([k, v]) => <option key={k} value={k}>{k}, {money(v.price, 2)}</option>)}</select></div>
+            {said.length > 0 ? <div className="small" role="alert" data-testid="delivery-errors" style={{ color: 'var(--tone-red)' }}>{said.map(x => <div key={x}>{t(x)}</div>)}</div>
+              : address.trim() === place(customer(cust)) && <div className="small" data-testid="only-city" style={{ color: 'var(--tone-amber)' }}>{t('Only the city is here. Add the street or the number of the pickup point.')}</div>}
             <div className="row gap6 small muted" data-testid="promise">{t('Arrives by {0} with {1}.', dayLabel(etaOf(carrier)), carrier)}{beforeNewYear(carrier) ? <Badge tone="green" dot={false}>{t('Before New Year')}</Badge> : <Badge tone="amber" dot={false}>{t('May miss New Year')}</Badge>}</div>
           </div></div>
         <div className="row wrap" style={{ alignItems: 'flex-end' }}>
@@ -374,7 +382,7 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
         {code ? <><Badge tone={live ? 'green' : 'gray'} dot={false}>{code.code}, −{code.pct}%</Badge>{live ? <span className="small muted num">−{money(off, 2)}{held && ', ' + t('the rest is held by the minimum price')}</span> : <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{taken ? t('This buyer has already used this promo code') : fits ? t('These goods are already at their minimum price') : t('Works for goods from {0}', money(code.min ?? 0))}</span>}<button className="btn sm ghost" onClick={() => setCode(null)}>{t('Remove')}</button></>
           : <><label className="field" style={{ width: 170 }}><input value={codeText} onChange={e => { setCodeText(e.target.value); setCodeErr('') }} onKeyDown={e => { if (e.key === 'Enter' && codeText.trim()) applyCode() }} placeholder={t('Promo code')} aria-label={t('Promo code')} autoComplete="off" /></label><button className="btn" disabled={!codeText.trim()} onClick={applyCode}>{t('Apply')}</button></>}
         {codeErr && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(codeErr)}</span>}</div>
-      <div className="sec row" style={{ flexWrap: 'wrap' }}><span className="muted">{t('Total')}</span>{off > 0 && <s className="faint small num" style={{ whiteSpace: 'nowrap' }}>{money(sub, 2)}</s>}<b className="num" style={{ fontSize: 18, whiteSpace: 'nowrap' }}>{money(total, 2)}</b>{prepaid > 0 && !badPre && !noItem && <span className="small muted">{t('{0} left to pay', money(total - prepaid, 2))}</span>}<span className="row" style={{ marginLeft: 'auto' }}><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={badPre || noItem} title={noItem ? t('Pick a product') : undefined} onClick={save}>{t('Create order')}</button></span></div>
+      <div className="sec row" style={{ flexWrap: 'wrap' }}><span className="muted">{t('Total')}</span>{off > 0 && <s className="faint small num" style={{ whiteSpace: 'nowrap' }}>{money(sub, 2)}</s>}<b className="num" style={{ fontSize: 18, whiteSpace: 'nowrap' }}>{money(total, 2)}</b>{prepaid > 0 && !badPre && !noItem && <span className="small muted">{t('{0} left to pay', money(total - prepaid, 2))}</span>}<span className="row" style={{ marginLeft: 'auto' }}><button className="btn" onClick={onClose}>{t('Cancel')}</button><button className="btn primary" disabled={badPre || noItem || stop} title={noItem ? t('Pick a product') : undefined} onClick={save}>{t('Create order')}</button></span></div>
     </Modal>
   )
 }

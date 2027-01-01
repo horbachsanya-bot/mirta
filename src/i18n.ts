@@ -1,5 +1,5 @@
 // Interface language and currency. English text is the key: t('Orders') gives 'Замовлення' in Ukrainian and itself in English.
-// Demo only: prices are stored in dollars and shown in hryvnias at one fixed rate.
+// Money is stored in hryvnias, to the kopiyka. Dollars (the English interface, buyers from abroad) are counted from them at one fixed demo rate.
 import { UK as A, PL as AP } from './i18n/uk-app.ts'
 import { UK as B, PL as BP } from './i18n/uk-data.ts'
 import { UK as C, PL as CP } from './i18n/uk-orders.ts'
@@ -37,19 +37,20 @@ const patterns = Object.keys(UK).filter(k => /\{\d\}/.test(k)).sort((a, b) => fi
 })
 const cache = new Map<string, string>()
 
-/** Dollar amounts inside stored text (order history, rule conditions), shown in the currency of the interface. */
-const usdIn = (s: string) => s.replace(/\$(\d[\d,]*(?:\.\d+)?)/g, (_, n: string) => money(+n.replace(/,/g, ''), n.includes('.') ? 2 : 0))
+/** An amount inside stored text (order history, rule conditions): t() shows it in the currency of the interface. */
+export const inText = (n: number) => '₴' + n.toFixed(2)
+const sumsIn = (s: string) => s.replace(/₴(\d[\d,]*(?:\.\d+)?)/g, (_, n: string) => money(+n.replace(/,/g, ''), n.includes('.') ? 2 : 0))
 
 /** Text in the interface language. Extra arguments fill {0}, {1}… */
 export function t(s: string, ...args: unknown[]): string {
-  if (locale === 'en' || !s) { const e = fill(s, args); return /\$\d+\.\d{3}/.test(e) ? usdIn(e) : e }   // a refund typed in hryvnias is not a whole cent
+  if (locale === 'en' || !s) { const e = fill(s, args); return sumsIn(e) }
   if (args.length) return fill(UK[s] ?? s, args)
   const hit = UK[s] ?? cache.get(s)
   if (hit !== undefined) return hit
   let out = s
   for (const p of patterns) {
     const m = p.re.exec(s)
-    if (m) { const a: string[] = []; p.order.forEach((n, i) => { a[n] = t(m[i + 1]) }); out = usdIn(fill(p.to, a)); break }
+    if (m) { const a: string[] = []; p.order.forEach((n, i) => { a[n] = t(m[i + 1]) }); out = sumsIn(fill(p.to, a)); break }
   }
   cache.set(s, out)
   return out
@@ -65,14 +66,20 @@ export function tn(n: number, one: string, many: string): string {
 /** Text for a buyer follows the buyer, not the interface: hryvnias and Ukrainian dates for a Ukrainian buyer, dollars and English dates for the rest. */
 export function forBuyer<T>(f: () => T, lang = 'en'): T { const l = locale; locale = lang === 'uk' ? 'uk' : 'en'; try { return f() } finally { locale = l } }
 
-// --- money: stored in dollars, shown in the currency of the interface
+// --- money: stored in hryvnias, shown in the currency of the interface
+/** To the kopiyka: whatever is counted (a percent, an average, a sum) goes through it before it is stored. */
+export const kop = (n: number) => Math.round(+(n * 100).toFixed(4)) / 100
+/** Dollars as stored money. */
+export const usd = (n: number) => kop(n * UAH_RATE)
 export type BuyCur = 'UAH' | 'USD' | 'EUR'
-/** Units of a currency in one dollar, fixed for the demo, for prices of suppliers. */
-export const RATES: Record<BuyCur, number> = { UAH: UAH_RATE, USD: 1, EUR: .925 }, SIGN: Record<BuyCur, string> = { UAH: '₴', USD: '$', EUR: '€' }
+/** Units of a currency in one hryvnia, fixed for the demo, for prices of suppliers. */
+export const RATES: Record<BuyCur, number> = { UAH: 1, USD: 1 / UAH_RATE, EUR: .925 / UAH_RATE }, SIGN: Record<BuyCur, string> = { UAH: '₴', USD: '$', EUR: '€' }
 export const homeCur = (): BuyCur => locale === 'uk' ? 'UAH' : 'USD'
 export const cur = () => locale === 'uk' ? '₴' : '$'
-export const toShown = (usd: number) => locale === 'uk' ? usd * UAH_RATE : usd
-export const fromShown = (shown: number) => locale === 'uk' ? shown / UAH_RATE : shown
+export const toShown = (n: number) => locale === 'uk' ? n : n / UAH_RATE
+export const fromShown = (shown: number) => locale === 'uk' ? kop(shown) : usd(shown)
+/** The same for a field that was filled in with `was`: a figure nobody touched stays as it was, whatever its cents are. */
+export const fromField = (shown: number, was: number) => Math.round(shown * 100) === Math.round(toShown(was) * 100) ? was : fromShown(shown)
 export const money = (n: number, frac = 0) => locale === 'uk'
-  ? (n * UAH_RATE).toLocaleString('uk-UA', { minimumFractionDigits: frac, maximumFractionDigits: frac }) + '\u00a0₴'   // no-break space, as between the thousands: the sign never goes to a new line alone
-  : '$' + n.toLocaleString('en-US', { minimumFractionDigits: frac, maximumFractionDigits: frac })
+  ? n.toLocaleString('uk-UA', { minimumFractionDigits: frac, maximumFractionDigits: frac }) + '\u00a0₴'   // no-break space, as between the thousands: the sign never goes to a new line alone
+  : '$' + (n / UAH_RATE).toLocaleString('en-US', { minimumFractionDigits: frac, maximumFractionDigits: frac })

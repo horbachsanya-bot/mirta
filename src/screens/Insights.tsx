@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Pencil, Plus, Trash2 } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, TEAM, PIPELINES, MAIN_PIPE, pipeOf, PRODUCTS, product, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, conversion, periodBefore, growth, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
 import { useStore, useQuick, QUICK, Filters, Bars, Delta, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
-import { t, tn, cur, toShown, fromShown, getLocale } from '../i18n'
+import { t, tn, cur, toShown, fromField, getLocale } from '../i18n'
 
 /** A whole phrase in the right form for a count: {0} is the count, extra arguments fill {1}, {2}… */
 export const tp = (n: number, one: string, many: string, ...a: unknown[]) => t(tn(n, one, many), n, ...a)
-/** Short money for chart axes: $1.2k, or «50 тис. ₴» in Ukrainian. Takes dollars. */
-export const kfmt = (usd: number) => { const n = toShown(usd), k = n / 1000
+/** Short money for chart axes: $1.2k, or «50 тис. ₴» in Ukrainian. */
+export const kfmt = (sum: number) => { const n = toShown(sum), k = n / 1000
   if (getLocale() !== 'uk') return n >= 1000 ? '$' + k.toFixed(1) + 'k' : '$' + Math.round(n)
   return n >= 1000 ? `${k < 10 ? k.toFixed(1).replace('.', ',') : Math.round(k)}\u00a0тис.\u00a0${cur()}` : `${Math.round(n)}\u00a0${cur()}` }
 
@@ -23,7 +23,7 @@ export function Finance() {
   const cats = [...new Set(txns.filter(x => kind === 'all' || x.kind === kind).map(x => x.category))]
   const orderOf = (x: Txn) => orders.find(o => '#' + o.num === x.ref)
   const change = (x: Txn) => { setSure(false); setForm({ kind: x.kind as 'income' | 'expense', category: x.category, amount: toShown(x.amount).toFixed(2), ref: x.ref === 'Added by hand' ? '' : x.ref, method: x.method, source: x.source ?? 'ad', line: x }) }
-  const save = () => { if (!form) return; const a = fromShown(Number(form.amount.replace(',', '.')))
+  const save = () => { if (!form) return; const a = fromField(Number(form.amount.replace(/\s/g, '').replace(',', '.')), form.line?.amount ?? 0)
     if (!(a > 0)) return toast(t('Enter an amount above zero'))
     const x = { kind: form.kind, category: form.category, amount: a, method: form.method, ref: form.ref.trim() || 'Added by hand', source: ad ? form.source : undefined }
     if (form.line) { editTxn(form.line.id, x); toast(t('The line is changed')); return setForm(null) }

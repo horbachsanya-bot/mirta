@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getLocale, setLocale, dateLocale, t, tn, forBuyer } from './i18n'
+import { getLocale, setLocale, dateLocale, t, tn, forBuyer, inText } from './i18n'
 import { LayoutGrid, ShoppingBag, Kanban, MessageCircle, Users, Package, Wallet, Settings as Cog, Search, Sun, Moon, Bell, Plus, PanelLeft, Menu, MoreHorizontal, Inbox, CalendarDays, AlarmClock, Store as Shop, Stethoscope, ListChecks, Receipt, CreditCard, Truck } from 'lucide-react'
 import { SHOP_NAV, CLINIC_NAV } from './nav'
 import { draftFromChat, ORDERS, DEALS, CHATS, TEAM, ME, NOW, DAY, CUSTOMERS, PRODUCTS, STATUSES, statusLabel, TEMPLATES, TXNS, LISTINGS, GONE, offSale, SEEDED, nextN, makeProduct, cardInfo, families, PAY_LINK_TEXT, PAID_TEXT, PART_LINK_TEXT, PART_PAID_TEXT, askFor, linkSum, INVOICE_TEXT, chatDeal, mergeInto, phoneMatches, dayLabel, product, REFUND_TEXT, customer, money, agoText, span, canSendPayLink, dueOf, prepayPatch, isFull, paidPatch, payUrl, refundPatch, lossTxns, editLine, setMe, type Chat, type Order, type OrderStatus, type Txn } from './data'
@@ -146,7 +146,6 @@ export default function App() {
       setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.id === o.payLink?.chatId) ?? chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
     const book = (t: Omit<Txn, 'id' | 'at'>) => { const id = 'x' + ++booked; setTxns(l => [{ ...t, id, at: NOW }, ...l]) }
-    const usd = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })   // history keeps dollars, t() shows them in the currency of the interface
     const store: Store = {
     orders, deals: allDeals, chats, focusChat, templates, setTemplates, custEdits, txns: [...lossTxns(orders), ...shortTxns(stockCounts), ...txns], addTxn: x => book({ ...x, hand: true }), editTxn: (id, patch) => setTxns(l => editLine(l, id, patch)), listings,
     setListing: (pid, ch, l) => setListings(all => { const row = { ...all[pid] }; if (l) row[ch] = l; else delete row[ch]; return { ...all, [pid]: row } }),
@@ -178,7 +177,7 @@ export default function App() {
     sendPayLink: (o, amount, chatId) => {   // takes the order itself: a new one is not in `orders` yet
       const ask = askFor(o, amount); if (ask === null) return false
       const chat = chats.find(c => c.id === chatId) ?? chatOf(o), left = ask === undefined ? 0 : dueOf({ ...o, ...prepayPatch(o, ask) })
-      store.patchOrder(o.id, { payLink: { sentAt: NOW, ask, chatId: chat?.id } }, ask === undefined ? (chat ? 'Pay link sent in the chat' : 'Pay link created') : `${chat ? 'Prepayment link sent in the chat' : 'Prepayment link created'}: ${usd(ask)}`)
+      store.patchOrder(o.id, { payLink: { sentAt: NOW, ask, chatId: chat?.id } }, ask === undefined ? (chat ? 'Pay link sent in the chat' : 'Pay link created') : `${chat ? 'Prepayment link sent in the chat' : 'Prepayment link created'}: ${inText(ask)}`)
       if (chat) say(chat, l => ask === undefined ? PAY_LINK_TEXT[l](o.num, money(dueOf(o), 2), payUrl(o)) : PART_LINK_TEXT[l](o.num, money(ask, 2), money(left, 2), payUrl(o), o.pay === 'cod'))
       setToast(chat ? t('Pay link sent to {0}', customer(o.customerId).name.split(' ')[0]) : t('Pay link created. This buyer has no chat: copy the link')); return true
     },
@@ -187,7 +186,7 @@ export default function App() {
       const o = orders.find(x => x.id === id); if (!o) return false
       if (isFull(o, amount)) { store.payOrder(id, false, method); return true }
       const patch = prepayPatch(o, amount); if (!patch) return false
-      store.patchOrder(id, { ...patch, ...(o.payLink?.ask && !o.payLink.paidAt ? { payLink: undefined } : {}) }, `Prepayment received: ${usd(amount)}, ${method}`)
+      store.patchOrder(id, { ...patch, ...(o.payLink?.ask && !o.payLink.paidAt ? { payLink: undefined } : {}) }, `Prepayment received: ${inText(amount)}, ${method}`)
       book({ kind: 'income', category: 'Prepayment', amount, method, ref: '#' + o.num })
       setToast(t('Prepayment written down, {0} left to pay', money(dueOf({ ...o, ...patch }), 2))); return true
     },
@@ -196,13 +195,13 @@ export default function App() {
       const due = dueOf(o), sum = byLink ? linkSum(o) : due, part = sum < due && prepayPatch(o, sum)
       if (part) {   // the link asked for a part: the order waits for the rest
         const how = method ?? 'Pay link', left = dueOf({ ...o, ...part }), chat = chatOf(o)
-        store.patchOrder(id, { ...part, payLink: { ...o.payLink!, paidAt: NOW } }, `Prepayment received by the pay link: ${usd(sum)}, ${how}`, true)
+        store.patchOrder(id, { ...part, payLink: { ...o.payLink!, paidAt: NOW } }, `Prepayment received by the pay link: ${inText(sum)}, ${how}`, true)
         book({ kind: 'income', category: 'Prepayment', amount: sum, method: how, ref: '#' + o.num })
         if (chat && fire('When a payment arrives by the pay link', `Receipt for order #${o.num} sent to the buyer`, '#' + o.num)) say(chat, l => PART_PAID_TEXT[l](o.num, money(sum, 2), money(left, 2)))
         setToast(t('Prepayment received, {0} left to pay', money(left, 2))); return
       }
       const ref = '#' + o.num, auto = o.status === 'new' && fire('When an order is paid', `Order #${o.num} confirmed after payment`, ref)
-      store.patchOrder(id, { ...paidPatch(o), ...(auto ? {} : { status: o.status }), payLink: byLink && o.payLink ? { ...o.payLink, paidAt: NOW, ask: undefined } : o.payLink }, (byLink ? 'Paid by the pay link' + (method ? ', ' + method : '') : o.prepaid ? `Rest of the payment received: ${usd(due)}` : 'Payment received') + (auto ? ', confirmed automatically' : ''), byLink)
+      store.patchOrder(id, { ...paidPatch(o), ...(auto ? {} : { status: o.status }), payLink: byLink && o.payLink ? { ...o.payLink, paidAt: NOW, ask: undefined } : o.payLink }, (byLink ? 'Paid by the pay link' + (method ? ', ' + method : '') : o.prepaid ? `Rest of the payment received: ${inText(due)}` : 'Payment received') + (auto ? ', confirmed automatically' : ''), byLink)
       book({ kind: 'income', category: 'Order payment', amount: due, method: method ?? (byLink ? 'Pay link' : o.pay === 'cod' ? 'Cash on delivery' : 'Marked by hand'), ref: '#' + o.num })
       const chat = byLink ? chatOf(o) : undefined
       if (chat && fire('When a payment arrives by the pay link', `Receipt for order #${o.num} sent to the buyer`, ref)) say(chat, l => PAID_TEXT[l](o.num))
@@ -215,7 +214,7 @@ export default function App() {
     },
     refundOrder: (id, amount, reason) => {
       const o = orders.find(x => x.id === id), patch = o && refundPatch(o, amount); if (!o || !patch) return false
-      store.patchOrder(id, patch, `Refunded $${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}: ${reason}`)   // kept in dollars, shown through t()
+      store.patchOrder(id, patch, `Refunded ${inText(amount)}: ${reason}`)
       book({ kind: 'expense', category: 'Refund', amount, method: 'Card', ref: '#' + o.num })
       const chat = chatOf(o)
       if (chat && fire('When a refund is made', `Refund message for order #${o.num} sent to the buyer`, '#' + o.num)) say(chat, l => REFUND_TEXT[l](o.num, money(amount, 2)))
@@ -271,7 +270,7 @@ export default function App() {
       const o = orders.find(x => x.id === id); if (!o) return false
       const next = withItems(o, items, codes); if (typeof next === 'string') { setToast(t(next)); return false }
       reserveShift(o, items).forEach(l => { const p = product(l.productId); p.reserved = Math.max(0, p.reserved + l.qty) })
-      store.patchOrder(id, next, `Goods changed, total ${usd(o.total)} → ${usd(next.total)}`); setToast(t('The goods are changed')); return true
+      store.patchOrder(id, next, `Goods changed, total ${inText(o.total)} → ${inText(next.total)}`); setToast(t('The goods are changed')); return true
     },
     patchOrder: (id, patch, event, buyer) => {
       const o = orders.find(x => x.id === id); if (o && patch.status && !stock(o, patch.status)) return setToast(t('Not enough goods in the warehouse: {0}', '#' + o.num))
