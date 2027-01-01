@@ -5,7 +5,7 @@ export const UK: Record<string, string> = {
   'Status changed to {0}': 'Статус змінено: {0}',
   'Refund': 'Повернення коштів',
   'now': 'щойно',
-  'Label created with {0}, tracking {1}': 'Етикетку створено. Перевізник: {0}, номер відстеження {1}',
+  'Label created with {0}, tracking {1}': 'Етикетку створено. Перевізник: {0}, номер накладної {1}',
   'In conversation': 'У розмові',
   'Won': 'Продано',
   'Write again today': 'Написати ще раз сьогодні',

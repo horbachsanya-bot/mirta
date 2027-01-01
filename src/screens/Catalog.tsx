@@ -2,11 +2,11 @@ import { can } from '../team'
 // Catalog next to Products: stock by warehouse, warehouses, stock-taking, transfers. Rules and demo data: src/stock.ts.
 import { useState } from 'react'
 import { ArrowRight, ArrowLeftRight, ClipboardCheck, PackagePlus, Pencil, Percent, Plus, Trash2, Truck, Undo2, X } from 'lucide-react'
-import { t, tn, cur, toShown, fromField, fromShown } from '../i18n'
+import { t, tn, cur, toShown, fromShown, homeCur, RATES, SIGN, type BuyCur } from '../i18n'
 import { tp } from './Insights'
 import { inUse, lowAt, PRODUCTS, GONE, families, NOW, DAY, money, dayLabel, clock, type Product } from '../data'
 import { useStore, useQuick, QUICK, Filters, Badge, freeText, Seg, Modal } from '../ui'
-import { WAREHOUSES, MAIN, ROAD, onRoad, reservedAt, freeAt, goodUnits, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, lastPurchase, comingIn, isOverdue, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
+import { WAREHOUSES, MAIN, ROAD, onRoad, reservedAt, freeAt, goodUnits, openWh, newWarehouse, editWarehouse, whyKeep, whOf as wh, SOURCES, averageCost, atRate, lastPurchase, comingIn, isOverdue, qtyAt, whStats, countDiff, promoState, promoPrice, promoProducts, codeOver, codeSpent, type PromoCode, type Warehouse, type Transfer, type Line, type Incoming, type StockCount, type Promo } from '../stock'
 import { Rows, Page, Body, Find, Demo, has } from './Work'
 
 const prod = (id: string) => [...PRODUCTS, ...GONE].find(p => p.id === id)   // old transfers and counts may name a removed one
@@ -79,9 +79,14 @@ export function Warehouses() {
     ]} /></Body>{form && <WarehouseForm w={form === 'new' ? undefined : form} onClose={() => setForm(null)} />}</Page>
 }
 
+// the last rate typed for a currency is offered next time; kept while the app is open
+const LAST_RATE: Partial<Record<BuyCur, string>> = {}
+const rateOf = (c: BuyCur) => LAST_RATE[c] ?? String(+(1 / RATES[c]).toFixed(2))
+const byHand = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.')), inCur = (cost: number, c: BuyCur) => String(+(cost / byHand(rateOf(c))).toFixed(2))
+
 export function Transfers() {
   const { extra, orders, transfers, moveStock, sendStock, arriveStock, returnStock, incoming, orderGoods, setDue, dropIncoming, toast } = useStore(), last = lastPurchase(transfers)
-  const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState(''), [price, setPrice] = useState('')
+  const [from, setFrom] = useState(MAIN), [to, setTo] = useState(openWh()[1]?.id ?? ''), [pid, setPid] = useState(''), [qty, setQty] = useState(''), [price, setPrice] = useState(''), [bcur, setBcur] = useState<BuyCur>(homeCur), [rate, setRate] = useState('')
   const [undoing, setUndoing] = useState(false)
   const [draft, setDraft] = useState<Line[]>([])   // goods already added; the fields hold one more
   const [arrived, setArrived] = useState('')   // the supplier order being received in the form
@@ -91,16 +96,20 @@ export function Transfers() {
   useQuick('receive', () => { setFrom('purchase'); setTo(MAIN); setPid(''); setArrived(''); setDraft(QUICK.lines); QUICK.lines = [] })
   // goods from outside may be of any product, also one that has run out; a product is picked once
   const p = prod(pid), there = (receive ? PRODUCTS : PRODUCTS.filter(x => left(x) > 0)).filter(x => !draft.some(l => l.productId === x.id))
-  const buy = from === 'purchase', n = Number(qty), cost = fromField(Number(price.replace(/\s/g, '').replace(',', '.')), p?.cost ?? 0)
-  const filled = !!pid && !!qty && (!buy || cost >= 0), all: Line[] = filled ? [...draft, { productId: pid, qty: n, ...(buy ? { cost } : {}) }] : draft
+  const buy = from === 'purchase', n = Number(qty), abroad = bcur !== 'UAH'
+  const same = !!p && price === inCur(p.cost, bcur) && rate === rateOf(bcur), cost = same ? p.cost : atRate(byHand(price), abroad ? byHand(rate) : 1)   // an untouched price is the cost on the card, to the kopiyka
+  const filled = !!pid && !!qty && (!buy || cost >= 0), all: Line[] = filled ? [...draft, { productId: pid, qty: n, ...(buy ? { cost, ...(abroad && cost > 0 ? { buy: { cur: bcur, price: byHand(price), rate: byHand(rate) } } : {}) } : {}) }] : draft
   const ready = !!to && all.length > 0 && (filled || !pid), nextCost = p ? averageCost(p, n, cost) : 0, total = all.reduce((s, l) => s + l.qty * (l.cost ?? 0), 0)
-  const pick = (id: string) => { setPid(id); setQty(''); const c = prod(id)?.cost; setPrice(c ? String(+toShown(c).toFixed(2)) : '') }
+  const pick = (id: string) => { setPid(id); setQty(''); const x = prod(id), c = x?.buyCur ?? homeCur(); setBcur(c); setRate(rateOf(c)); setPrice(x?.cost ? inCur(x.cost, c) : '') }
+  const swap = (c: BuyCur) => { setBcur(c); setRate(rateOf(c)); if (cost > 0) setPrice(inCur(cost, c)) }   // the same money in another currency
   const add = () => { if (!Number.isInteger(n) || n <= 0) return toast(t('Enter a whole number of units'))
     if (!receive && n > left(p!)) return toast(t(n > qtyAt(p!, from, extra) ? 'Not enough units in that warehouse' : 'Some of these units are kept for orders that ship from that warehouse'))
+    if (buy && abroad) LAST_RATE[bcur] = rate
     setDraft(all); pick('') }
   // an added product goes back into the fields; what was in them joins the list
-  const edit = (l: Line) => { setDraft((filled && Number.isInteger(n) && n > 0 ? all : draft).filter(y => y !== l)); setPid(l.productId); setQty(String(l.qty)); setPrice(l.cost ? String(+toShown(l.cost).toFixed(2)) : '') }
-  const move = () => { const err = moveStock(from, to, all, arrived || undefined); if (err) return toast(t(err))
+  const edit = (l: Line) => { setDraft((filled && Number.isInteger(n) && n > 0 ? all : draft).filter(y => y !== l)); setPid(l.productId); setQty(String(l.qty)); setBcur(l.buy?.cur ?? 'UAH'); setRate(l.buy ? String(l.buy.rate) : '1'); setPrice(l.buy ? String(l.buy.price) : l.cost ? String(l.cost) : '') }
+  const move = () => { if (buy && abroad && byHand(rate) > 0) LAST_RATE[bcur] = rate
+    const err = moveStock(from, to, all, arrived || undefined); if (err) return toast(t(err))
     toast(t(receive ? 'Received at {0}: {1}' : 'Moved to {0}: {1}', t(wh(to).name), all.length > 3 ? t('{0} units, {1} products', all.reduce((k, l) => k + l.qty, 0), all.length) : goods(all))); clear() }
   const send = () => { const err = sendStock(from, to, all); if (err) return toast(t(err)); toast(t('Sent. It waits below until it comes.')); clear() }
   const come = (x: Transfer, got: Line[] | null) => { const err = got ? arriveStock(x.id, got) : 'Enter what has come, not more than was on the way'; if (err) return toast(t(err))
@@ -111,14 +120,15 @@ export function Transfers() {
   return <Page><div className="toolbar form"><WhSelect v={from} set={v => { setFrom(v); clear() }} label="Where from" sources /><ArrowRight size={15} className="faint" /><WhSelect v={to} set={setTo} label="To warehouse" />
     <select className="btn long" style={{ maxWidth: 260 }} value={pid} onChange={e => pick(e.target.value)} aria-label={t('Product')}><option value="">{t('Pick a product')}</option>{there.map(x => <option key={x.id} value={x.id}>{t(x.name)} ({left(x)})</option>)}</select>
     <label className="field" style={{ width: 110 }}><input type="number" min={1} value={qty} onChange={e => setQty(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && (receive ? move() : send())} placeholder={t('Units')} aria-label={t('Units')} /></label>
-    {buy && p && can('money') && <label className="field" style={{ width: 150 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><span className="small muted">{t('{0} each', cur())}</span></label>}
+    {buy && p && can('money') && <label className="field cost-f" style={{ width: 130 }}><input inputMode="decimal" value={price} onChange={e => setPrice(e.target.value)} onKeyDown={e => e.key === 'Enter' && ready && move()} placeholder={t('Price per unit')} aria-label={t('Price per unit')} /><select value={bcur} onChange={e => swap(e.target.value as BuyCur)} aria-label={t('Currency of the purchase')}>{(Object.keys(RATES) as BuyCur[]).map(c => <option key={c} value={c}>{SIGN[c]}</option>)}</select></label>}
+    {buy && p && abroad && can('money') && <label className="field" style={{ width: 150 }} title={t('Hryvnias for one {0} on the day of the purchase', SIGN[bcur])}><span className="small muted">{t('Rate')}</span><input inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} aria-label={t('Hryvnias for one {0} on the day of the purchase', SIGN[bcur])} aria-invalid={!(byHand(rate) > 0)} /><span className="small muted">₴</span></label>}
     <button className="btn" onClick={add} disabled={!filled}><Plus size={15} />{t('One more product')}</button>
     {buy && !arrived && <button className="btn" onClick={order} disabled={!ready}><Truck size={15} />{t('Mark as ordered')}</button>}
     {receive ? <button className="btn primary" onClick={move} disabled={!ready}><PackagePlus size={15} />{t('Receive the goods')}</button>
       : <><button className="btn primary" onClick={send} disabled={!ready}><Truck size={15} />{t('Send the goods')}</button><button className="btn" onClick={move} disabled={!ready}><ArrowLeftRight size={15} />{t('Move at once')}</button></>}
     {draft.length > 0 && <div style={{ flexBasis: '100%', display: 'grid', gap: 6 }} data-testid="draft">{draft.map(l => { const x = prod(l.productId)!; return <div key={l.productId} className="row gap6 small"><button className="btn ghost icon sm" onClick={() => setDraft(d => d.filter(y => y !== l))} aria-label={t('Remove {0}', t(x.name))}><Trash2 size={14} /></button><button className="btn ghost icon sm" onClick={() => edit(l)} aria-label={t('Change {0}', t(x.name))}><Pencil size={14} /></button>
-      <span>{t(x.name)} <span className="num">× {l.qty}</span></span>{buy && can('money') && <span className="muted num">{l.cost ? t('{0} each', money(l.cost, 2)) + ' = ' + money(l.cost * l.qty, 2) : t('no price')}</span>}</div> })}</div>}
-    {buy && can('money') && (p ? n > 0 : draft.length > 0) && <span className="small muted num">{!(cost >= 0) ? t('Enter the price as a number') : (total > 0 ? t('Goes to expenses: {0}', money(total, 2)) : t('No price, so no expense is written')) + (p && nextCost !== p.cost ? '. ' + t('Average cost: {0} → {1}', money(p.cost, 2), money(nextCost, 2)) : '')}</span>}
+      <span>{t(x.name)} <span className="num">× {l.qty}</span></span>{buy && can('money') && <span className="muted num">{l.cost ? (l.buy ? `${SIGN[l.buy.cur]}${l.buy.price.toFixed(2)} × ${l.buy.rate} = ` : '') + t('{0} each', money(l.cost, 2)) + ' = ' + money(l.cost * l.qty, 2) : t('no price')}</span>}</div> })}</div>}
+    {buy && can('money') && (p ? n > 0 : draft.length > 0) && <span className="small muted num">{!(cost >= 0) ? t(abroad && !(byHand(rate) > 0) ? 'Enter the rate: hryvnias for one unit of the currency' : 'Enter the price as a number') : (total > 0 ? t('Goes to expenses: {0}', money(total, 2)) : t('No price, so no expense is written')) + (abroad && p && cost > 0 ? ` (${t('{0} each', money(cost, 2))})` : '') + (p && nextCost !== p.cost ? '. ' + t('Average cost: {0} → {1}', money(p.cost, 2), money(nextCost, 2)) : '')}</span>}
     <span className="grow" /><Demo>Demo: without a waybill or a carrier, you mark yourself that the goods have come.</Demo></div>
     {incoming.length + road.length > 0 && <div style={{ display: 'grid', gap: 8, padding: '0 20px 14px', flex: 'none' }} data-testid="incoming"><b style={{ fontWeight: 550 }}>{t('On the way')}</b>
       {incoming.map(x => { const sum = x.lines.reduce((s, l) => s + l.qty * (l.cost ?? 0), 0); return <div key={x.id} className="card row wrap" style={{ padding: '10px 12px', gap: '8px 12px' }}><Truck size={16} className="faint" />

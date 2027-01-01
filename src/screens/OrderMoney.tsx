@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
-import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check, Coins } from 'lucide-react'
+import { Printer, Send, Link2, Copy, Eye, FileText, PackageCheck, Undo2, Check, Coins, Receipt as ReceiptIcon } from 'lucide-react'
 import { NOW, PAY, PAY_METHODS, REFUND_REASONS, HAND_METHODS, SELLER, canSendPayLink, canAskPart, askFor, linkSum, dueOf, payKey, isFull, prepayPatch, clock, customer, dayLabel, invoiceNo, money, payLinkState, payUrl, product, refundLeft, type Order, place } from '../data'
 import { Modal, Mark, useStore } from '../ui'
 import { can } from '../team'
-import { t, tn, cur, toShown, fromField, fromShown } from '../i18n'
+import { ibanShown, nextReceipt, receiptDue, receiptNo } from '../seller'
+import { imported } from '../stock'
+import { t, tn, cur, toShown, fromField, fromShown, inText } from '../i18n'
 
-type Open = 'pay' | 'invoice' | 'packing' | 'refund' | 'prepay' | 'ask' | null
+type Open = 'pay' | 'invoice' | 'packing' | 'receipt' | 'refund' | 'prepay' | 'ask' | null
 
 /** Pay link, documents and refund of one order: a section for the order card. */
 export function OrderMoney({ order: o }: { order: Order }) {
@@ -35,11 +37,13 @@ export function OrderMoney({ order: o }: { order: Order }) {
         {open_ && <button className="btn" onClick={() => setOpen('prepay')}><Coins size={15} />{t(part ? 'Take more money' : 'Take a prepayment')}</button>}
         <button className="btn" onClick={() => setOpen('invoice')}><FileText size={15} />{t('Invoice')}</button>
         <button className="btn" onClick={() => setOpen('packing')}><PackageCheck size={15} />{t('Packing slip')}</button>
+        {!imported(o) && (!!receiptDue(o) || !!o.receipts?.length) && <button className="btn" onClick={() => setOpen('receipt')}><ReceiptIcon size={15} />{t('Receipt')}{!!receiptDue(o) && !!o.receipts?.length && <span className="count num">1</span>}</button>}
         {left > 0 && can('refund') && <button className="btn" onClick={() => setOpen('refund')}><Undo2 size={15} />{t('Refund')}</button>}
       </div>
       {!!o.refunded && <p className="small muted" style={{ marginTop: 10 }}>{t('{0} of {1} refunded.', money(o.refunded, 2), money(o.total, 2))}</p>}
       {open === 'pay' && <PayPage order={o} onClose={() => setOpen(null)} />}
       {(open === 'invoice' || open === 'packing') && <OrderDoc order={o} kind={open} onClose={() => setOpen(null)} />}
+      {open === 'receipt' && <ReceiptDoc order={o} onClose={() => setOpen(null)} />}
       {(open === 'prepay' || open === 'ask') && <PrepayForm order={o} byLink={open === 'ask'} onClose={() => setOpen(null)} />}
       {open === 'refund' && <RefundForm order={o} onClose={() => setOpen(null)} />}
     </div>
@@ -77,14 +81,16 @@ function PayPage({ order: o, onClose }: { order: Order; onClose: () => void }) {
 
 /** Invoice (with prices) or packing slip (without). Printing uses the browser, which can also save a PDF. */
 function OrderDoc({ order: o, kind, onClose }: { order: Order; kind: 'invoice' | 'packing'; onClose: () => void }) {
-  const { chats, sendInvoice } = useStore()
+  const { chats, sendInvoice, toast } = useStore(), due = dueOf(o)
+  const goal = t('Payment for goods, invoice {0} of {1}', invoiceNo(o), dayLabel(o.createdAt)) + (SELLER.vat ? '' : ', ' + t('without VAT'))
+  const pay: [string, string][] = [['Recipient of the payment', SELLER.legal], [SELLER.kind === 'fop' ? 'Tax number' : 'Company code', SELLER.taxId], ['IBAN', ibanShown(SELLER.iban)], ...(SELLER.bank ? [['Bank', SELLER.bank] as [string, string]] : []), ['Purpose of the payment', goal]]
   const c = customer(o.customerId), inv = kind === 'invoice', pcs = o.items.reduce((s, i) => s + i.qty, 0)
   const hasChat = chats.some(ch => ch.saleOrderId === o.id || ch.customerId === o.customerId)
   return (
     <Modal onClose={onClose} title={inv ? t('Invoice') : t('Packing slip')} className="doc-modal" top>
       <div className="sec"><div className="paper doc" data-testid="order-doc">
         <div className="row between" style={{ alignItems: 'flex-start' }}>
-          <div><b style={{ fontSize: 16 }}>{SELLER.name}</b><div className="small">{SELLER.address}</div><div className="small">{SELLER.email}</div></div>
+          <div><b style={{ fontSize: 16 }}>{SELLER.name}</b><div className="small">{SELLER.legal}</div><div className="small">{SELLER.address}</div><div className="small">{SELLER.email}</div></div>
           <div style={{ textAlign: 'right' }}><b style={{ fontSize: 16 }}>{inv ? t('Invoice {0}', invoiceNo(o)) : t('Packing slip')}</b><div className="small num">{t('Order #{0}', o.num)}</div><div className="small">{dayLabel(inv ? o.createdAt : NOW)}</div></div></div>
         <div style={{ margin: '16px 0' }}><div className="small">{inv ? t('Bill to') : t('Ship to')}</div><b>{o.delivery?.name ?? c.name}</b>
           <div className="small">{o.delivery?.address ?? place(c)}</div><div className="small">{inv ? c.email : `${o.delivery?.phone ?? c.phone}, ${o.carrier}`}</div></div>
@@ -94,9 +100,12 @@ function OrderDoc({ order: o, kind, onClose }: { order: Order; kind: 'invoice' |
         {inv ? <div className="col gap6 paper-sum" style={{ marginLeft: 'auto', maxWidth: 260 }}><Lines o={o} />
           <div className="row between small"><span>{t('Payment')}</span><span>{t(PAY[payKey(o)].label)}{o.refunded && o.pay === 'paid' ? ', ' + t('{0} refunded', money(o.refunded, 2)) : ''}</span></div></div>
           : <p className="small" style={{ marginTop: 12 }}>{t('{0} {1} in this parcel.', pcs, tn(pcs, 'item', 'items'))}{o.note ? ' ' + t('Note: {0}', o.note) : ''}</p>}
-        {inv && <p className="small" style={{ marginTop: 14 }}>{t('No tax is shown: this demo does not calculate VAT or sales tax.')}</p>}
+        {inv && due > 0 && o.status !== 'cancelled' && <div className="doc-pay" data-testid="requisites"><b>{t('Payment details')}</b>{pay.map(([k, v]) => <div key={k}><span className="small">{t(k)}</span><span className={k === 'IBAN' ? 'num' : ''}>{v}</span></div>)}</div>}
+        {inv && <p className="small" style={{ marginTop: 14 }}>{t(SELLER.vat ? 'VAT is not shown apart: this demo does not calculate it.' : 'Without VAT: the seller is not a VAT payer.')}</p>}
       </div></div>
+      {inv && SELLER.demo && <p className="sec small muted">{t('The payment details are made up. Type yours in Settings, Business details.')}</p>}
       <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}>
+        {inv && due > 0 && o.status !== 'cancelled' && <button className="btn" onClick={() => { navigator.clipboard?.writeText([...pay.map(([k, v]) => `${t(k)}: ${v}`), `${t('Amount')}: ${money(due, 2)}`].join('\n')).catch(() => { }); toast(t('Payment details copied')) }}><Copy size={15} />{t('Copy the details')}</button>}
         {inv && hasChat && <button className="btn" onClick={() => { sendInvoice(o.id); onClose() }}><Send size={15} />{t('Send in the chat')}</button>}
         <button className="btn primary" onClick={() => window.print()}><Printer size={15} />{t('Print or save as PDF')}</button></div>
     </Modal>
@@ -142,4 +151,30 @@ function RefundForm({ order: o, onClose }: { order: Order; onClose: () => void }
       </form>
     </Modal>
   )
+}
+
+/** Receipts of an order. Demo: it looks like one and is counted like one, but no cash register service or tax office gets it. */
+function ReceiptDoc({ order: o, onClose }: { order: Order; onClose: () => void }) {
+  const { orders, patchOrder, toast } = useStore(), made = o.receipts ?? []
+  const [way, setWay] = useState('Card'), [pick, setPick] = useState(0)
+  const next = nextReceipt(o, orders, way, NOW), draft = !!next && pick >= made.length, r = draft ? next : made[Math.min(pick, made.length - 1)]
+  useEffect(() => { setPick(receiptDue(o) ? made.length : made.length - 1) }, [made.length])   // eslint-disable-line react-hooks/exhaustive-deps
+  if (!r) return null
+  const whole = r.kind === 'sale' && r.sum === o.total
+  const issue = () => { patchOrder(o.id, { receipts: [...made, next!] }, `${next!.kind === 'sale' ? 'Demo receipt' : 'Demo return receipt'} ${receiptNo(next!.no)}: ${inText(next!.sum)}`); toast(t('Demo receipt issued')) }
+  return <Modal onClose={onClose} title={t('Receipt for order #{0}', o.num)} className="doc-modal" top>
+    {made.length + (next ? 1 : 0) > 1 && <div className="sec row wrap gap6">{made.map((x, i) => <button key={x.no} className={'btn sm' + (i === pick ? ' primary' : '')} onClick={() => setPick(i)}>{receiptNo(x.no)}</button>)}{next && <button className={'btn sm' + (draft ? ' primary' : '')} onClick={() => setPick(made.length)}>{t('New')}</button>}</div>}
+    <div className="sec"><div className="paper doc receipt" data-testid="receipt">
+      <div style={{ textAlign: 'center' }}><b>{SELLER.legal}</b><div className="small">{t(SELLER.kind === 'fop' ? 'Tax number' : 'Company code')} {SELLER.taxId}</div><div className="small">{SELLER.address}</div><b style={{ display: 'block', marginTop: 8 }}>{t(r.kind === 'sale' ? 'Sale receipt' : 'Return receipt')}</b></div>
+      <div className="col gap6 paper-sum" style={{ marginTop: 10 }}>{o.items.map((it, i) => { const p = product(it.productId); return <div key={i}><div>{p.uktzed ? p.uktzed + ' ' : ''}{t(p.name)}</div><div className="row between small"><span className="num">{it.qty} × {money(it.price, 2)}</span><span className="num">{money(it.qty * it.price, 2)}</span></div></div> })}</div>
+      <div className="col gap6 paper-sum" style={{ marginTop: 10 }}>{o.shipping > 0 && <div className="row between small"><span>{t('Delivery')}</span><span className="num">{money(o.shipping, 2)}</span></div>}{o.discount > 0 && <div className="row between small"><span>{t('Discount')}</span><span className="num">−{money(o.discount, 2)}</span></div>}
+        {!whole && <div className="row between small"><span>{t('Order total')}</span><span className="num">{money(o.total, 2)}</span></div>}
+        <div className="row between" style={{ fontWeight: 650, fontSize: 16 }}><span>{t(r.kind === 'return' ? 'Given back' : whole ? 'Total' : 'Paid by this receipt')}</span><span className="num" data-testid="receipt-sum">{money(r.sum, 2)}</span></div>
+        <div className="row between small"><span>{t('Payment method')}</span><span>{t(r.way)}</span></div><div className="small">{t(SELLER.vat ? 'VAT is not shown apart: this demo does not calculate it.' : 'Without VAT: the seller is not a VAT payer.')}</div></div>
+      <div className="small paper-sum" style={{ marginTop: 10, textAlign: 'center' }}>{draft ? t('Not issued yet') : <span className="num">{receiptNo(r.no)}, {dayLabel(r.at)}, {clock(r.at)}</span>}<b style={{ display: 'block' }}>{t('Demo, not a fiscal receipt')}</b></div>
+    </div>
+      <p className="small muted" style={{ marginTop: 10 }}>{t('Demo: the receipt is not registered anywhere. A real one needs a cash register service linked to the tax office.')}</p></div>
+    <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}>{draft ? <><label className="row gap6"><span className="small muted">{t('Payment method')}</span><select className="btn" value={way} onChange={e => setWay(e.target.value)}>{HAND_METHODS.map(m => <option key={m} value={m}>{t(m)}</option>)}</select></label><button className="btn primary" onClick={issue}><ReceiptIcon size={15} />{t('Issue a demo receipt')}</button></>
+      : <button className="btn primary" onClick={() => window.print()}><Printer size={15} />{t('Print or save as PDF')}</button>}</div>
+  </Modal>
 }

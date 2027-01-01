@@ -29,12 +29,13 @@ export interface Store {
   templates: Template[]; setTemplates: (fn: (t: Template[]) => Template[]) => void
   /** The chat to show when the Chats screen opens. */
   focusChat: string | null
-  /** A cancellation is asked about first: `done` runs once the orders have moved, `sure` skips the question. */
+  /** A cancellation is asked about first, and a parcel that leaves is asked for its tracking number: `done` runs once the orders have moved, `sure` skips the question. */
   setStatus: (ids: string[], s: OrderStatus, sub?: string, done?: () => void, sure?: boolean) => void
   /** `chatId` links the order to the chat it came from and moves that chat's stage. */
   addOrder: (o: Order, chatId?: string, /** how the money came, when the order is already paid or has a prepayment */ method?: string) => void
   /** Change fields of one order and optionally add a line to its history. */
   patchOrder: (id: string, patch: Partial<Order>, event?: string, /** done by the buyer: the line in the history is not signed */ buyer?: boolean) => void
+  /** The parcel leaves, or its number is corrected: the number goes to the buyer's chat when that rule is on (true). Null when the warehouse lacks goods. */ ship: (id: string, d: { carrier: string; tracking: string; address?: string; sub?: string }) => boolean | null
   /** Other goods in an order that has not shipped: false when it cannot be done (the reason is shown). */ setItems: (id: string, items: OrderItem[]) => boolean
   /** Status of every product on every channel. */
   listings: Listings
@@ -201,7 +202,7 @@ function MultiList({ value, options, onChange, onAdd, locked }: { value: string[
     {!onAdd && value.length > locked.length && <button type="button" className="btn sm ghost" onClick={() => onChange(locked)}>{t('Clear')}</button>}</>
 }
 export function Seg<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; title?: string }[] }) {
-  return <div className="seg" role="tablist">{options.map(o => <button key={o.value} role="tab" aria-selected={o.value === value} title={o.title} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>
+  return <div className="seg" role="tablist">{options.map(o => <button key={o.value} type="button" role="tab" aria-selected={o.value === value} title={o.title} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>)}</div>
 }
 
 export function Drawer({ onClose, children }: { onClose: () => void; children: ReactNode }) {

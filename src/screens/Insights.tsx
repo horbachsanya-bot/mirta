@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowDownLeft, ChartColumn, ArrowUpRight, PackageX, Pencil, Plus, Trash2 } from 'lucide-react'
 import { CHANNELS, CHANNEL_IDS, TEAM, PIPELINES, MAIN_PIPE, pipeOf, PRODUCTS, product, NOW, DAY, SLA_MIN, money, dayLabel, clock, orderProfit, chatStats, sourceStats, conversion, periodBefore, growth, LEAD_SOURCES, AD_SOURCES, isLate, waitingSince, ledger, EXPENSE_CATS, INCOME_CATS, type ChannelId, type Txn } from '../data'
 import { useStore, useQuick, QUICK, Filters, Bars, Delta, Seg, Channel, Mark, Avatar, Thumb, Spark, Badge, freeText } from '../ui'
+import { returnLoss } from '../delivery'
 import { t, tn, cur, toShown, fromField, getLocale } from '../i18n'
 
 /** A whole phrase in the right form for a count: {0} is the count, extra arguments fill {1}, {2}… */
@@ -117,7 +118,7 @@ export function Analytics() {
         <div className="kpi"><div className="row between small muted">{t('Revenue')}{up !== undefined && <Delta v={up} title={than} />}</div><div className="big num" style={{ marginTop: 6 }}>{money(rev)}</div><span className="small faint">{than}</span></div>
         <div className="kpi"><div className="row between small muted">{t('Conversion')}{conv.delta !== undefined && <Delta v={conv.delta} unit={' ' + t('pts')} title={than} />}</div><div className="big num" style={{ marginTop: 6 }}>{conv.rate}%</div><span className="small faint">{t('{0} of {1} sales chats became orders', conv.won, conv.chats)}{chan ? ', ' + t('all channels together') : ''}</span></div>
         <div className="kpi"><div className="row between small muted">{t('Left after all costs')}{upLeft !== undefined && <Delta v={upLeft} title={than} />}</div><div className="big num" style={{ marginTop: 6, color: 'var(--tone-green)' }}>{money(left)}</div><span className="small faint">{tp(good.length, '{1}% of revenue, {0} order', '{1}% of revenue, {0} orders', Math.round((left / (rev || 1)) * 100))}</span></div>
-        <div className="kpi"><div className="small muted">{t('Returned')}</div><div className="big num" style={{ marginTop: 6 }}>{((returned / Math.max(period.length, 1)) * 100).toFixed(1)}%</div><span className="small faint">{tp(period.length, '{1} of {0} order', '{1} of {0} orders', returned)}</span></div>
+        <div className="kpi"><div className="small muted">{t('Returned')}</div><div className="big num" style={{ marginTop: 6 }}>{((returned / Math.max(period.length, 1)) * 100).toFixed(1)}%</div><span className="small faint">{tp(period.length, '{1} of {0} order', '{1} of {0} orders', returned)}{returnLoss(period) > 0 && '. ' + t('Returns cost {0}', money(returnLoss(period)))}</span></div>
         <div className="kpi"><div className="small muted">{t('Cancelled')}</div><div className="big num" style={{ marginTop: 6 }}>{((cancelled / Math.max(period.length, 1)) * 100).toFixed(1)}%</div><span className="small faint">{tp(period.length, '{1} of {0} order', '{1} of {0} orders', cancelled)}</span></div>
       </div>
       {(tab === 'sales' || tab === 'sources') && <Dashboard embed={{ show: tab === 'sales' ? 'chart' : 'sources', days, chan, setChan }} />}

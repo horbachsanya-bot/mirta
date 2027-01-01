@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { priceNow, readCode, itemsOff, codeOff, codeFits, codeTaken, WAREHOUSES, whOf, notShipped, lacking, overPromised, toReceive, goodUnits, openWh, itemsLocked, lacksFree, mayLack, withItems, imported, MAIN, type PromoCode } from '../stock'
 import { Search, Check, ArrowUp, ArrowDown, X, Printer, Download, Copy, MessageCircle, Plus, Minus, Trash2, Sparkles, ShieldAlert, Upload, PackagePlus, Pencil, UserRound, StickyNote, SendHorizontal, Kanban, List } from 'lucide-react'
-import { inUse, CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, GONE, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, type Product, type Family, families, familyOf, optionsOf, switchTo, SWATCH, place, normPhone, deliveryErrors } from '../data'
+import { inUse, CHANNELS, CHANNEL_IDS, STATUSES, STATUS_IDS, subsOf, statusLabel, PAY, payKey, dueOf, HAND_METHODS, type PayKey, TEAM, PRODUCTS, GONE, CUSTOMERS, NOW, DAY, ME, customer, product, member, money, ago, clock, dayLabel, orderProfit, periodBefore, growth, refundLeft, buyerRisk, RISK, CARRIERS, etaOf, beforeNewYear, type Order, type OrderStatus, type ChannelId, type PayStatus, type OrderItem, type Product, type Family, families, familyOf, optionsOf, switchTo, SWATCH, place, normPhone, deliveryErrors, deliveryCost, newCustomer, twinOf } from '../data'
 import { OrderMoney } from './OrderMoney'
 import { useStore, Filters, Seg, Delta, Spark, Tag, QUICK, Channel, Mark, StatusSelect, StatusOptions, readStatus, PayBadge, Avatar, Thumb, Opts, baseName, Drawer, Modal, StatusBadge, Badge, type OrderPreset } from '../ui'
 import { TAG_PRESETS } from '../data'
-import Shipment from './Shipment'
+import Shipment, { PointPicker, ShipOrders } from './Shipment'
+import { OWN } from '../delivery'
 import ImportData from './ImportData'
 import { fire, ruleOn } from '../automations'
-import { t, tn, forBuyer, getLocale, cur, fromShown, inText, kop } from '../i18n'
+import { t, tn, forBuyer, getLocale, cur, fromShown, fromField, toShown, inText, kop } from '../i18n'
 import { can, canOpen, canPassChat } from '../team'
 
 const pcs = (o: Order) => { const n = o.items.reduce((s, i) => s + i.qty, 0); return n + ' ' + tn(n, 'pc', 'pcs') }
@@ -157,7 +158,9 @@ export default function Orders() {
 export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () => void }) {
   const { setStatus, payOrder, patchOrder, moveStock, toast, go, openChat, chats, orders, extra, custEdits } = useStore()
   const [tab, setTab] = useState<'main' | 'chat' | 'history'>('main'), [editing, setEditing] = useState(false), [note, setNote] = useState('')
-  const [shipping, setShipping] = useState(false), [toWh, setBack] = useState(''), back = toWh || (whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN), [good, setGood] = useState(() => o.items.map(i => String(i.qty)))
+  const [shipping, setShipping] = useState(false), [toWh, setBack] = useState(''), back = toWh || (whOf(o.warehouse).removed ? MAIN : o.warehouse ?? MAIN), [good, setGood] = useState(() => o.items.map(i => String(i.qty))), [fixing, setFixing] = useState(false)
+  // a parcel refused at the counter goes back at the shop's cost; a buyer who returns goods usually pays for the way back
+  const refused = o.sub === 'refused' || o.pay === 'cod' || o.pay === 'unpaid', guess = refused ? deliveryCost(o) : 0, [wayTyped, setWay] = useState<string | null>(null), wayText = wayTyped ?? (guess ? toShown(guess).toFixed(2) : ''), way = wayText.trim() ? fromField(Number(wayText.replace(/\s/g, '').replace(',', '.')), guess) : 0, badWay = !(way >= 0)
   const c = customer(o.customerId), m = member(o.managerId)
   const markPaid = () => payOrder(o.id, false)   // the built-in automation: a paid new order is confirmed without a click
   const sub = o.items.reduce((s, i) => s + i.qty * i.price, 0)
@@ -168,9 +171,9 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
   const mine = orders.filter(x => x.customerId === c.id)
   const units = o.items.reduce((s, i) => s + i.qty, 0), goodLines = goodUnits(o.items, good)
   const loss = goodLines ? orderProfit({ ...o, received: { wh: back, units: 0, lines: goodLines } }).goods : 0, lost = o.received ? orderProfit(o).goods : 0   // damaged units at cost
-  const takeBack = () => { if (!goodLines) return
+  const takeBack = () => { if (!goodLines || badWay) return
     const n = goodLines.reduce((s, l) => s + l.qty, 0), again = GONE.filter(p => goodLines.some(l => l.productId === p.id)).map(p => t(p.name)).join(', '), err = n ? moveStock('return', back, goodLines) : null; if (err) return toast(t(err))
-    patchOrder(o.id, { received: { at: NOW, wh: back, units: n, lines: goodLines } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
+    patchOrder(o.id, { received: { at: NOW, wh: back, units: n, lines: goodLines, back: way || undefined } }, n ? `Goods taken back: ${whOf(back).name}, ${n} of ${units}` : 'Return closed: no good units')
     toast(n ? t('Goods taken back: {0}, {1} of {2}', t(whOf(back).name), n, units) + (again ? '. ' + t('Back in the catalogue: {0}', again) : '') : t('Return closed: no good units')) }
   const from = o.warehouse ?? MAIN, short = lacking(o, PRODUCTS, extra), tight = overPromised(o, PRODUCTS, extra, orders)
   return (
@@ -196,9 +199,10 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
             <span className="field" style={{ width: 70 }}><input type="number" inputMode="numeric" min={0} max={it.qty} value={good[i]} onChange={e => setGood(g => g.map((x, j) => j === i ? e.target.value : x))} aria-label={t('Good units of {0}', t(p.name))} /></span>
             <span className="small muted num" style={{ minWidth: 40 }}>{t('of {0}', it.qty)}</span></label> })}
           {goodLines && GONE.some(p => goodLines.some(l => l.productId === p.id)) && <div className="hint t-amber" data-testid="comes-back"><PackagePlus size={15} /><span>{t('Removed from the catalogue: {0}. Good units bring it back, paused in the shops.', GONE.filter(p => goodLines.some(l => l.productId === p.id)).map(p => t(p.name)).join(', '))}</span></div>}
+          {can('money') && <label className="row gap6"><span className="grow">{t('Delivery back, paid by the shop')}</span><span className="field" style={{ width: 116 }}><input inputMode="decimal" value={wayText} onChange={e => setWay(e.target.value)} placeholder="0" aria-label={t('Delivery back, paid by the shop')} aria-invalid={badWay} data-testid="way-back" /><span className="small muted">{cur()}</span></span></label>}
           <div className="row gap6 wrap"><select className="btn sm" value={back} onChange={e => setBack(e.target.value)} aria-label={t('To warehouse')}>{openWh().map(w => <option key={w.id} value={w.id}>{t(w.name)}</option>)}</select>
-            <button className="btn sm primary" disabled={!goodLines} onClick={takeBack}><PackagePlus size={14} />{t(goodLines && !goodLines.length ? 'Close without goods' : 'Take the goods back')}</button></div>
-          {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}{loss > 0.005 && can('money') && <b style={{ fontWeight: 550, display: 'block', color: 'var(--tone-red)' }}>{t('Loss on damaged goods: {0}. It goes to Money.', money(loss, 2))}</b>}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
+            <button className="btn sm primary" disabled={!goodLines || badWay} onClick={takeBack}><PackagePlus size={14} />{t(goodLines && !goodLines.length ? 'Close without goods' : 'Take the goods back')}</button></div>
+          {goodLines ? <div className="small muted">{t('Leave only the good units: damaged ones do not go into stock.')}{loss > 0.005 && can('money') && <b style={{ fontWeight: 550, display: 'block', color: 'var(--tone-red)' }}>{t('Loss on damaged goods: {0}. It goes to Money.', money(loss, 2))}</b>}{way > 0 && can('money') && <b style={{ fontWeight: 550, display: 'block' }}>{t('The way back, {0}, goes to expenses in Money.', money(way, 2))}</b>}</div> : <div className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('Enter a whole number, not more than was in the order.')}</div>}</div>}
         {(() => { const r = buyerRisk(c.id, orders); return r.level !== 'ok' && o.status !== 'delivered' && o.status !== 'returned' && o.status !== 'cancelled' && <div className="sec" data-testid="buyer-risk"><div className={'hint t-' + RISK[r.level].tone}><ShieldAlert size={16} /><span><b style={{ fontWeight: 600 }}>{t(RISK[r.level].label)}.</b> {t('This buyer cancelled or returned {0} of {1} orders.', r.bad, r.all)} {o.pay === 'paid' ? t('This order is already paid.') : t(RISK[r.level].advice)}</span></div></div> })()}
 
         <div className="sec row wrap" style={{ alignItems: 'flex-start', gap: '12px 16px' }}>
@@ -228,9 +232,9 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
             <span>{t('Ships from')}</span>{notShipped(o) ? <span className="col gap4" style={{ alignItems: 'flex-start' }}><select className="btn sm" style={{ maxWidth: '100%' }} value={from} onChange={e => patchOrder(o.id, { warehouse: e.target.value }, `Ships from: ${whOf(e.target.value).name}`)} aria-label={t('Ships from')}>{WAREHOUSES.filter(w => !w.removed || w.id === from).map(w => <option key={w.id} value={w.id}>{t(w.name)}, {t(w.city)}</option>)}</select>
               {short.length > 0 && <span className="small" style={{ color: 'var(--tone-red)' }}>{t('Not enough there: {0}', short.map(p => t(p.name)).join(', '))}</span>}
               {tight.length > 0 && <span className="small" style={{ color: 'var(--tone-amber)' }}>{t('Not enough there for all its orders, other warehouses have some: {0}', tight.map(p => t(p.name)).join(', '))}</span>}</span> : <span>{t(whOf(from).name)}, {t(whOf(from).city)}</span>}
-            {o.received && <><span>{t('Goods taken back')}</span><span>{o.received.units ? t('{0}, {1} of {2}', t(whOf(o.received.wh).name), o.received.units, units) : t('no good units')}{lost > 0.005 && can('money') && <span className="small" style={{ color: 'var(--tone-red)', display: 'block' }}>{t('Loss: {0}', money(lost, 2))}</span>}</span></>}
-            <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{o.carrier}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
-            <span>{t('Tracking')}</span><span className="num">{o.tracking || <span className="faint">{t('Added when the parcel ships')}</span>}</span>
+            {o.received && <><span>{t('Goods taken back')}</span><span>{o.received.units ? t('{0}, {1} of {2}', t(whOf(o.received.wh).name), o.received.units, units) : t('no good units')}{lost > 0.005 && can('money') && <span className="small" style={{ color: 'var(--tone-red)', display: 'block' }}>{t('Loss: {0}', money(lost, 2))}</span>}{!!o.received.back && can('money') && <span className="small muted" style={{ display: 'block' }}>{t('Delivery back: {0}', money(o.received.back, 2))}</span>}</span></>}
+            <span>{t('Carrier')}</span><span className="row gap6"><Mark name={o.carrier} size="xs" />{t(o.carrier)}{o.eta ? t(', expected {0}', dayLabel(o.eta)) : ''}</span>
+            <span>{t('Tracking')}</span><span className="num row gap6">{o.tracking || <span className="faint">{t(o.carrier === OWN ? 'No number: handed over without a carrier' : 'Added when the parcel ships')}</span>}{o.status === 'shipped' && can('sales') && <button className="btn ghost icon sm" onClick={() => setFixing(true)} aria-label={t('Change the tracking number')} title={t('Change the tracking number')}><Pencil size={13} /></button>}</span>
             <span>{t('Payment')}</span><span className="row gap6 wrap"><PayBadge p={payKey(o)} />{payKey(o) === 'part' && <span className="small muted">{o.pay === 'cod' ? t('{0} on delivery', money(dueOf(o), 2)) : t('{0} left to pay', money(dueOf(o), 2))}</span>}{!!o.refunded && o.pay === 'paid' && <span className="small muted">{t('{0} refunded', money(o.refunded, 2))}</span>}</span>
             {o.note && <><span>{t('Note for the warehouse')}</span><span>{o.note}</span></>}</div></div>
 
@@ -246,6 +250,7 @@ export function OrderDrawer({ order: o, onClose }: { order: Order; onClose: () =
         {o.status === 'shipped' && <button className="btn primary" onClick={() => setStatus([o.id], 'delivered')}>{t('Mark as delivered')}</button>}
       </div>
       {shipping && <Shipment order={o} onClose={() => setShipping(false)} />}
+      {fixing && <ShipOrders ids={[o.id]} fix onClose={() => setFixing(false)} onDone={() => setFixing(false)} />}
     </Drawer>
   )
 }
@@ -317,21 +322,26 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
   const [phone, setPhone] = useState(customer(cust).phone)
   const [address, setAddress] = useState(preset?.address ?? place(customer(cust)))
   const [carrier, setCarrier] = useState(preset?.carrier ?? 'DPD')
-  const pickCustomer = (id: string) => { setCust(id); const c = customer(id); setRecipient(c.name); setPhone(c.phone); setAddress(place(c)) }
+  // a buyer who is not in the list yet: the recipient below becomes their card
+  const [fresh, setFresh] = useState(false), [email, setEmail] = useState(''), [city, setCity] = useState(''), twin = fresh ? twinOf(CUSTOMERS, normPhone(phone) ?? '', email) : undefined, home = fresh ? city.trim() : place(customer(cust))
+  const pickCustomer = (id: string) => { setFresh(false); setCust(id); const c = customer(id); setRecipient(c.name); setPhone(c.phone); setAddress(place(c)) }
   const sub = items.reduce((s, i) => s + i.qty * i.price, 0)
   // a promo code takes its percent off the goods, on top of promo prices
   const [codeText, setCodeText] = useState(''), [code, setCode] = useState<PromoCode | null>(null), [codeErr, setCodeErr] = useState('')
-  const taken = !!code && codeTaken(code, cust, orders), fits = code && !taken && codeFits(code, sub) ? code : null, off = fits ? itemsOff(items, fits.pct) : 0, live = off > 0 || !sub ? fits : null, held = !!live && off < codeOff(sub, live.pct),   // held: the minimum price of a product stopped the discount
+  const taken = !!code && !fresh && codeTaken(code, cust, orders), fits = code && !taken && codeFits(code, sub) ? code : null, off = fits ? itemsOff(items, fits.pct) : 0, live = off > 0 || !sub ? fits : null, held = !!live && off < codeOff(sub, live.pct),   // held: the minimum price of a product stopped the discount
      total = kop(sub - off)
   // a prepayment is typed in the shown currency; it must leave something to pay. It has come already, or (`link`) the buyer is asked for it
   const part = pay === 'paid' || !pre.trim() ? 0 : fromShown(Number(pre.replace(/\s/g, '').replace(',', '.'))), noItem = items.some(i => !i.productId), badPre = !noItem && !(part >= 0 && part < total)
   const byLink = method === 'link' && pay !== 'paid', ask = byLink ? part : 0, prepaid = byLink ? 0 : part, how = method === 'link' ? HAND_METHODS[0] : method
   const errs = deliveryErrors({ name: recipient, phone, address }), [tried, setTried] = useState(false), box = useRef<HTMLDivElement>(null), short = lacksFree(items, PRODUCTS), stop = short.length > 0 && !mayLack(readStatus(status)[1])
+  const badMail = fresh && !!email.trim() && !/^\S+@\S+\.\S+$/.test(email.trim())
   const wrong = (k: keyof typeof errs, v: string) => tried || v.trim() ? errs[k] : undefined, said = [wrong('name', recipient), wrong('phone', phone), wrong('address', address)].filter(Boolean) as string[]
   const applyCode = () => { const r = readCode(codes, codeText); if (typeof r === 'string') { setCode(null); setCodeErr(r) } else { setCode(r); setCodeErr(''); setCodeText('') } }
   const save = () => {
-    if (Object.keys(errs).length) { setTried(true); setTimeout(() => box.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus()); return }   // the button may be far below the field
-    const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: cust, channel: chan, status: readStatus(status)[0], sub: readStatus(status)[1] === 'prepay' && (prepaid || pay === 'paid') ? undefined : readStatus(status)[1], pay, items, shipping: 0, discount: off, total, promoCode: live?.code, prepaid: prepaid || undefined,
+    if (Object.keys(errs).length || badMail || twin) { setTried(true); setTimeout(() => box.current?.querySelector<HTMLInputElement>('[aria-invalid="true"]')?.focus()); return }   // the button may be far below the field
+    let buyer = cust
+    if (fresh) { const c = newCustomer(CUSTOMERS, { name: recipient, phone, email, city, channel: chan }); if (typeof c === 'string') return setTried(true); CUSTOMERS.push(c); buyer = c.id }   // the shared demo list, as on Customers
+    const o: Order = { id: 'o' + Date.now(), num: Math.max(...orders.map(o => o.num)) + 1, createdAt: NOW, customerId: buyer, channel: chan, status: readStatus(status)[0], sub: readStatus(status)[1] === 'prepay' && (prepaid || pay === 'paid') ? undefined : readStatus(status)[1], pay, items, shipping: 0, discount: off, total, promoCode: live?.code, prepaid: prepaid || undefined,
       carrier, tracking: '', managerId: manager, comment: comment.trim() || undefined, note, payLink: preset?.chatId && pay === 'unpaid' && !ask ? { sentAt: NOW } : undefined, delivery: { name: recipient.trim(), phone: normPhone(phone)!, address: address.trim() }, eta: etaOf(carrier), events: [{ at: NOW, text: 'Order created by hand', by: ME.name }, ...(live ? [{ at: NOW, text: held ? `Promo code ${live.code} applied, −${inText(off)}: the rest is held by the minimum price` : `Promo code ${live.code} applied, −${live.pct}%`, by: ME.name }] : []), ...(prepaid ? [{ at: NOW, text: `Prepayment received: ${inText(prepaid)}, ${how}`, by: ME.name }] : [])] }
     items.forEach(it => { product(it.productId).reserved += it.qty })   // reserve stock right away (demo data is mutable)
     addOrder(o, preset?.chatId, pay === 'paid' || prepaid ? how : undefined); onClose()
@@ -348,10 +358,17 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
     <Modal onClose={onClose} title={preset?.chatId ? t('New order from chat') : t('New order')}>
       {preset?.chatId && (preset.items || noItem) && <div className="hint" style={{ margin: '14px 20px 0' }}><Sparkles size={15} /><span>{t(preset.items ? 'Filled in from the conversation. Check the items before you create the order.' : 'The product is not clear from the conversation: pick it yourself.')}</span></div>}
       <div className="sec col gap16">
-        <div className="row" style={{ alignItems: 'flex-end' }}>
-          <label className="grow"><span className="label">{t('Customer')}</span><select className="btn" style={{ width: '100%' }} value={cust} onChange={e => pickCustomer(e.target.value)}>{CUSTOMERS.filter(c => !c.mergedInto || c.id === cust).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+        <div className="row wrap" style={{ alignItems: 'flex-end' }}>
+          <label style={{ flex: '1 1 190px', minWidth: 0 }}><span className="label">{t('Customer')}</span><select className="btn" style={{ width: '100%' }} value={fresh ? 'new' : cust} data-testid="new-buyer" onChange={e => { if (e.target.value !== 'new') return pickCustomer(e.target.value); setFresh(true); setRecipient(''); setPhone(''); setAddress('') }}>{!preset?.chatId && <option value="new">{t('+ New customer')}</option>}{CUSTOMERS.filter(c => !c.mergedInto || c.id === cust).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           <label><span className="label">{t('Channel')}</span><select className="btn" value={chan} onChange={e => setChan(e.target.value as ChannelId)}>{CHANNEL_IDS.map(c => <option key={c} value={c}>{t(CHANNELS[c].name)}</option>)}</select></label>
         </div>
+        {fresh && <div className="col" style={{ gap: 8 }} data-testid="fresh">
+          <div className="row wrap"><label style={{ flex: '1 1 180px', minWidth: 0 }}><span className="label">{t('Full name')}</span><span className="field"><input autoFocus value={recipient} onChange={e => setRecipient(e.target.value)} autoComplete="off" aria-invalid={!!wrong('name', recipient)} /></span></label>
+            <label style={{ flex: '1 1 156px', minWidth: 0 }}><span className="label">{t('Phone')}</span><span className="field"><input type="tel" value={phone} onChange={e => setPhone(e.target.value)} autoComplete="off" placeholder="+380 67 123 45 67" aria-invalid={!!wrong('phone', phone) || !!twin} /></span></label></div>
+          <div className="row wrap"><label style={{ flex: '1 1 180px', minWidth: 0 }}><span className="label">{t('Email')}</span><span className="field"><input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="off" placeholder={t('Optional')} aria-invalid={badMail} /></span></label>
+            <label style={{ flex: '1 1 156px', minWidth: 0 }}><span className="label">{t('City')}</span><span className="field"><input value={city} onChange={e => setCity(e.target.value)} autoComplete="off" placeholder={t('Optional')} /></span></label></div>
+          {twin ? <div className="hint t-amber"><UserRound size={15} /><span className="grow">{t('This contact is already on the card of {0}', twin.name)}</span><button type="button" className="btn sm" onClick={() => pickCustomer(twin.id)}>{t('Take this card')}</button></div>
+            : badMail ? <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t('This does not look like an email')}</span> : <span className="small muted">{t('The card is saved together with the order.')}</span>}</div>}
         <div><span className="label">{t('Items')}</span>
           <ItemLines items={items} setItems={setItems} /><Short list={short} stop={stop} /></div>
         <div className="row" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -365,11 +382,12 @@ export function NewOrder({ customerId, preset, onClose }: { customerId?: string;
         {ask > 0 && !badPre && !noItem && <p className="small muted" style={{ marginTop: -8 }} data-testid="new-ask">{t(pay === 'cod' ? 'The buyer gets a link for {0} and pays {1} on delivery.' : 'The buyer gets a link for {0}, {1} is left for later.', money(ask, 2), money(total - ask, 2))}</p>}
         <div ref={box}><span className="label">{t('Delivery')}</span>
           <div className="col" style={{ gap: 8 }}>
-            <div className="row wrap"><label className="field" style={{ flex: '1 1 110px', minWidth: 0 }}><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} aria-invalid={!!wrong('name', recipient)} placeholder={t('Recipient')} /></label><label className="field" style={{ flex: '1 1 156px', minWidth: 0 }}><input value={phone} onChange={e => setPhone(e.target.value)} type="tel" aria-label={t('Phone')} aria-invalid={!!wrong('phone', phone)} placeholder="+380 67 123 45 67" /></label></div>
+            {!fresh && <div className="row wrap"><label className="field" style={{ flex: '1 1 110px', minWidth: 0 }}><input value={recipient} onChange={e => setRecipient(e.target.value)} aria-label={t('Recipient')} aria-invalid={!!wrong('name', recipient)} placeholder={t('Recipient')} /></label><label className="field" style={{ flex: '1 1 156px', minWidth: 0 }}><input value={phone} onChange={e => setPhone(e.target.value)} type="tel" aria-label={t('Phone')} aria-invalid={!!wrong('phone', phone)} placeholder="+380 67 123 45 67" /></label></div>}
             <div className="row wrap"><label className="field" style={{ flex: '1 1 200px' }}><input value={address} onChange={e => setAddress(e.target.value)} aria-label={t('Address or pickup point')} aria-invalid={!!wrong('address', address)} placeholder={t('Address or pickup point')} /></label>
               <select className="btn" style={{ flex: '0 1 auto', minWidth: 178 }} value={carrier} onChange={e => setCarrier(e.target.value)} aria-label={t('Carrier')}>{Object.entries(CARRIERS).map(([k, v]) => <option key={k} value={k}>{k}, {money(v.price, 2)}</option>)}</select></div>
+            <PointPicker carrier={carrier} address={address || home} onPick={setAddress} />
             {said.length > 0 ? <div className="small" role="alert" data-testid="delivery-errors" style={{ color: 'var(--tone-red)' }}>{said.map(x => <div key={x}>{t(x)}</div>)}</div>
-              : address.trim() === place(customer(cust)) && <div className="small" data-testid="only-city" style={{ color: 'var(--tone-amber)' }}>{t('Only the city is here. Add the street or the number of the pickup point.')}</div>}
+              : !!home && address.trim() === home && <div className="small" data-testid="only-city" style={{ color: 'var(--tone-amber)' }}>{t('Only the city is here. Add the street or the number of the pickup point.')}</div>}
             <div className="row gap6 small muted" data-testid="promise">{t('Arrives by {0} with {1}.', dayLabel(etaOf(carrier)), carrier)}{beforeNewYear(carrier) ? <Badge tone="green" dot={false}>{t('Before New Year')}</Badge> : <Badge tone="amber" dot={false}>{t('May miss New Year')}</Badge>}</div>
           </div></div>
         <div className="row wrap" style={{ alignItems: 'flex-end' }}>
@@ -394,6 +412,7 @@ function WhatIsLeft({ o }: { o: Order }) {
     { label: t('Goods at cost'), v: p.goods, c: 'var(--tone-gray)' },
     { label: t('{0} fee', t(CHANNELS[o.channel].name)), v: p.fee, c: CHANNELS[o.channel].color },
     { label: t('Delivery cost'), v: p.delivery, c: 'var(--tone-blue)' },
+    ...(p.back ? [{ label: t('Delivery back'), v: p.back, c: 'var(--tone-red)' }] : []),
     { label: t('Ads share'), v: p.ads, c: 'var(--tone-amber)' },
   ]
   const tone = p.profit < 0 ? 'var(--tone-red)' : p.margin < 0.1 ? 'var(--tone-amber)' : 'var(--tone-green)'
@@ -408,7 +427,8 @@ function WhatIsLeft({ o }: { o: Order }) {
         {parts.map(x => <div key={x.label} className="row between muted"><span className="row gap6"><i className="dot" style={{ background: x.c }} />{x.label}</span><span>−{money(x.v, 2)}</span></div>)}
         <div className="row between" style={{ fontWeight: 650, fontSize: 15, color: tone }}><span className="row gap6"><i className="dot" style={{ background: tone }} />{p.profit < 0 ? t('You lose on this order') : t('You keep')}</span><span>{p.profit < 0 ? '−' : ''}{money(Math.abs(p.profit), 2)}</span></div>
       </div>
-      {p.profit < 0 && <p className="small muted" style={{ marginTop: 8 }}>{t('The fee, delivery and ads cost more than the margin on these items.')}</p>}
+      {(o.status === 'returned' || o.status === 'cancelled') && refundLeft(o) > 0 && <p className="small" style={{ marginTop: 8, color: 'var(--tone-amber)' }}>{t('The buyer’s money is still here: {0}. After a refund it will not be left.', money(refundLeft(o), 2))}</p>}
+      {p.profit < 0 && <p className="small muted" style={{ marginTop: 8 }}>{t(toReceive(o) ? 'The order came back. Until the goods are taken into stock, all of them count as lost.' : o.status === 'returned' ? 'The order came back: delivery and damaged goods are on the shop.' : o.status === 'cancelled' ? 'The order is cancelled: what was spent on it is not covered.' : 'The fee, delivery and ads cost more than the margin on these items.')}</p>}
     </div>
   )
 }

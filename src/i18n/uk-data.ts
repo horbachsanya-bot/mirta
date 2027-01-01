@@ -88,7 +88,7 @@ export const UK: Record<string, string> = {
   'Paid by the pay link, {0}, confirmed automatically': 'Оплачено за посиланням, {0}, підтверджено автоматично',
   'Payment received, confirmed automatically': 'Оплату отримано, підтверджено автоматично',
   'Refunded {0}: {1}': 'Повернено {0}: {1}',
-  'Label created with {0}, tracking {1}': 'Етикетку створено. Перевізник: {0}, номер відстеження {1}',
+  'Label created with {0}, tracking {1}': 'Етикетку створено. Перевізник: {0}, номер накладної {1}',
 
   // --- pipeline
   'New request': 'Новий запит',
@@ -138,7 +138,7 @@ export const UK: Record<string, string> = {
   'Waiting for the buyer': 'Чекаємо на покупця',
 
   // --- chats: hints for the manager, reminders, the team note
-  'Uses order #{0}: carrier and tracking number': 'За замовленням #{0}: перевізник і номер відстеження',
+  'Uses order #{0}: carrier and tracking number': 'За замовленням #{0}: перевізник і номер накладної',
   'Uses order #{0}: not shipped yet': 'За замовленням #{0}: ще не відправлено',
   'Uses live stock: {0}': 'За поточним залишком: {0}',
   'No order or product found in the message': 'У повідомленні не знайдено ні замовлення, ні товару',
@@ -261,8 +261,8 @@ export const UK: Record<string, string> = {
   'A reminder: order {order} for {total} is still waiting for payment. I’ll hold it until tomorrow. Do you need the link again?': 'Нагадую: замовлення {order} на {total} ще очікує оплати. Притримаю його до завтра. Надіслати посилання ще раз?',
   'Payment received, thank you! Order {order} goes to packing.': 'Оплату отримали, дякуємо! Замовлення {order} передаємо на пакування.',
   'Cash on delivery is possible in some countries. Tell me yours and I’ll check.': 'Післяплата доступна в деяких країнах. Напишіть свою, і я перевірю.',
-  'We ship within 1 working day. Delivery in the EU takes 3–5 days, tracking number included.': 'Відправляємо протягом 1 робочого дня. Доставка в межах ЄС триває 3–5 днів, номер відстеження надаємо.',
-  'Order {order} is on its way. Tracking number: {tracking}.': 'Замовлення {order} уже в дорозі. Номер відстеження: {tracking}.',
+  'We ship within 1 working day. Delivery in the EU takes 3–5 days, tracking number included.': 'Відправляємо протягом 1 робочого дня. Доставка в межах ЄС триває 3–5 днів, номер накладної надаємо.',
+  'Order {order} is on its way. Tracking number: {tracking}.': 'Замовлення {order} уже в дорозі. Номер накладної: {tracking}.',
   'Delivery is free from $80. Below that it is $4.90 to a parcel locker and $6.50 to the door.': 'Доставка безкоштовна від 3\u00a0360\u00a0₴. Якщо сума менша: 206\u00a0₴ до поштомата і 273\u00a0₴ до дверей.',
   'Could you send the full address: street, house, postcode, city and a phone for the courier?': 'Надішліть, будь ласка, повну адресу: вулиця, будинок, індекс, місто і телефон для кур’єра.',
   'Yes, we can deliver before the holidays if you order by tomorrow 14:00.': 'Так, встигнемо доставити до свят, якщо замовите до 14:00 завтра.',

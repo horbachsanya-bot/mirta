@@ -120,7 +120,9 @@ export interface Order {
   /** The warehouse it ships from (ids in src/stock.ts); the main one when missing. */
   warehouse?: string
   /** Goods of a returned order taken back: the warehouse and how many good units (0: all damaged); cleared when the status changes. */
-  received?: { at?: number; wh: string; units: number; lines: { productId: string; qty: number }[] }
+  received?: { at?: number; wh: string; units: number; lines: { productId: string; qty: number }[]; /** what the carrier took for bringing the parcel back */ back?: number }
+  /** Demo receipts (src/seller.ts). */
+  receipts?: { at: number; no: number; kind: 'sale' | 'return'; sum: number; way: string }[]
   /** A cancelled order whose goods were not put back (that rule is off): the status whose stock it still holds. */
   held?: OrderStatus
   /** The promo code that gave `discount`, when there was one. */
@@ -431,18 +433,20 @@ export const FEES: Record<ChannelId, { pct: number; fixed: number; ads: number }
   allo: { pct: 0.12, fixed: 0, ads: 0 },
   horoshop: { pct: 0.02, fixed: 0, ads: 0.06 },
 }
-export interface Profit { revenue: number; goods: number; fee: number; delivery: number; ads: number; discount: number; profit: number; margin: number }
-/** What is left from an order after goods, channel fee, delivery and ads. */
+export interface Profit { revenue: number; goods: number; fee: number; delivery: number; /** the way back of a returned parcel */ back: number; ads: number; discount: number; profit: number; margin: number }
+/** What the carrier charges the seller for a parcel. */
+export const deliveryCost = (o: Pick<Order, 'items'>) => usd(4.6 + 0.9 * (o.items.reduce((s, i) => s + i.qty, 0) - 1))
+/** What is left from an order after goods, channel fee, delivery and ads. An order that was cancelled or came back unpaid brought only its prepayment; a cancelled one spent no goods, and no delivery unless it had left. */
 export function orderProfit(o: Order): Profit {
   const f = FEES[o.channel]
-  const pcs = o.items.reduce((s, i) => s + i.qty, 0)
-  const goods = o.items.reduce((s, i) => s + i.qty * (i.cost ?? product(i.productId).cost), 0)
+  const off = o.status === 'cancelled', unpaid = (off || o.status === 'returned') && (o.pay === 'unpaid' || o.pay === 'cod'), revenue = unpaid ? o.prepaid ?? 0 : o.total
+  const goods = off ? 0 : o.items.reduce((s, i) => s + i.qty * (i.cost ?? product(i.productId).cost), 0)
     - (o.received?.lines ?? []).reduce((s, l) => s + l.qty * (o.items.find(i => i.productId === l.productId)?.cost ?? product(l.productId).cost), 0)   // units that came back are not spent
-  const fee = o.total * f.pct + f.fixed
-  const delivery = usd(4.6 + 0.9 * (pcs - 1))          // what the carrier charges the seller
+  const fee = revenue * f.pct + (revenue ? f.fixed : 0)
+  const delivery = off && !o.tracking ? 0 : deliveryCost(o), back = o.received?.back ?? 0
   const ads = o.total * f.ads
-  const profit = o.total - goods - fee - delivery - ads - (o.refunded ?? 0)   // money given back is gone, the costs stay
-  return { revenue: o.total, goods, fee, delivery, ads, discount: o.discount, profit, margin: o.total ? profit / o.total : 0 }
+  const profit = revenue - goods - fee - delivery - back - ads - (o.pay === 'refunded' ? o.total : o.refunded ?? 0)   // money given back is gone, the costs stay
+  return { revenue, goods, fee, delivery, back, ads, discount: o.discount, profit, margin: revenue ? profit / revenue : 0 }
 }
 
 const PLACES = ['Portugal', 'Spain', 'Germany', 'France', 'Italy', 'Poland', ...cities.map(c => c[0])]
@@ -484,7 +488,7 @@ const REPLIES: Record<ReplyKind, Record<Lang, (a: string, b: string, c: string) 
     es: (n, c, t) => `Su pedido #${n} está con ${c}. Número de seguimiento: ${t}. Estoy revisando los detalles de la entrega con ellos.`,
     fr: (n, c, t) => `Votre commande #${n} est chez ${c}. Numéro de suivi : ${t}. Je vérifie les détails de livraison avec eux.`,
     pt: (n, c, t) => `O seu pedido #${n} está com a ${c}. Número de rastreio: ${t}. Estou a verificar os detalhes da entrega com eles.`,
-    uk: (n, c, t) => `Ваше замовлення #${n} у перевізника ${c}. Номер відстеження: ${t}. Зараз уточнюю в них деталі доставки.`,
+    uk: (n, c, t) => `Ваше замовлення #${n} у перевізника ${c}. Номер накладної: ${t}. Зараз уточнюю в них деталі доставки.`,
   },
   preparing: {
     en: n => `Your order #${n} is being prepared and will ship soon. I’ll send the tracking number as soon as it leaves.`,
@@ -492,7 +496,7 @@ const REPLIES: Record<ReplyKind, Record<Lang, (a: string, b: string, c: string) 
     es: n => `Su pedido #${n} se está preparando y saldrá pronto. Le enviaré el número de seguimiento en cuanto salga.`,
     fr: n => `Votre commande #${n} est en préparation et partira bientôt. Je vous envoie le numéro de suivi dès son départ.`,
     pt: n => `O seu pedido #${n} está a ser preparado e será enviado em breve. Envio o número de rastreio assim que sair.`,
-    uk: n => `Ваше замовлення #${n} готуємо, скоро відправимо. Номер відстеження надішлю, щойно посилка поїде.`,
+    uk: n => `Ваше замовлення #${n} готуємо, скоро відправимо. Номер накладної надішлю, щойно посилка поїде.`,
   },
   stock: {
     en: (name, k) => `Yes, ${name} is in stock, ${k} left. Shall I reserve one for you?`,
@@ -584,7 +588,7 @@ export const SHIPPED_TEXT: Record<Lang, (n: string, c: string, t: string, d: str
   es: (n, c, t, d) => `Su pedido #${n} va en camino con ${c}. Número de seguimiento: ${t}. Entrega prevista: ${d}.`,
   fr: (n, c, t, d) => `Votre commande #${n} est en route avec ${c}. Numéro de suivi : ${t}. Livraison prévue : ${d}.`,
   pt: (n, c, t, d) => `O seu pedido #${n} está a caminho com a ${c}. Número de rastreio: ${t}. Entrega prevista: ${d}.`,
-  uk: (n, c, t, d) => `Ваше замовлення #${n} уже в дорозі, перевізник ${c}. Номер відстеження: ${t}. Очікувана доставка: ${d.replace(/\.$/, '')}.`,
+  uk: (n, c, t, d) => `Ваше замовлення #${n} уже в дорозі, перевізник ${c}. Номер накладної: ${t}. Очікувана доставка: ${d.replace(/\.$/, '')}.`,
 }
 
 CHATS.find(c => c.id === 'ch9')!.notes = [{ id: 'n1', at: NOW - 6 * H, by: 'm3', after: 2, text: 'Buys calendars for her studio every December. Offer the set of 10 if she writes back.' }]
@@ -784,7 +788,8 @@ export function sourceStats(chats: Chat[], orders: Order[], days: number, past: 
 
 // --- Money and documents: pay link, invoice number, refunds. Demo only: no payment provider is called.
 
-export const SELLER = { name: 'Hearth & Loom', address: '12 Mill Lane, Bristol BS1 4DJ, United Kingdom', email: 'hello@hearthandloom.example' }
+/** The shop on documents. The legal details are made up and no bank has that account; Settings, Business details changes them (src/seller.ts). */
+export const SELLER = { name: 'Hearth & Loom', kind: 'fop' as 'fop' | 'company', legal: 'ФОП Зразок Олександр Іванович', taxId: '1234567899', iban: 'UA490000000000026001234567890', bank: 'Демо-банк', address: 'м. Київ, вул. Зразкова, 1', email: 'hello@hearthandloom.example', /** pays VAT */ vat: false, /** nobody has typed the real details yet */ demo: true }
 export const payUrl = (o: Order) => `pay.mirta.example/${o.num}`
 export const invoiceNo = (o: Order) => `INV-${o.num}`
 export const PAY_LINK_TEXT: Record<Lang, (n: number, total: string, url: string) => string> = {
@@ -1137,6 +1142,8 @@ export function deliveryErrors(d: Delivery): Partial<Record<keyof Delivery, stri
   return { ...(d.name.trim().length < 2 ? { name: 'Enter the name of the recipient' } : {}), ...(normPhone(d.phone) ? {} : { phone: PHONE_HELP }), ...(/[\p{L}\d]{2}/u.test(d.address) ? {} : { address: 'Enter the address or the pickup point' }) }
 }
 
+/** The card that already has this phone or email. */
+export const twinOf = (existing: Customer[], phone: string, email = '') => existing.find(c => !c.mergedInto && ((phoneKey(phone) && phoneKey(c.phone) === phoneKey(phone)) || (email.trim() && c.email.toLowerCase() === email.trim().toLowerCase())))
 /** A buyer card made by hand, or the reason as text. Ids are `i…`, like imported buyers, so the card shows in the list without orders. */
 export function newCustomer(existing: Customer[], x: { name: string; phone: string; email: string; city: string; channel: ChannelId }): Customer | string {
   const name = x.name.trim().replace(/\s+/g, ' '), typed = x.phone.trim(), phone = normPhone(typed) ?? '', email = x.email.trim().toLowerCase()
@@ -1144,7 +1151,7 @@ export function newCustomer(existing: Customer[], x: { name: string; phone: stri
   if (!typed && !email) return 'Enter a phone number or an email'
   if (typed && !phone) return PHONE_HELP
   if (email && !/^\S+@\S+\.\S+$/.test(email)) return 'This does not look like an email'
-  const twin = existing.find(c => !c.mergedInto && ((phone && phoneKey(c.phone) === phoneKey(phone)) || (email && c.email.toLowerCase() === email)))
+  const twin = twinOf(existing, phone, email)
   if (twin) return `This contact is already on the card of ${twin.name}`
   return { id: 'i' + (existing.length + 1), name, phone, email, city: x.city.trim(), country: '', channel: x.channel, orders: 0, spent: 0, lastOrder: 0, tags: [], hue: [...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7) }
 }

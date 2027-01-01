@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { X, Plus, ArrowUp, ArrowDown, Trash2, Zap, Sparkles, FlaskConical, Plug, Settings2 } from 'lucide-react'
-import { CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, SUB_STATUSES, subsOf, addSub, PIPELINES, MAIN_PIPE, pipeOf, addPipe, dropPipe, addStage, renameStage, shiftStage, dropStage, type OrderStatus, TEAM, ME, MANAGERS, CUSTOMERS, type Member, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
+import { SELLER, CARRIERS, PAY_SERVICES, CHANNELS, CHANNEL_IDS, CHANNEL_KINDS, kindOf, type ChannelKind, STATUSES, STATUS_IDS, SUB_STATUSES, subsOf, addSub, PIPELINES, MAIN_PIPE, pipeOf, addPipe, dropPipe, addStage, renameStage, shiftStage, dropStage, type OrderStatus, TEAM, ME, MANAGERS, CUSTOMERS, type Member, PLANS, CONNECT, AUTOMATIONS, NOW, DAY, clock, customer, money, parseRule, type ChannelId } from '../data'
 import { useStore, Channel, Mark, Avatar, Badge, Modal, Seg, Look } from '../ui'
 import { t, tn, cur, toShown, fromShown, getLocale, dateLocale } from '../i18n'
 import { tp } from './Insights'
 import LiveTelegram from './LiveTelegram'
 import { sb, telegramBot } from '../live'
+import { ibanShown, resetSeller, saveSeller, sellerErrors, type Seller } from '../seller'
 import { AWAY, HOURS, OWNER, RIGHTS, ROLE_RIGHTS, atWork, fromTime, nextShift, presence, toTime, type Hours, type Right } from '../team'
 import { RULES_ON, RUNS, AUTO_LOG, CUSTOM, ROUTING, openChats, type CustomRule, type RouteMode } from '../automations'
 
@@ -22,7 +23,7 @@ const EXAMPLES = {
   en: ['When an Etsy order is paid, move it to Packing and message the customer', 'When an Instagram order over $150 is paid, tag the buyer as VIP and notify the owner', 'When an order is not paid, remind the customer'],
   uk: ['Коли замовлення з Etsy оплачено, перевести в «Пакування» і написати покупцеві', 'Коли замовлення з Instagram понад 6000 ₴ оплачено, додати мітку VIP і сповістити власника', 'Коли замовлення не оплачено, нагадати покупцеві'],
 }
-type Tab = 'channels' | 'statuses' | 'pipes' | 'team' | 'rules' | 'look'
+type Tab = 'channels' | 'seller' | 'statuses' | 'pipes' | 'team' | 'rules' | 'look'
 let lastTab: Tab = 'channels'   // the screen is rebuilt on a language switch: come back to the same tab
 // What is connected is kept while the app is open, so it survives leaving the screen. Demo: nothing is really linked.
 let LINKED: Record<string, boolean> = { instagram: true, amazon: true, etsy: true, shopify: true, ebay: true, site: true, facebook: true, telegram: true, viber: true, whatsapp: true, tiktok: true, olx: true, epicentr: true, kasta: true, allo: true, horoshop: true, DHL: true, Stripe: true, 'Nova Poshta': true, Ukrposhta: true, monobank: true, LiqPay: true }
@@ -57,6 +58,24 @@ function Pipes() {
         {!main && <form className="row gap6" style={{ marginTop: 8 }} onSubmit={e => { e.preventDefault(); act(addStage(p, stage[p.id] ?? ''), () => setStage(x => ({ ...x, [p.id]: '' }))) }}><label className="field grow"><input value={stage[p.id] ?? ''} maxLength={30} onChange={e => setStage(x => ({ ...x, [p.id]: e.target.value }))} placeholder={t('New stage')} aria-label={t('New stage')} /></label><button className="btn"><Plus size={14} />{t('Add')}</button></form>}</div></section> })}
     <form className="row gap6" onSubmit={e => { e.preventDefault(); act(addPipe(name), () => setName('')) }}><label className="field grow"><input value={name} maxLength={30} onChange={e => setName(e.target.value)} placeholder={t('New pipeline, for example: marketplaces')} aria-label={t('Name of the pipeline')} /></label><button className="btn primary"><Plus size={14} />{t('Add')}</button></form>
     <p className="small muted" style={{ marginTop: 10 }}>{t('Demo: your pipelines are kept while the app is open.')}</p></div>
+}
+
+/** Who sells: the details printed on invoices and receipts. Kept in this browser only. */
+function Business() {
+  const { toast } = useStore(), start = (): Seller => ({ ...SELLER, iban: ibanShown(SELLER.iban) })
+  const [f, setF] = useState(start), [tried, setTried] = useState(false), errs = sellerErrors(f)
+  const set = (x: Partial<Seller>) => setF(v => ({ ...v, ...x }))
+  const field = (k: 'legal' | 'taxId' | 'iban' | 'bank' | 'address' | 'email', label: string, grow = '1 1 100%') => <label style={{ flex: grow, minWidth: 0 }}><span className="label">{t(label)}</span><span className="field"><input value={f[k]} onChange={e => set({ [k]: e.target.value })} autoComplete="off" aria-invalid={tried && !!errs[k]} /></span>
+    {tried && errs[k] && <span className="small" role="alert" style={{ color: 'var(--tone-red)' }}>{t(errs[k]!)}</span>}</label>
+  return <form noValidate style={{ maxWidth: 640 }} data-testid="business" onSubmit={e => { e.preventDefault(); if (!saveSeller(f)) return setTried(true); setF(start()); setTried(false); toast(t('Business details saved')) }}>
+    <h2>{t('Business details')}</h2><p className="muted" style={{ margin: '4px 0 14px' }}>{t('They go on invoices and receipts, so a buyer can pay to your account.')}</p>
+    {SELLER.demo && <div className="hint t-amber" style={{ marginBottom: 14 }}><Sparkles size={15} /><span>{t('These details are made up. Put yours in before you show an invoice to a buyer.')}</span></div>}
+    <div className="row wrap" style={{ gap: 12, alignItems: 'flex-start' }}>
+      <Seg value={f.kind} onChange={kind => set({ kind })} options={[{ value: 'fop', label: t('Sole trader') }, { value: 'company', label: t('Company') }]} />
+      {field('legal', 'Full name as in the register')}{field('taxId', f.kind === 'fop' ? 'Tax number' : 'Company code', '1 1 180px')}{field('bank', 'Bank', '1 1 220px')}{field('iban', 'IBAN')}{field('address', 'Address', '2 1 280px')}{field('email', 'Email', '1 1 200px')}
+      <label className="row gap6" style={{ flexBasis: '100%' }}><button type="button" className={'switch' + (f.vat ? ' on' : '')} role="switch" aria-checked={f.vat} aria-label={t('VAT payer')} onClick={() => set({ vat: !f.vat })} />{t('VAT payer')}</label></div>
+    <div className="row wrap" style={{ marginTop: 16 }}><button className="btn primary">{t('Save')}</button>{!SELLER.demo && <button type="button" className="btn" onClick={() => { resetSeller(); setF(start()); setTried(false) }}>{t('Back to the made-up ones')}</button>}</div>
+    <p className="small muted" style={{ marginTop: 12 }}>{t('Demo: the details stay in this browser and are sent nowhere. The digits are checked, the register and the bank are not asked.')}</p></form>
 }
 
 /** How a service is linked: what it gives, what it needs, and either a sign-in on its side or keys from its cabinet. */
@@ -146,7 +165,7 @@ export default function Settings() {
   const examples = EXAMPLES[getLocale()]
   return (
     <div className="col" style={{ height: '100%' }}>
-      <div className="tabs" role="tablist">{([['channels', 'Sales channels'], ['statuses', 'Order statuses'], ['pipes', 'Pipelines'], ['team', 'Team'], ['rules', 'Automations'], ['look', 'Language and theme']] as [Tab, string][]).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
+      <div className="tabs" role="tablist">{([['channels', 'Sales channels'], ['seller', 'Business details'], ['statuses', 'Order statuses'], ['pipes', 'Pipelines'], ['team', 'Team'], ['rules', 'Automations'], ['look', 'Language and theme']] as [Tab, string][]).map(([id, l]) => <button key={id} role="tab" aria-selected={tab === id} className={'tab' + (tab === id ? ' on' : '')} onClick={() => setTab(id)}>{t(l)}</button>)}</div>
       <div className="grow pad" style={{ overflow: 'auto' }}>
         {tab === 'channels' && <div className="grid" style={{ gap: 24 }}>
           <div><h2>{t('Where you sell')}</h2><p className="muted" style={{ margin: '4px 0 14px' }}>{t('Orders and messages from connected channels land in one list.')}</p>
@@ -159,6 +178,7 @@ export default function Settings() {
         </div>}
         {tab === 'statuses' && <div style={{ maxWidth: 760 }}><h2>{t('Order statuses')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('Seven groups, top to bottom, with exact statuses inside. Stock and money follow the group; add your own statuses to any of them.')}</p>
           {STATUS_IDS.map(s => <StatusGroup key={s} s={s} />)}<p className="small muted" style={{ marginTop: 10 }}>{t('Demo: your own statuses are kept while the app is open.')}</p></div>}
+        {tab === 'seller' && <Business />}
         {tab === 'pipes' && <Pipes />}
         {tab === 'team' && <div style={{ maxWidth: 560 }}><div className="row between"><div><h2>{t('Team')}</h2><p className="muted" style={{ margin: '4px 0 10px' }}>{t('One price for the whole team, no per-seat fee.')}</p></div><button className="btn" onClick={() => toast(t('Invite link copied'))}>{t('Invite a teammate')}</button></div>
           {TEAM.map(m => <Person key={m.id} m={m} changed={() => { redraw(n => n + 1); routeNow() }} />)}
@@ -204,7 +224,7 @@ export default function Settings() {
           <div style={{ marginTop: 22 }} data-testid="auto-log"><h3 style={{ marginBottom: 6 }}>{t('What ran')}</h3>
             {AUTO_LOG.length === 0 ? <p className="small muted">{t('Nothing has run yet. Pay an order, ship a parcel or cancel one, then look here.')}</p>
               : <div className="col" style={{ gap: 6 }}>{AUTO_LOG.slice(0, 8).map((r, i) => <div key={i} className="row small" style={{ alignItems: 'baseline' }}><span className="faint num" style={{ flex: 'none', width: 44 }}>{clock(r.at)}</span>
-                <span className="grow">{r.custom ? <><b style={{ fontWeight: 550 }}>{t('Your rule')}: {whenText(r.custom.when)}.</b> {cap(thenText(r.custom.then))}{r.blocked && <span style={{ color: 'var(--tone-red)', display: 'block' }}>{t('Stopped: the warehouse lacks goods, the status is not changed. The rule tries again after the next change of the order.')}</span>}{r.custom.then.some(x => !x.startsWith('move to ')) && <span className="muted"> ({t('only the status change is done in the demo')})</span>}</> : <><b style={{ fontWeight: 550 }}>{t(r.when)}.</b> {t(r.what)}</>}</span>
+                <span className="grow">{r.custom ? <><b style={{ fontWeight: 550 }}>{t('Your rule')}: {whenText(r.custom.when)}.</b> {cap(thenText(r.custom.then))}{r.blocked && <span style={{ color: 'var(--tone-red)', display: 'block' }}>{t('Stopped: the status is not changed, the warehouse lacks goods or the order has no tracking number. The rule tries again after the next change of the order.')}</span>}{r.custom.then.some(x => !x.startsWith('move to ')) && <span className="muted"> ({t('only the status change is done in the demo')})</span>}</> : <><b style={{ fontWeight: 550 }}>{t(r.when)}.</b> {t(r.what)}</>}</span>
                 {r.ref && <span className="muted num" style={{ flex: 'none' }}>{r.ref}</span>}</div>)}{AUTO_LOG.length > 8 && <span className="small faint">{t('and {0} more', AUTO_LOG.length - 8)}</span>}</div>}</div>
           <div className="row between" style={{ margin: '22px 0 4px' }}><h3>{t('Ready-made automations')}</h3><span className="pill">{t('{0} of {1} on', rules.filter(Boolean).length + custom.filter(c => c.on).length, rules.length + custom.length)}</span></div>
           {custom.map((r, i) => <div key={'c' + i} className="set-row t-violet"><span className="attn-ic"><Sparkles size={15} /></span><div className="grow"><div style={{ fontWeight: 550 }}>{t('When')}: {cap(whenText(r.when))}</div><div className="small muted">{thenText(r.then)}</div></div>

@@ -25,7 +25,7 @@ Requires Node 18 or newer.
 | Chats | `src/screens/Chats.tsx` | reading, sending, quick replies, creating an order from a chat |
 | Customers, Products and stock | `src/screens/Lists.tsx` | search, filters, customer panel, list and grid |
 | Money, Analytics | `src/screens/Insights.tsx` | charts are plain SVG, no chart library |
-| Settings | `src/screens/Settings.tsx` | channels, statuses, team, automations |
+| Settings | `src/screens/Settings.tsx` | channels, business details, statuses, team, automations |
 
 Shell, sidebar, search palette (Ctrl/Cmd K), theme switch and mobile tab bar live in `src/App.tsx`. Shared parts are in `src/ui.tsx`.
 
@@ -92,7 +92,7 @@ Patients write from Instagram and Telegram; those who wait longest come first. W
 ### Money and documents
 
 - Pay link. "Send pay link" in an order (or under the buyer's orders in a chat) sends the link in the buyer's language. "Open as the buyer" shows the pay page; paying there marks the order paid, confirms a new one, thanks the buyer in the chat and adds the income to Money. The order shows whether the link was sent, opened or paid.
-- Documents. Invoice (with prices) and packing slip (without) open from the order and print through the browser, which can also save a PDF. The invoice can be sent in the chat.
+- Documents. Invoice (with prices) and packing slip (without) open from the order and print through the browser, which can also save a PDF. The invoice can be sent in the chat. It carries the seller's details from Settings, Business details (name, tax number, IBAN), made up until you type yours; they stay in the browser. A demo receipt can be issued for a payment or a refund: it is not fiscal and is registered nowhere.
 - Refund. A paid order can be refunded in full or in part with a reason; the amount goes to Money as an expense and comes out of "what is left" on the order.
 
 All of it is a demo: no payment provider is connected, no card is asked, no money moves, and the invoice shows no tax.

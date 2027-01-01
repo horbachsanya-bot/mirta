@@ -59,7 +59,7 @@ export const UK: Record<string, string> = {
   'Address': 'Адреса',
   'Carrier': 'Перевізник',
   ', expected {0}': ', очікується {0}',
-  'Tracking': 'Номер відстеження',
+  'Tracking': 'Номер накладної',
   'Added when the parcel ships': 'З’явиться, коли посилку відправлять',
   '{0} refunded': 'повернено {0}',
   'Note': 'Нотатка',
@@ -159,11 +159,11 @@ export const UK: Record<string, string> = {
   'Goodwill': 'Жест доброї волі',
 
   // shipment
-  'Shipment created, tracking sent to the buyer': 'Відправлення створено, номер відстеження надіслано покупцю',
+  'Shipment created, tracking sent to the buyer': 'Відправлення створено, номер накладної надіслано покупцю',
   'Shipment created': 'Відправлення створено',
   'Order #{0} is on its way': 'Замовлення #{0} вже в дорозі',
-  'The tracking number was sent to {0} in the chat.': 'Номер відстеження надіслано в чат, покупець: {0}.',
-  'No chat with this buyer, so the tracking number was not sent.': 'Чату з цим покупцем немає, тому номер відстеження не надіслано.',
+  'The tracking number was sent to {0} in the chat.': 'Номер накладної надіслано в чат, покупець: {0}.',
+  'No chat with this buyer, so the tracking number was not sent.': 'Чату з цим покупцем немає, тому номер накладної не надіслано.',
   'Shipping label': 'Етикетка',
   'kg': 'кг',
   'Expected {0}': 'Очікується {0}',
@@ -182,7 +182,7 @@ export const UK: Record<string, string> = {
 
   // order history written by these screens (stored in English)
   'Order created by hand': 'Замовлення створено вручну',
-  'Label created with {0}, tracking {1}': 'Створено етикетку, перевізник {0}, номер відстеження {1}',
+  'Label created with {0}, tracking {1}': 'Створено етикетку, перевізник {0}, номер накладної {1}',
 
   // statuses and pay states shown here (the data dictionary may repeat them)
   'New': 'Нове',

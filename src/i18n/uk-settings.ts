@@ -8,7 +8,7 @@ export const UK: Record<string, string> = {
   'Demo: the switches are remembered, but nothing runs on its own yet.': 'Демо: перемикачі запам’ятовуються, але самі правила ще нічого не виконують.',
   'Ready-made automations': 'Готові автоматизації', '{0} of {1} on': 'увімкнено {0} з {1}',
   // what a service needs and gives
-  'Labels, tracking numbers and delivery statuses': 'Етикетки, номери відстеження й статуси доставки',
+  'Labels, tracking numbers and delivery statuses': 'Етикетки, номери накладних й статуси доставки',
   'Pay links and payment statuses in the order': 'Посилання на оплату й статуси оплати в замовленні',
   'Orders, stock and prices': 'Замовлення, залишки й ціни', 'Chats in the shared inbox': 'Чати в спільній скриньці',
   'A professional Instagram account linked to a Facebook Page': 'Професійний акаунт Instagram, пов’язаний зі сторінкою Facebook',

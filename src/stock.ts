@@ -1,6 +1,6 @@
 // Catalog: warehouses, stock by warehouse, transfers and stock-taking. No React, fixed demo data without rnd().
 // Demo only: three warehouses at the start, a new one is kept while the app is open, a person marks when a transfer has come, nothing is sent to a carrier or to an accounting system.
-import { kop, t, usd } from './i18n.ts'
+import { kop, t, usd, SIGN, type BuyCur } from './i18n.ts'
 import { PRODUCTS, GONE, NOW, DAY, type Txn, type Order, type OrderItem, type OrderStatus, type Product } from './data.ts'
 
 export interface Warehouse { id: string; name: string; city: string; note: string; removed?: boolean }
@@ -115,7 +115,9 @@ export const qtyAt = (p: Product, wh: string, extra: Extra): number => { const e
 export const whStats = (wh: string, products: Product[], extra: Extra) => products.reduce((s, p) => { const n = qtyAt(p, wh, extra); return n > 0 ? { skus: s.skus + 1, units: s.units + n, value: s.value + n * p.cost } : s }, { skus: 0, units: 0, value: 0 })
 
 /** `cost`: what the supplier took for a unit; the cost on the product card when missing. `was`: the cost on the card before the purchase. */
-export interface Line { productId: string; qty: number; cost?: number; was?: number }
+export interface Line { productId: string; qty: number; cost?: number; was?: number; /** The price as the supplier named it, when not in hryvnias; `rate`: hryvnias for one unit of the currency on that day. */ buy?: { cur: BuyCur; price: number; rate: number } }
+/** A supplier's price in hryvnias at the rate of the purchase; NaN when one of them is not a number above zero. */
+export const atRate = (price: number, rate: number) => price >= 0 && rate > 0 ? kop(price * rate) : NaN
 /** Moves units between two warehouses: the new map, or the reason it cannot be done. A product's total does not change. */
 export function moveStock(products: Product[], extra: Extra, from: string, to: string, lines: Line[]): Extra | string {
   if (from === to) return 'Pick two different warehouses'
@@ -145,7 +147,7 @@ export function receiveStock(products: Product[], extra: Extra, to: string, line
 
 /** What a purchase writes to Money: the cost of each product, nothing for one without a cost. Not rounded to cents: a price typed in hryvnias has to come back the same. */
 export const purchaseTxns = (products: Product[], num: number, lines: Line[]): Omit<Txn, 'id' | 'at'>[] => lines.flatMap(l => { const p = products.find(x => x.id === l.productId), cost = l.cost ?? p?.cost ?? 0
-  return p && cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: kop(cost * l.qty), method: 'Bank transfer', ref: `Purchase No. ${num}: ${p.name} × ${l.qty}` }] : [] })
+  return p && cost > 0 ? [{ kind: 'expense' as const, category: 'Supplier payment', amount: kop(cost * l.qty), method: 'Bank transfer', ref: `Purchase No. ${num}: ${p.name} × ${l.qty}${l.buy ? ` (${SIGN[l.buy.cur]}${l.buy.price.toFixed(2)} × ${l.buy.rate})` : ''}` }] : [] })
 
 /** The average cost of a unit after a purchase: what is in stock at the old cost plus what came at the new one. A purchase without a price does not change it; with nothing in stock or no cost on the card the new price is the cost. */
 export const averageCost = (p: Pick<Product, 'stock' | 'cost'>, qty: number, price: number) =>
