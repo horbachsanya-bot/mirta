@@ -47,14 +47,15 @@ const Said = ({ o }: { o: Order }) => o.comment ? <span title={o.comment} aria-l
 /** Asks before orders are cancelled and says what happens to the goods and to the money. */
 export function CancelOrders({ ids, unsent, onClose, onYes }: { ids: string[]; /** Asked to mark as returned what never left the shop. */ unsent?: boolean; onClose: () => void; onYes: () => void }) {
   const { orders } = useStore(), list = orders.filter(o => ids.includes(o.id) && o.status !== 'cancelled'), one = list.length === 1
-  const paid = list.reduce((n, o) => n + refundLeft(o), 0), sent = list.filter(o => o.status === 'shipped'), own = sent.filter(o => o.carrier === OWN).length, away = sent.length - own, goods = list.some(o => !o.received && !imported(o))
+  const paid = list.reduce((n, o) => n + refundLeft(o), 0), sent = list.filter(o => o.status === 'shipped'), own = sent.filter(o => o.carrier === OWN).length, away = sent.length - own, goods = list.some(o => notShipped(o) && !imported(o)), left = list.filter(o => !notShipped(o) && !o.received && !imported(o)).length
   return <Modal onClose={onClose} title={one ? t('Cancel order #{0}?', list[0].num) : t('Cancel {0} {1}?', list.length, tn(list.length, 'order', 'orders'))} top>
     <div className="sec col" style={{ gap: 10 }} data-testid="cancel-orders">
       {one && <span>{customer(list[0].customerId).name}, <span className="num">{money(list[0].total, 2)}</span></span>}
       {unsent && <span>{t(one ? 'The parcel has not been shipped, so there is nothing to return. Cancel the order instead: delivery will not count as a loss.' : 'These parcels have not been shipped, so there is nothing to return. Cancel the orders instead: delivery will not count as a loss.')}</span>}
       {goods && <span>{t(ruleOn('When an order is cancelled') ? 'The goods go back to free stock.' : 'The goods stay kept: the rule that returns them to stock is off in Settings.')}</span>}
+      {left > 0 && <span>{one ? t('The goods have left the warehouse. They go back to stock when you take them back in the order card.') : t('Already shipped: {0}. Their goods go back to stock when you take them back in the card of each order.', left)}</span>}
       {away > 0 && <span>{one ? t('The parcel is already with the carrier, stop it there yourself.') : t('Already with the carrier: {0}. Stop these parcels there yourself.', away)}</span>}
-      {own > 0 && <span>{one ? t('The order is already on its way with your own delivery. If it will come back, mark it as returned instead.') : t('On the way with your own delivery: {0}. If they will come back, mark them as returned instead.', own)}</span>}
+      {own > 0 && <span>{one ? t('The order is on its way with your own delivery, tell the courier yourself.') : t('On the way with your own delivery: {0}. Tell the courier yourself.', own)}</span>}
       {paid > 0 && <span>{t('Paid: {0}. The money does not go back by itself, make the refund in the order card.', money(paid, 2))}</span>}
     </div>
     <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}><button className="btn" autoFocus onClick={onClose}>{t('Do not cancel')}</button><button className="btn primary" onClick={onYes}>{t(one ? 'Cancel the order' : 'Cancel the orders')}</button></div>
@@ -430,7 +431,7 @@ function WhatIsLeft({ o }: { o: Order }) {
         <div className="row between" style={{ fontWeight: 650, fontSize: 15, color: tone }}><span className="row gap6"><i className="dot" style={{ background: tone }} />{p.profit < 0 ? t('You lose on this order') : t('You keep')}</span><span>{p.profit < 0 ? '−' : ''}{money(Math.abs(p.profit), 2)}</span></div>
       </div>
       {(o.status === 'returned' || o.status === 'cancelled') && refundLeft(o) > 0 && <p className="small" style={{ marginTop: 8, color: 'var(--tone-amber)' }}>{t('The buyer’s money is still here: {0}. After a refund it will not be left.', money(refundLeft(o), 2))}</p>}
-      {p.profit < 0 && <p className="small muted" style={{ marginTop: 8 }}>{t(toReceive(o) ? 'The order came back. Until the goods are taken into stock, all of them count as lost.' : o.status === 'returned' ? 'The order came back: delivery and damaged goods are on the shop.' : o.status === 'cancelled' ? 'The order is cancelled: what was spent on it is not covered.' : 'The fee, delivery and ads cost more than the margin on these items.')}</p>}
+      {p.profit < 0 && <p className="small muted" style={{ marginTop: 8 }}>{t(toReceive(o) && o.status === 'cancelled' ? 'The order is cancelled, but the goods are not back yet. Until they are taken into stock, all of them count as lost.' : toReceive(o) ? 'The order came back. Until the goods are taken into stock, all of them count as lost.' : o.status === 'returned' ? 'The order came back: delivery and damaged goods are on the shop.' : o.status === 'cancelled' ? 'The order is cancelled: what was spent on it is not covered.' : 'The fee, delivery and ads cost more than the margin on these items.')}</p>}
     </div>
   )
 }

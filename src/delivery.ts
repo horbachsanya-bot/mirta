@@ -57,6 +57,6 @@ export const cityIn = (address: string) => CITIES.find(([c]) => c.some(n => addr
 
 // --- Parcels that came back
 /** What the carrier took for bringing parcels back: an expense per order, read from the orders, so a return set back takes it away. */
-export const backTxns = (orders: Order[]): Txn[] => orders.filter(o => o.status === 'returned' && o.received?.back).map(o => ({ id: 'back' + o.id, at: o.received!.at ?? o.createdAt, kind: 'expense', category: 'Carrier fees', amount: o.received!.back!, method: 'Bank transfer', ref: '#' + o.num }))
+export const backTxns = (orders: Order[]): Txn[] => orders.filter(o => (o.status === 'returned' || o.status === 'cancelled') && o.received?.back).map(o => ({ id: 'back' + o.id, at: o.received!.at ?? o.createdAt, kind: 'expense', category: 'Carrier fees', amount: o.received!.back!, method: 'Bank transfer', ref: '#' + o.num }))
 /** What returned orders cost the shop: delivery, ads and fees with nothing to cover them, and goods that did not come back whole. Goods nobody has checked yet are not counted. */
 export const returnLoss = (orders: Order[]) => kop(orders.filter(o => o.status === 'returned').reduce((s, o) => { const p = orderProfit(o); return s + Math.max(0, -p.profit - (o.received ? 0 : p.goods)) }, 0))

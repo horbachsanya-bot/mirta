@@ -47,7 +47,7 @@ export const lacksFree = (items: OrderItem[], products: Product[], had: OrderIte
 /** Goods an order that has not shipped yet lacks in its warehouse. */
 export const lacking = (o: StockOrder, products: Product[], extra: Extra) => notShipped(o) && !imported(o) ? shortAt(o.items, o.warehouse ?? MAIN, products, extra) : []
 /** A returned order whose goods have not been taken back yet. */
-export const toReceive = (o: StockOrder) => o.status === 'returned' && !o.received && !imported(o)
+export const toReceive = (o: StockOrder) => (o.status === 'returned' || o.status === 'cancelled' && !!o.left) && !o.received && !imported(o)
 /** The good units to take back, typed per line of the order: the lines for the stock (empty when nothing is good), or null when a number is wrong. */
 export function goodUnits(items: Pick<OrderItem, 'productId' | 'qty'>[], typed: string[]): Line[] | null {
   const n = typed.map(x => x.trim() === '' ? NaN : Number(x))
@@ -55,7 +55,8 @@ export function goodUnits(items: Pick<OrderItem, 'productId' | 'qty'>[], typed: 
   return items.map((it, i) => ({ productId: it.productId, qty: n[i] })).filter(l => l.qty > 0)
 }
 /** The order in another status: goods taken back count only while it stays returned. */
-export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, ...(status === o.status ? {} : { received: undefined, held: undefined, sub: undefined, left: status === 'cancelled' && !notShipped(o) || undefined }) })
+const isBack = (s: OrderStatus) => s === 'returned' || s === 'cancelled'   // goods taken back stay taken back between these two
+export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, ...(status === o.status ? {} : { received: isBack(o.status) && isBack(status) ? o.received : undefined, held: undefined, sub: undefined, left: status === 'cancelled' && !notShipped(o) && !imported(o) || undefined }) })
 /** What an order holds: units in reserve until it ships, units gone after it (a return does not bring them back by itself: the button in the order does, see `received`), nothing when cancelled. */
 const holds = (s: OrderStatus) => notShipped({ status: s }) ? 'reserve' : s === 'cancelled' ? 'none' : 'gone'
 /** Units off one warehouse: the new map, or null when it does not hold them all. Changes `product.stock` in place (demo data). */
@@ -68,8 +69,8 @@ function takeOff(products: Product[], extra: Extra, wh: string, lines: Line[]): 
 }
 /** Moves stock and reserve when an order goes to a new status: the new map, or the reason it cannot ship. Works both ways, so a status set by mistake can be set back. Changes the products in place (demo data). */
 export function stockFor(o: StockOrder, to: OrderStatus, products: Product[], extra: Extra): Extra | string {
-  const was = o.received ? 'none' : holds(o.held ?? o.status), now = holds(to)
-  if (o.status === to || was === now || imported(o)) return extra
+  const was = o.received ? 'none' : o.left ? 'gone' : holds(o.held ?? o.status), now = to === 'cancelled' && !notShipped(o) ? 'gone' : holds(to)   // cancelled on the way: the goods are not in the warehouse yet
+  if (o.status === to || was === now || imported(o) || o.received && isBack(to)) return extra
   // the return was a mistake: only what was taken back goes off the stock again. To any other status the order is sent anew, with all its units
   if (o.received && to === 'delivered') return takeOff(products, extra, o.received.wh, o.received.lines) ?? 'Not enough goods in the warehouse'
   if (now === 'gone' && shortAt(o.items, o.warehouse ?? MAIN, products, extra).length) return 'Not enough goods in the warehouse'

@@ -125,7 +125,7 @@ export interface Order {
   receipts?: { at: number; no: number; kind: 'sale' | 'return'; sum: number; way: string; back?: number[] }[]
   /** A cancelled order whose goods were not put back (that rule is off): the status whose stock it still holds. */
   held?: OrderStatus
-  /** A cancelled order that had left the shop before: own delivery has no tracking number to tell it by. */
+  /** A cancelled order that had left the shop before: its goods are off the stock until they are taken back (`received`). */
   left?: boolean
   /** The promo code that gave `discount`, when there was one. */
   promoCode?: string
@@ -442,7 +442,7 @@ export const deliveryCost = (o: Pick<Order, 'items'>) => usd(4.6 + 0.9 * (o.item
 export function orderProfit(o: Order): Profit {
   const f = FEES[o.channel]
   const off = o.status === 'cancelled', unpaid = (off || o.status === 'returned') && (o.pay === 'unpaid' || o.pay === 'cod'), revenue = unpaid ? o.prepaid ?? 0 : o.total
-  const goods = off ? 0 : o.items.reduce((s, i) => s + i.qty * (i.cost ?? product(i.productId).cost), 0)
+  const goods = off && !o.left ? 0 : o.items.reduce((s, i) => s + i.qty * (i.cost ?? product(i.productId).cost), 0)
     - (o.received?.lines ?? []).reduce((s, l) => s + l.qty * (o.items.find(i => i.productId === l.productId)?.cost ?? product(l.productId).cost), 0)   // units that came back are not spent
   const fee = revenue * f.pct + (revenue ? f.fixed : 0)
   const delivery = off && !o.tracking && !o.left ? 0 : deliveryCost(o), back = o.received?.back ?? 0
@@ -1125,7 +1125,7 @@ export function ledger(txns: Txn[], f: { kind?: 'all' | Txn['kind']; days?: numb
   return { rows, inc: sum('income'), exp: sum('expense'), loss: sum('loss') }
 }
 /** Damaged units of returned orders at cost, a line per order. Read from the orders, so a return that is taken back takes its loss away. */
-export const lossTxns = (orders: Order[]): Txn[] => orders.filter(o => o.status === 'returned' && o.received).map((o): Txn => ({ id: 'loss' + o.id, at: o.received!.at ?? NOW, kind: 'loss', category: 'Damaged goods', amount: kop(orderProfit(o).goods), method: 'Write-off', ref: '#' + o.num })).filter(x => x.amount > 0.005)
+export const lossTxns = (orders: Order[]): Txn[] => orders.filter(o => (o.status === 'returned' || o.status === 'cancelled') && o.received).map((o): Txn => ({ id: 'loss' + o.id, at: o.received!.at ?? NOW, kind: 'loss', category: 'Damaged goods', amount: kop(orderProfit(o).goods), method: 'Write-off', ref: '#' + o.num })).filter(x => x.amount > 0.005)
 export const EXPENSE_CATS = ['Carrier fees', 'Packaging', 'Ads', 'Marketplace fees', 'Supplier payment', 'Subscriptions', 'Other expense'], INCOME_CATS = ['Order payment', 'Other income']
 /** The ledger after a line typed by hand is changed, or deleted when `patch` is null. Lines written by orders, purchases and refunds stay as they are. */
 export const editLine = (txns: Txn[], id: string, patch: Partial<Txn> | null) => patch ? txns.map(x => x.id === id && x.hand ? { ...x, ...patch } : x) : txns.filter(x => x.id !== id || !x.hand)

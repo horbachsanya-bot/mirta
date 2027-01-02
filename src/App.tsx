@@ -27,7 +27,7 @@ import { TASKS, taskBucket, notifications, groupChats, NOTE_KINDS, SHOP_NOTES, C
 import { Stock, Warehouses, Stocktake, Transfers, Promos } from './screens/Catalog'
 import { keepMade, keepCards, keepTypedCost, keepRemoved, keepListings } from './keep'
 import { feedAll, toSend, type FeedLine } from './feed'
-import { whyStays, untouched, writeOff, ROAD, keptForOrders, arriveTransfer, returnTransfer, splitStock, stockFor, withItems, reserveShift, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
+import { notShipped, whyStays, untouched, writeOff, ROAD, keptForOrders, arriveTransfer, returnTransfer, splitStock, stockFor, withItems, reserveShift, withStatus, moveStock, receiveStock, purchaseTxns, averageCost, keepCost, forgetCost, lastPurchase, undoPurchase, undoneCosts, type CostChange, shortTxns, afterArrival, SOURCES, type Incoming, applyCount, addPromo, endPromo, priceNow, addCode, withUses, TRANSFERS, COUNTS, PROMOS, CODES } from './stock'
 import { Tasks, Calendar, Companies, Sequences, Proposals, Contracts, Invoices, Payments, Services, Forecast, Activity } from './screens/Work'
 import { isLive, loadLiveChats, patchLiveChat, sendLive, useSession, watchLive } from './live'
 
@@ -144,7 +144,7 @@ export default function App() {
     const revive = (lines: { productId: string }[]) => { const ids = lines.map(i => i.productId), back = GONE.filter(p => ids.includes(p.id)); if (!back.length) return
       PRODUCTS.push(...back); for (const p of back) GONE.splice(GONE.indexOf(p), 1); keepRemoved(back.map(p => p.id), false); came.push(...back.map(p => t(p.name)))
       setListings(l => ({ ...l, ...Object.fromEntries(back.filter(p => l[p.id]).map(p => [p.id, offSale(l[p.id])])) })) }
-    const stock = (o: Order, to: OrderStatus) => { if (to !== o.status && to !== 'delivered' && to !== 'returned') revive(o.items); const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
+    const stock = (o: Order, to: OrderStatus) => { if (to !== o.status && to !== 'delivered' && to !== 'returned' && !(to === 'cancelled' && !notShipped(o))) revive(o.items); const r = stockFor(o, to, PRODUCTS, map); if (typeof r === 'string') return false; if (r !== map) { map = r; setExtra(r) } return true }
     const custom = (next: Order) => { let moved = true; const home = (x: OrderStatus) => x === 'returned' && neverLeft(next), bare = (x: OrderStatus) => x === 'shipped' && needsTracking(next), st = runCustom(next, x => moved = !bare(x) && !home(x) && stock(next, x)); if (!st) return
       setOrders(os => os.map(x => x.id === next.id ? { ...(moved ? withStatus(x, st) : x), events: [...x.events, { at: NOW, text: moved ? `Automation: status changed to ${STATUSES[st].label}` : bare(st) ? 'Automation: status not changed, there is no tracking number' : home(st) ? 'Automation: status not changed, the order was never shipped' : 'Automation: status not changed, the warehouse lacks goods' }] } : x)) }
     const chatOf = (o: Order) => chats.find(c => c.id === o.payLink?.chatId) ?? chats.find(c => c.saleOrderId === o.id) ?? chats.find(c => c.customerId === o.customerId)
@@ -253,13 +253,13 @@ export default function App() {
       const auto: Record<string, string> = {}, short: Order[] = []
       for (const o of orders) { if (!ids.includes(o.id) || o.status === s) continue
         const ref = '#' + o.num, c = customer(o.customerId)
-        if (s === 'cancelled' && fire('When an order is cancelled', `Goods of order #${o.num} returned to stock`, ref)) { stock(o, s); auto[o.id] = 'Automation: goods returned to stock' }
+        if (s === 'cancelled' && notShipped(o) && fire('When an order is cancelled', `Goods of order #${o.num} returned to stock`, ref)) { stock(o, s); auto[o.id] = 'Automation: goods returned to stock' }
         if (s !== 'cancelled' && !stock(o, s)) { short.push(o); continue }
         if (s === 'returned' && fire('When a buyer returns an order', `Note about the return of order #${o.num} added to the card of ${c.name}`, ref)) {
           setCustEdits(e => ({ ...e, [c.id]: { ...e[c.id], note: [e[c.id]?.note, t('Returned order #{0}, {1}', o.num, dayLabel(NOW))].filter(Boolean).join('\n') } })); auto[o.id] = 'Automation: note added to the buyer card' }
       }
       ids = ids.filter(id => !short.some(o => o.id === id))
-      const moved = (o: Order): Order => ({ ...withStatus(o, s), sub, ...(s === 'cancelled' && o.status !== s && !auto[o.id] && !o.received ? { held: o.status } : {}) })
+      const moved = (o: Order): Order => ({ ...withStatus(o, s), sub, ...(s === 'cancelled' && o.status !== s && !auto[o.id] && notShipped(o) ? { held: o.status } : {}) })
       setOrders(os => os.map(o => ids.includes(o.id) ? { ...moved(o), events: [...o.events, { at: NOW, text: `Status changed to ${name}`, by: ME.name }, ...(auto[o.id] ? [{ at: NOW, text: auto[o.id] }] : [])] } : o))
       orders.filter(o => ids.includes(o.id)).forEach(o => custom(moved(o)))
       setToast(short.length ? t('Not enough goods in the warehouse: {0}', short.map(o => '#' + o.num).join(', ')) : ids.length > 1 ? t('{0} {1} moved to {2}', ids.length, tn(ids.length, 'order', 'orders'), t(name)) : t('Moved to {0}', t(name)) + (came.length ? '. ' + t('Back in the catalogue: {0}', came.join(', ')) : ''))
