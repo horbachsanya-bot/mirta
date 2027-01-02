@@ -715,6 +715,9 @@ ok(CHATS.filter(followUpDue).length === 3, 'the demo has three reminders due')
     ok([a, b, c, all, cut].every(x => Math.abs(x.parts.goods - x.parts.discount + x.parts.other - x.parts.earlier - x.parts.withheld - x.r.sum) < .005), 'the lines of a return add up to its sum')
     ok(f.nextReceipt({ ...o, pay: 'unpaid', prepaid: undefined, receipts: [{ at: NOW, no: 1, kind: 'sale', sum: 200, way: 'Card' }] }, [], 'Card', NOW)!.back === undefined, 'a prepayment goes back without goods')
     ok(v.neverLeft({ ...o, status: 'new' }) && v.neverLeft({ ...o, status: 'cancelled', tracking: '' }) && !v.neverLeft({ ...o, status: 'cancelled' }) && !v.neverLeft({ ...o, status: 'delivered', tracking: '' }) && !v.neverLeft({ ...o, id: 'imp1', status: 'new' }), 'only what left the shop can come back')
+    const own = { ...o, carrier: v.OWN, tracking: '', received: undefined, left: undefined }, gone = k.withStatus({ ...own, status: 'shipped' as const }, 'cancelled'), home = k.withStatus({ ...own, status: 'packing' as const }, 'cancelled')
+    ok(!v.neverLeft(gone) && v.neverLeft(home) && d.orderProfit(gone).delivery > 0 && d.orderProfit(home).delivery === 0, 'own delivery cancelled on the way still costs and can come back')
+    ok(v.neverLeft(k.withStatus(k.withStatus(gone, 'packing'), 'cancelled')) && !k.withStatus(gone, 'returned').left, 'an order set back to packing has not left')
   }
   ok(d.twinOf(d.CUSTOMERS, '0673102041')?.id === 'ua1' && !d.twinOf(d.CUSTOMERS, '', ''), 'a new buyer with a known phone is found')
 }

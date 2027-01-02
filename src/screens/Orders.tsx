@@ -47,13 +47,14 @@ const Said = ({ o }: { o: Order }) => o.comment ? <span title={o.comment} aria-l
 /** Asks before orders are cancelled and says what happens to the goods and to the money. */
 export function CancelOrders({ ids, unsent, onClose, onYes }: { ids: string[]; /** Asked to mark as returned what never left the shop. */ unsent?: boolean; onClose: () => void; onYes: () => void }) {
   const { orders } = useStore(), list = orders.filter(o => ids.includes(o.id) && o.status !== 'cancelled'), one = list.length === 1
-  const paid = list.reduce((n, o) => n + refundLeft(o), 0), away = list.filter(o => o.status === 'shipped').length, goods = list.some(o => !o.received && !imported(o))
+  const paid = list.reduce((n, o) => n + refundLeft(o), 0), sent = list.filter(o => o.status === 'shipped'), own = sent.filter(o => o.carrier === OWN).length, away = sent.length - own, goods = list.some(o => !o.received && !imported(o))
   return <Modal onClose={onClose} title={one ? t('Cancel order #{0}?', list[0].num) : t('Cancel {0} {1}?', list.length, tn(list.length, 'order', 'orders'))} top>
     <div className="sec col" style={{ gap: 10 }} data-testid="cancel-orders">
       {one && <span>{customer(list[0].customerId).name}, <span className="num">{money(list[0].total, 2)}</span></span>}
       {unsent && <span>{t(one ? 'The parcel has not been shipped, so there is nothing to return. Cancel the order instead: delivery will not count as a loss.' : 'These parcels have not been shipped, so there is nothing to return. Cancel the orders instead: delivery will not count as a loss.')}</span>}
       {goods && <span>{t(ruleOn('When an order is cancelled') ? 'The goods go back to free stock.' : 'The goods stay kept: the rule that returns them to stock is off in Settings.')}</span>}
       {away > 0 && <span>{one ? t('The parcel is already with the carrier, stop it there yourself.') : t('Already with the carrier: {0}. Stop these parcels there yourself.', away)}</span>}
+      {own > 0 && <span>{one ? t('The order is already on its way with your own delivery. If it will come back, mark it as returned instead.') : t('On the way with your own delivery: {0}. If they will come back, mark them as returned instead.', own)}</span>}
       {paid > 0 && <span>{t('Paid: {0}. The money does not go back by itself, make the refund in the order card.', money(paid, 2))}</span>}
     </div>
     <div className="sec row wrap" style={{ justifyContent: 'flex-end' }}><button className="btn" autoFocus onClick={onClose}>{t('Do not cancel')}</button><button className="btn primary" onClick={onYes}>{t(one ? 'Cancel the order' : 'Cancel the orders')}</button></div>

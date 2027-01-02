@@ -125,6 +125,8 @@ export interface Order {
   receipts?: { at: number; no: number; kind: 'sale' | 'return'; sum: number; way: string; back?: number[] }[]
   /** A cancelled order whose goods were not put back (that rule is off): the status whose stock it still holds. */
   held?: OrderStatus
+  /** A cancelled order that had left the shop before: own delivery has no tracking number to tell it by. */
+  left?: boolean
   /** The promo code that gave `discount`, when there was one. */
   promoCode?: string
   /** The pay link sent to the buyer: when it went out, was opened and was paid. */
@@ -443,7 +445,7 @@ export function orderProfit(o: Order): Profit {
   const goods = off ? 0 : o.items.reduce((s, i) => s + i.qty * (i.cost ?? product(i.productId).cost), 0)
     - (o.received?.lines ?? []).reduce((s, l) => s + l.qty * (o.items.find(i => i.productId === l.productId)?.cost ?? product(l.productId).cost), 0)   // units that came back are not spent
   const fee = revenue * f.pct + (revenue ? f.fixed : 0)
-  const delivery = off && !o.tracking ? 0 : deliveryCost(o), back = o.received?.back ?? 0
+  const delivery = off && !o.tracking && !o.left ? 0 : deliveryCost(o), back = o.received?.back ?? 0
   const ads = o.total * f.ads
   const profit = revenue - goods - fee - delivery - back - ads - (o.pay === 'refunded' ? o.total : o.refunded ?? 0)   // money given back is gone, the costs stay
   return { revenue, goods, fee, delivery, back, ads, discount: o.discount, profit, margin: revenue ? profit / revenue : 0 }

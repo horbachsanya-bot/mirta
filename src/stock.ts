@@ -37,7 +37,7 @@ export const notShipped = (o: Pick<Order, 'status'>) => o.status === 'new' || o.
 /** Products of the order the warehouse does not hold enough of. */
 export const shortAt = (items: Pick<OrderItem, 'productId' | 'qty'>[], wh: string, products: Product[], extra: Extra) =>
   products.filter(p => { const need = items.reduce((s, i) => i.productId === p.id ? s + i.qty : s, 0); return need > 0 && need > qtyAt(p, wh, extra) })
-type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse' | 'received' | 'held'>
+type StockOrder = Pick<Order, 'id' | 'status' | 'items' | 'warehouse' | 'received' | 'held' | 'left'>
 export const imported = (o: Pick<Order, 'id'>) => o.id.startsWith('imp')   // orders from another system touch no stock (src/importer.ts)
 /** A preorder and an order that waits for goods may be taken without free units. */
 export const mayLack = (sub?: string) => sub === 'preorder' || sub === 'goods'
@@ -55,7 +55,7 @@ export function goodUnits(items: Pick<OrderItem, 'productId' | 'qty'>[], typed: 
   return items.map((it, i) => ({ productId: it.productId, qty: n[i] })).filter(l => l.qty > 0)
 }
 /** The order in another status: goods taken back count only while it stays returned. */
-export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, ...(status === o.status ? {} : { received: undefined, held: undefined, sub: undefined }) })
+export const withStatus = <T extends StockOrder>(o: T, status: OrderStatus): T => ({ ...o, status, ...(status === o.status ? {} : { received: undefined, held: undefined, sub: undefined, left: status === 'cancelled' && !notShipped(o) || undefined }) })
 /** What an order holds: units in reserve until it ships, units gone after it (a return does not bring them back by itself: the button in the order does, see `received`), nothing when cancelled. */
 const holds = (s: OrderStatus) => notShipped({ status: s }) ? 'reserve' : s === 'cancelled' ? 'none' : 'gone'
 /** Units off one warehouse: the new map, or null when it does not hold them all. Changes `product.stock` in place (demo data). */

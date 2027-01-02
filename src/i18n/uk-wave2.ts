@@ -698,6 +698,8 @@ export const W: Record<string, string> = {
   'Conversion': 'Конверсія', 'pts': 'п. п.', '{0} of {1} sales chats became orders': '{0} із {1} чатів про продаж стали замовленнями', 'all channels together': 'усі канали разом', 'vs the day before': 'проти попередньої доби',
   'Cancel order #{0}?': 'Скасувати замовлення №{0}?', 'Cancel {0} {1}?': 'Скасувати {0} {1}?', 'Do not cancel': 'Не скасовувати', 'Cancel the order': 'Скасувати замовлення', 'Cancel the orders': 'Скасувати замовлення',
   'The goods go back to free stock.': 'Товари знову стануть вільними на складі.', 'The goods stay kept: the rule that returns them to stock is off in Settings.': 'Товари на склад не повернуться: це правило вимкнено в налаштуваннях.',
+  'The order is already on its way with your own delivery. If it will come back, mark it as returned instead.': 'Замовлення вже їде вашою доставкою. Якщо товар привезуть назад, краще поставте «Повернено».',
+  'On the way with your own delivery: {0}. If they will come back, mark them as returned instead.': 'Уже їдуть вашою доставкою: {0}. Якщо товар привезуть назад, краще поставте «Повернено».',
   'The parcel is already with the carrier, stop it there yourself.': 'Посилка вже в перевізника, зупиніть її там самі.', 'Already with the carrier: {0}. Stop these parcels there yourself.': 'Уже в перевізника: {0}. Зупиніть ці посилки там самі.',
   'Paid: {0}. The money does not go back by itself, make the refund in the order card.': 'Оплачено: {0}. Гроші самі не повернуться, оформіть повернення в картці замовлення.',
   '{0} is already packed in full.': '{0} уже спаковано повністю.',
